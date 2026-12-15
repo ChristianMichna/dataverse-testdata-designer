@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "impeccable": {
+      "commit": "1139187a15c7177f082f1f9ab3f0ca08affa8773",
+      "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "intake-policy-review": {
+      "commit": "6333ec3eb8e9b516b41ae5acfb44b7b12401eb1b",
+      "computedHash": "ca799325ed51db8524c9794c3a3b47d8c94d8e3fa41255f10a87b063e93b243c",
+      "skillPath": "intake-policy-review/SKILL.md",
+      "source": "PowerPlatformToolBox/pptb-agent-skills",
+      "sourceType": "github"
+    },
+    "modern-web-guidance": {
+      "commit": "f86bda736bdb4cf7391e097b74adb0c2c8b700d0",
+      "computedHash": "cea4e1fd92b904de76fde0c8509b57ee371872d132aedcf67ba343579371d5f9",
+      "skillPath": "skills/modern-web-guidance/SKILL.md",
+      "source": "GoogleChrome/modern-web-guidance",
+      "sourceType": "github"
+    },
+    "pptb-tool-dev": {
+      "commit": "6333ec3eb8e9b516b41ae5acfb44b7b12401eb1b",
+      "computedHash": "aa30f111f8c695253c422cef1b57803e676fc331d6d2d8a8a25eb235babec705",
+      "skillPath": "tool-dev/SKILL.md",
+      "source": "PowerPlatformToolBox/pptb-agent-skills",
+      "sourceType": "github"
+    },
+    "tool-verification": {
+      "commit": "6333ec3eb8e9b516b41ae5acfb44b7b12401eb1b",
+      "computedHash": "29d2c7c258510bb8694a2cd08a9bd0af96e7ad587e83b0a52a68b9b656fafafc",
+      "skillPath": "tool-verification/SKILL.md",
+      "source": "PowerPlatformToolBox/pptb-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

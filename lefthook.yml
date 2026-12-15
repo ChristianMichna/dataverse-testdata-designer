@@ -1,0 +1,22 @@
+# Fast checks before every commit, the same ones the Claude Code hooks and CI run.
+pre-commit:
+    parallel: true
+    jobs:
+        - name: format
+          glob: "*.{ts,tsx,js,json,css,md}"
+          run: npx prettier --check {staged_files}
+        - name: lint
+          glob: "*.{ts,tsx}"
+          run: npx eslint {staged_files}
+        - name: styles
+          glob: "*.css"
+          run: npx stylelint {staged_files}
+        - name: typecheck
+          glob: "*.{ts,tsx}"
+          run: npm run typecheck
+pre-push:
+    jobs:
+        - name: tests
+          run: npm test
+        - name: validate
+          run: npm run build && npm run validate:branch

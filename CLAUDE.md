@@ -1,0 +1,70 @@
+# Dataverse Testdata Designer
+
+A Power Platform ToolBox (PPTB) tool for Dynamics 365 CE / Dataverse. Developers design chains of test records
+linked by lookups (drag and drop), run them in one click and clean them up later with a bulk-delete job that
+matches the run prefix in the primary name column (`TDG-<RunID>-`).
+
+The full architecture lives in the "Architektur" Claude Doc (https://claude.ai/artifact/BVZWS88ker9SWnMG8QAiMN).
+Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them before larger changes.
+
+## Commands
+
+| Task                                 | Command                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Everything CI runs                   | `npm run check`                                                                                                    |
+| Tests (core + ui)                    | `npm test` · `npm run test:core` · `npm run test:ui` · `npm run test:watch`                                        |
+| Contract against a real environment  | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live` (token via `az account get-access-token`) |
+| Types / lint / styles / format       | `npm run typecheck` · `npm run lint` · `npm run lint:styles` · `npm run format`                                    |
+| Dead code                            | `npm run knip`                                                                                                     |
+| Dev server with the demo environment | `npm run dev`                                                                                                      |
+| Build + PPTB manifest check          | `npm run build && npm run validate`                                                                                |
+| Restore third-party agent skills     | `npm run skills:install`                                                                                           |
+
+## Layers (enforced by eslint-plugin-boundaries)
+
+- `src/core/` pure TypeScript: metadata model, search, later plan model, generators, executor. No DOM, no host
+  globals, no `fetch`. Talks to the outside only through the ports in `src/core/ports.ts`.
+- `src/adapters/` port implementations: `pptb/` (host APIs) and `fake/` (in-memory Dataverse for tests and the
+  dev server). May import `core`.
+- `src/app/` framework-free stores (zustand vanilla) that orchestrate core use cases. May import `core`.
+- `src/ui/` React components, CSS and themes. May import `core` and `app`, never `adapters`.
+- `src/main.tsx` is the composition root and wires adapters into the app.
+
+## How we work
+
+- **Architecture first.** Larger changes are planned in the architecture doc and approved before code is written.
+- **Test-driven, meaningful tests only.** Write the failing test first. Prefer integration tests through public
+  entry points (`loadTableCatalog`, stores, rendered components) against the fake environment, property tests
+  (fast-check) for search and generators, and the Dataverse contract suite (`tests/contract/`) that runs the same
+  assertions against the fake and a live environment. No tests that only restate the implementation or mock
+  internals. When the fake learns a new query, add a contract assertion so fake and live cannot drift apart.
+- UI tests use Testing Library with roles and visible German text, never CSS classes or test ids.
+- Use the `tdd-increment` skill for a new feature slice.
+
+## Product rules that must not be broken
+
+- Generic for any table: never special-case customer table names. Metadata decides everything.
+- A table can have any number of lookups, including several to the same target table. The same table may appear
+  as several plan nodes with an alias. Edges are unique by (from node, lookup column).
+- Every statecode/statuscode must be settable, including special transitions (salesorder fulfill/cancel, quote
+  win/close, opportunity win/lose, incident close, lead qualify) and EnforceStateTransitions.
+- Security: no backend, no telemetry, no external endpoints, fonts self-hosted. Never read, log or store tokens;
+  all Dataverse access goes through the PPTB host APIs.
+- Plans are exportable/importable collection files. They are never stored in this repo.
+
+## Design and theming
+
+- Own lean design "Werkbank Kompakt" (see `DESIGN.md`). Not Fluent UI. Avoid generic AI-UI patterns; run
+  `npm run design:scan` and the impeccable skill for UI work, and follow the modern-web-guidance skill.
+- Colors, fonts, radii and shadows only via semantic role variables (`var(--accent)` …). Raw values live only in
+  `src/ui/theme/themes/*.css`; stylelint blocks color literals elsewhere.
+- A new theme = one CSS file + one entry in `src/ui/theme/themes.ts`. `tests/theme/themes.test.ts` checks that
+  every role exists and that text contrast meets WCAG AA.
+- UI text is German; code, comments and docs are English.
+
+## PPTB specifics
+
+- Use the pptb-tool-dev skill for host APIs. `window.dataverseAPI.queryData(url)` runs a GET relative to
+  `api/data/v9.x/` and works in the desktop app and the VS Code extension.
+- The VS Code extension has no `executeBatch`; the executor must fall back to single requests.
+- Build output is an IIFE bundle without module scripts (see `fixHtmlForPPTB` in `vite.config.ts`).

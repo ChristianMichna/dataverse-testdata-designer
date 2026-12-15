@@ -1,0 +1,75 @@
+/**
+ * The explorer as a user sees it: real React tree, real store, real core, fake environment.
+ * Drag & drop and canvas gestures get Vitest Browser Mode tests with the canvas increment.
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import type { DataverseClient } from "../../src/core/ports";
+import { App } from "../../src/ui/App";
+
+async function renderApp(client: DataverseClient = createFakeDataverseClient(), hostMode: "light" | "dark" = "light") {
+    const user = userEvent.setup();
+    const view = render(<App client={client} hostMode={hostMode} />);
+    const list = await screen.findByRole("list", { name: "Tabellen" });
+    await within(list).findByText("Kontakt");
+    return { user, list, view };
+}
+
+const names = (list: HTMLElement) =>
+    within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.getAttribute("data-table"));
+
+describe("table explorer", () => {
+    it("lists the environment's tables without intersect tables and names the environment", async () => {
+        const { list } = await renderApp();
+        expect(names(list)).toContain("new_anfrage");
+        expect(names(list)).not.toContain("new_anfrage_product");
+        expect(screen.getByText("Contoso DEV (Demo)")).toBeTruthy();
+    });
+
+    it("narrows the list while typing", async () => {
+        const { user, list } = await renderApp();
+        await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "kont");
+        expect(names(list)).toEqual(["contact"]);
+    });
+
+    it("shows only custom tables on request and counts both groups", async () => {
+        const { user, list } = await renderApp();
+        await user.click(screen.getByRole("button", { name: /Eigene/ }));
+        expect(names(list)).toEqual(["new_anfrage", "new_kampagnenkanal"]);
+        expect(screen.getByRole("button", { name: /Eigene/ }).textContent).toContain("2");
+        expect(screen.getByRole("button", { name: /Alle/ }).textContent).toContain("14");
+    });
+
+    it("says so when nothing matches", async () => {
+        const { user } = await renderApp();
+        await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "zzz");
+        expect(screen.getByText(/Keine Tabelle passt zu „zzz“/)).toBeTruthy();
+    });
+
+    it("follows the host's dark mode", async () => {
+        const { view } = await renderApp(createFakeDataverseClient(), "dark");
+        expect(view.container.querySelector("[data-theme]")?.getAttribute("data-theme")).toBe("werkbank-abend");
+    });
+
+    it("shows a readable error and retries", async () => {
+        let fail = true;
+        const fake = createFakeDataverseClient();
+        const flaky: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                if (fail) throw new Error("Keine Verbindung zur Umgebung");
+                return fake.getJson(url);
+            },
+        };
+        const user = userEvent.setup();
+        render(<App client={flaky} hostMode="light" />);
+        expect(await screen.findByText(/Keine Verbindung zur Umgebung/)).toBeTruthy();
+        fail = false;
+        await user.click(screen.getByRole("button", { name: "Erneut laden" }));
+        expect(await screen.findByText("Kontakt")).toBeTruthy();
+    });
+});
