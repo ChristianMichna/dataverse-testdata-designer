@@ -81,7 +81,7 @@ export function LibraryPanel({ library, plan }: LibraryPanelProps) {
                             className="btn"
                             onClick={() => {
                                 finish("new");
-                                actions.startNew();
+                                void actions.startNew();
                             }}
                         >
                             {m.discardAndStartNew}
@@ -101,7 +101,7 @@ export function LibraryPanel({ library, plan }: LibraryPanelProps) {
                             data-focus="new"
                             onClick={() => {
                                 if (unsaved) setPending({ kind: "new" });
-                                else actions.startNew();
+                                else void actions.startNew();
                             }}
                         >
                             {m.newCollection}

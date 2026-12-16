@@ -128,6 +128,76 @@ describe("library", () => {
         expect(names(w)).toEqual(["Vertrieb"]);
     });
 
+    it("opening an entry while a save is still being written does not mislabel the plan", async () => {
+        const { preferences } = memoryPreferences();
+        const other = openWindow(preferences);
+        await draw(other, "Zweite");
+        await other.library.getState().saveCurrent();
+        const second = other.library.getState().entries[0]?.id ?? "";
+
+        let release = () => {};
+        let writing = () => {};
+        const writeStarted = new Promise<void>((resolve) => (writing = resolve));
+        const slow: Preferences = {
+            get: (key) => preferences.get(key),
+            set: (key, value) =>
+                new Promise<void>((resolve) => {
+                    release = () => resolve(preferences.set(key, value));
+                    writing();
+                }),
+        };
+        const w = openWindow(slow);
+        await w.library.getState().load();
+        await draw(w, "Erste");
+        const saving = w.library.getState().saveCurrent();
+        await writeStarted;
+        const opening = w.library.getState().open(second);
+        // Long enough for an open that does not wait for the save to be done.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        release();
+        await saving;
+        await opening;
+        expect(w.plan.getState()).toMatchObject({ name: "Zweite", source: second });
+        expect(w.unsaved()).toBe(false);
+    });
+
+    it("a slow metadata load of an opened collection does not hold up saving", async () => {
+        const { preferences } = memoryPreferences();
+        const seed = openWindow(preferences);
+        await draw(seed, "Vertrieb");
+        await seed.library.getState().saveCurrent();
+
+        const fake = createTableDetails(createFakeDataverseClient());
+        let finish = () => {};
+        const slow = {
+            ...fake,
+            get: (table: string) => new Promise<Awaited<ReturnType<typeof fake.get>>>((resolve) => (finish = () => resolve(fake.get(table)))),
+        };
+        const plan = createPlanStore(slow, memoryFiles().files, en.defaults);
+        const library = createLibraryStore({ preferences, plan, files: memoryFiles().files, defaults: en.defaults });
+        await library.getState().load();
+        const opening = library.getState().open(library.getState().entries[0]?.id ?? "");
+        await expect.poll(() => plan.getState().name).toBe("Vertrieb");
+        plan.getState().rename("Vertrieb neu");
+        expect(await library.getState().saveCurrent()).toBe(true);
+        expect(library.getState().entries[0]?.collection.name).toBe("Vertrieb neu");
+        finish();
+        await opening;
+    });
+
+    it("opens the stored version of an entry, not the one listed when the window started", async () => {
+        const { preferences } = memoryPreferences();
+        const a = openWindow(preferences);
+        await draw(a, "Vertrieb");
+        await a.library.getState().saveCurrent();
+        const b = openWindow(preferences);
+        await b.library.getState().load();
+        await a.plan.getState().addTable("account");
+        await a.library.getState().saveCurrent();
+        await b.library.getState().open(a.library.getState().entries[0]?.id ?? "");
+        expect(b.plan.getState().scenario.nodes).toHaveLength(2);
+    });
+
     it("saves a second copy on request and lists the newest first", async () => {
         const w = openWindow(memoryPreferences().preferences);
         await draw(w, "Vertrieb");
@@ -165,7 +235,7 @@ describe("library", () => {
         const w = openWindow(memoryPreferences().preferences);
         await draw(w, "Vertrieb");
         await w.library.getState().saveCurrent();
-        w.library.getState().startNew();
+        await w.library.getState().startNew();
         expect(w.plan.getState()).toMatchObject({ name: "New collection", source: null });
         expect(w.plan.getState().scenario.nodes).toEqual([]);
         expect(w.unsaved()).toBe(false);
@@ -350,7 +420,7 @@ describe("search", () => {
         await w.plan.getState().addTable("new_anfrage");
         w.plan.getState().setAlias("n2", "Offene Anfrage");
         await w.library.getState().saveCurrent();
-        w.library.getState().startNew();
+        await w.library.getState().startNew();
         await draw(w, "Support");
         await w.library.getState().saveCurrent();
         return w.library.getState().entries;

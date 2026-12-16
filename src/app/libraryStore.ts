@@ -45,7 +45,7 @@ export interface LibraryState {
     /** Writes an entry to a collection file; a cancelled dialog changes nothing. */
     exportEntry(id: string): Promise<void>;
     /** Replaces the plan with an empty one. */
-    startNew(): void;
+    startNew(): Promise<void>;
 }
 
 export type LibraryStore = ReturnType<typeof createLibraryStore>;
@@ -159,14 +159,28 @@ export function createLibraryStore({ preferences, plan, files, defaults, now = (
             saveCurrent: () => save(() => plan.getState().source ?? newId()),
             saveAsNew: () => save(newId),
             async open(id) {
-                const entry = get().entries.find((e) => e.id === id);
-                const [scenario, ...others] = entry?.collection.scenarios ?? [];
-                if (!entry || !scenario) {
-                    set({ problem: { code: "not-found", detail: null } });
-                    return;
-                }
-                set({ problem: null });
-                await plan.getState().loadPlan(entry.collection.name, scenario, others, id);
+                // In the queue, so it never lands between a save and the moment that save marks the plan as its entry.
+                // The entry is read from the stored library: another window may have saved a newer version since the list was loaded.
+                /** Holds the load of the tables' metadata, which must not hold up the queue. */
+                const metadata: { loading?: Promise<void> } = {};
+                await inTurn(async () => {
+                    const { parsed, detail } = await readStored();
+                    if (!parsed.ok) {
+                        set({ problem: { code: "load-failed", detail } });
+                        return;
+                    }
+                    set({ entries: parsed.entries, damaged: parsed.damaged.length });
+                    const entry = parsed.entries.find((e) => e.id === id);
+                    const [scenario, ...others] = entry?.collection.scenarios ?? [];
+                    if (!entry || !scenario) {
+                        set({ problem: { code: "not-found", detail: null } });
+                        return;
+                    }
+                    set({ problem: null });
+                    // The plan is replaced at once (loadPlan sets it before it waits); the metadata loads after the turn.
+                    metadata.loading = plan.getState().loadPlan(entry.collection.name, scenario, others, id);
+                });
+                await metadata.loading;
             },
             duplicate(id) {
                 return mutate((entries) => {
@@ -199,7 +213,11 @@ export function createLibraryStore({ preferences, plan, files, defaults, now = (
                 }
             },
             startNew() {
-                plan.getState().reset();
+                // Queued like a save, so a save that is still being written cannot mark the new plan as its entry.
+                return inTurn(() => {
+                    plan.getState().reset();
+                    return Promise.resolve();
+                });
             },
         };
     });
