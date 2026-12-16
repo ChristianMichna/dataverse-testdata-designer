@@ -90,6 +90,11 @@ describe("fields on a card", () => {
         const tabValue = within(table).getByLabelText<HTMLInputElement>("Wert für Geburtstag");
         // An empty date shows "automatisch" like a text field does, not the browser's date mask.
         expect(tabValue.placeholder).toBe("automatisch");
+        // Leaving an empty date field goes back to the text with "automatisch".
+        await user.click(tabValue);
+        expect(tabValue.type).toBe("date");
+        await user.tab();
+        expect(tabValue.type).toBe("text");
         await user.type(tabValue, "1990-05-17{Enter}");
         expect(within(await card("Kontakt")).getByLabelText<HTMLInputElement>("Wert für Geburtstag").value).toBe("1990-05-17");
 

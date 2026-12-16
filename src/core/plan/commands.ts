@@ -197,6 +197,8 @@ export interface LookupRow extends Omit<LookupChoice, "lookup"> {
     column: string;
     /** Null when the environment has no such lookup. */
     lookup: LookupInfo | null;
+    /** A record cannot be created without it; its row is always there and an empty one cannot be closed. */
+    required: boolean;
 }
 
 /**
@@ -212,8 +214,8 @@ export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly
     const columns = [...new Set([...required, ...shown, ...edges.map((e) => e.column)])];
     return columns.flatMap((column): LookupRow[] => {
         const choice = choices.find((c) => c.lookup.column === column);
-        if (choice) return [{ ...choice, column }];
+        if (choice) return [{ ...choice, column, required: isLookupRequired(choice.lookup) }];
         const edge = edges.find((e) => e.column === column);
-        return edge ? [{ column, lookup: null, candidates: [], current: edge }] : [];
+        return edge ? [{ column, lookup: null, required: false, candidates: [], current: edge }] : [];
     });
 }

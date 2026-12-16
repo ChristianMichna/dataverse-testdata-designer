@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { Handle, Position, useConnection, type ConnectionState, type InternalNode, type Node, type NodeProps } from "@xyflow/react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
-import { isLookupRequired } from "../../core/metadata";
 import { editableKind, lookupRows, MAX_COUNT, MIN_COUNT, statusChoices } from "../../core/plan";
 import { DraftInput } from "../components/DraftInput";
 import { FieldValue } from "../components/FieldValue";
@@ -174,17 +173,14 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                 )}
                                 {edge?.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
                                 {/* A required lookup that is empty stays: it is unbound, never closed. */}
-                                {(edge || !(row.lookup && isLookupRequired(row.lookup))) && (
+                                {(edge || !row.required) && (
                                     <button
                                         type="button"
                                         className="nodrag icon-btn"
                                         aria-label={m.unlink(name)}
                                         title={m.unlinkTitle}
                                         onClick={() => {
-                                            focusNext.current =
-                                                edge && row.lookup && isLookupRequired(row.lookup)
-                                                    ? `[data-lookup="${row.column}"] button`
-                                                    : "button.card-add-lookup";
+                                            focusNext.current = edge && row.required ? `[data-lookup="${row.column}"] button` : "button.card-add-lookup";
                                             state.hideLookup(id, row.column);
                                         }}
                                     >

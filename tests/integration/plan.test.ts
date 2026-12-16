@@ -151,6 +151,7 @@ describe("plan commands", () => {
         ]);
         // A required lookup always has a row, before the ones the user opened, so it cannot be forgotten.
         expect(rows([]).map((r) => r[0])).toEqual(["new_kundeid", "new_vermittlerid"]);
+        expect(lookupRows(s, "n3", lookups.new_anfrage, ["new_vermittlerid"]).map((r) => r.required)).toEqual([true, false]);
         expect(rows(["new_ansprechpartnerid", "new_vermittlerid"]).map((r) => r[0])).toEqual(["new_kundeid", "new_ansprechpartnerid", "new_vermittlerid"]);
     });
 
