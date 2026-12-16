@@ -6,6 +6,7 @@ const PATHS = {
     play: "M6 4l10 6-10 6z",
     plus: "M10 4v12M4 10h12",
     chevron: "M7 4l6 6-6 6",
+    settings: "M3 6h14M3 10h14M3 14h14M7 4v4M13 8v4M9 12v4",
     close: "M5 5l10 10M15 5L5 15",
     alert: "M10 3l8 14H2zM10 8v4M10 14v1",
 } as const;

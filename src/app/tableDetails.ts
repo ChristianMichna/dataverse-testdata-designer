@@ -10,14 +10,24 @@ export interface TableDetails {
     get(table: string): Promise<TableDetail>;
     peek(table: string): TableDetail | undefined;
     clear(): void;
+    /** The Dataverse language names are read in (see labelReader). */
+    readonly languageCode: number | undefined;
+    /** Switches the language of the names and starts over: everything loaded so far was in the old one. */
+    setLanguage(languageCode: number | undefined): void;
     readonly generation: number;
 }
 
 /** `languageCode`: the Dataverse language the names are shown in (see labelReader). */
-export function createTableDetails(client: DataverseClient, languageCode?: number): TableDetails {
+export function createTableDetails(client: DataverseClient, initialLanguageCode?: number): TableDetails {
+    let languageCode = initialLanguageCode;
     let pending = new Map<string, Promise<TableDetail>>();
     let loaded = new Map<string, TableDetail>();
     let generation = 0;
+    const clear = () => {
+        pending = new Map();
+        loaded = new Map();
+        generation++;
+    };
     return {
         get(table) {
             const known = pending.get(table);
@@ -37,10 +47,13 @@ export function createTableDetails(client: DataverseClient, languageCode?: numbe
             return request;
         },
         peek: (table) => loaded.get(table),
-        clear() {
-            pending = new Map();
-            loaded = new Map();
-            generation++;
+        clear,
+        get languageCode() {
+            return languageCode;
+        },
+        setLanguage(code) {
+            languageCode = code;
+            clear();
         },
         get generation() {
             return generation;
