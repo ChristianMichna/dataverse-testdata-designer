@@ -4,7 +4,8 @@
  * close activity (order, quote, opportunity, case) or qualifies a lead. These messages belong to the
  * platform, so this is the one place that names standard tables; customer tables always get an update.
  */
-import { createsInvoice, type TargetStatus } from "../plan";
+import type { TableDetail } from "../metadata";
+import { createsInvoice, statusPath, type TargetStatus } from "../plan";
 import type { ActionRequest } from "../ports";
 
 export type StatusStep = { kind: "update"; values: Record<string, number> } | { kind: "action"; action: ActionRequest };
@@ -41,8 +42,7 @@ const CLOSE_MESSAGES: Record<string, Record<number, CloseMessage>> = {
 const QUALIFIED_LEAD = 1;
 
 export interface StatusTarget {
-    table: string;
-    entitySet: string;
+    detail: TableDetail;
     id: string;
     status: TargetStatus;
     /** Subject of a close activity: the record's prefixed name, so it is traceable to the run. */
@@ -50,7 +50,9 @@ export interface StatusTarget {
 }
 
 /** The requests after the create that move a record from the initial state to its target status. */
-export function statusSteps({ table, entitySet, id, status, subject }: StatusTarget): StatusStep[] {
+export function statusSteps({ detail, id, status, subject }: StatusTarget): StatusStep[] {
+    const { logicalName: table, entitySetName: entitySet } = detail.table;
+    // Messages check enforced transitions themselves; updates walk through the allowed reasons.
     const close = CLOSE_MESSAGES[table]?.[status.state];
     if (close) {
         const activity = { "@odata.type": `Microsoft.Dynamics.CRM.${close.activity}`, subject, [`${table}id@odata.bind`]: `/${entitySet}(${id})` };
@@ -65,5 +67,7 @@ export function statusSteps({ table, entitySet, id, status, subject }: StatusTar
         const parameters = { CreateAccount: false, CreateContact: false, CreateOpportunity: false, Status: status.reason };
         return [{ kind: "action", action: { name: "QualifyLead", bound: { table, id }, parameters } }];
     }
-    return [{ kind: "update", values: { statecode: status.state, statuscode: status.reason } }];
+    // Validation blocks unreachable targets before a run; the direct update is only a fallback.
+    const path = statusPath(detail, status) ?? [status];
+    return path.map((step) => ({ kind: "update", values: { statecode: step.state, statuscode: step.reason } }));
 }

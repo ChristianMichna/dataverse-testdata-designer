@@ -110,6 +110,17 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         }
     }
 
+    /** With enforced transitions a reason may only change to the reasons its TransitionData lists. */
+    function checkTransition(table: string, from: number | null, to: number | null) {
+        const enforced = env.entityDefinitions.find((t) => t.LogicalName === table)?.EnforceStateTransitions === true;
+        if (!enforced || from === null || to === null || from === to) return;
+        const status = attributes(table).find((a) => a.LogicalName === "statuscode") as
+            { OptionSet?: { Options: Array<{ Value: number; TransitionData: string | null }> } } | undefined;
+        const data = status?.OptionSet?.Options.find((o) => o.Value === from)?.TransitionData;
+        if (data && !data.includes(`tostatusid="${String(to)}"`))
+            throw new Error(`The status transition from ${String(from)} to ${String(to)} is not allowed on ${table}.`);
+    }
+
     function checkStatus(table: string, state: number, reason: unknown) {
         if (typeof reason === "number" && stateOf(table, reason) !== state)
             throw new Error(`${String(reason)} is not a valid status code for state code ${String(state)} on ${table}.`);
@@ -180,7 +191,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             const state = typeof values.statecode === "number" ? values.statecode : INITIAL_STATE;
             checkStatus(table, state, values.statuscode);
             const id = `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
-            records.set(id, { table, values, state, reason: typeof values.statuscode === "number" ? values.statuscode : null });
+            records.set(id, { table, values, state, reason: typeof values.statuscode === "number" ? values.statuscode : defaultReason(table, state) });
             return id;
         },
         async execute(action) {
@@ -200,6 +211,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             checkStatus(table, state, values.statuscode);
             // A new state without a reason gets the state's default reason, as in Dataverse.
             const reason = typeof values.statuscode === "number" ? values.statuscode : state === record.state ? record.reason : defaultReason(table, state);
+            checkTransition(table, record.reason, reason);
             records.set(id, { ...record, values: { ...record.values, ...values }, state, reason });
         },
     };

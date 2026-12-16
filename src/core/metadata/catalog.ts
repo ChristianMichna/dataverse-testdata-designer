@@ -13,6 +13,7 @@ const TABLE_PROPERTIES = [
     "IsActivity",
     "IsIntersect",
     "IsPrivate",
+    "EnforceStateTransitions",
 ];
 
 /** The $select for table metadata, shared by the catalog and the table detail. */
@@ -32,6 +33,7 @@ export function toTableSummary(raw: Raw): TableSummary {
         isCustom: bool(raw, "IsCustomEntity"),
         isActivity: bool(raw, "IsActivity"),
         isIntersect: bool(raw, "IsIntersect"),
+        enforceStateTransitions: bool(raw, "EnforceStateTransitions"),
     };
 }
 

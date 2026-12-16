@@ -19,6 +19,7 @@ const catalogArb = fc.uniqueArray(tableArb, { selector: (t) => t.logical, minLen
         isCustom: false,
         isActivity: false,
         isIntersect: false,
+        enforceStateTransitions: false,
     })),
 );
 

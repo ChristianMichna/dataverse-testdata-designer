@@ -172,5 +172,29 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(typeof column(account, "revenue", "money").precision).toBe("number");
             });
         });
+
+        it("tells whether a table enforces status transitions", async () => {
+            const client = await createClient();
+            const contact = (await client.getJson("EntityDefinitions(LogicalName='contact')?$select=LogicalName,EnforceStateTransitions")) as Json;
+            expect(typeof contact.EnforceStateTransitions).toBe("boolean");
+        });
+
+        it("lists the allowed transitions and the default reason with the status options", async () => {
+            const client = await createClient();
+            const options = (
+                (await client.getJson(
+                    "EntityDefinitions(LogicalName='contact')/Attributes/Microsoft.Dynamics.CRM.StatusAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)",
+                )) as { value: Array<{ OptionSet: { Options: Json[] } }> }
+            ).value[0]?.OptionSet.Options;
+            expect(options?.length).toBeGreaterThan(0);
+            for (const option of options ?? []) {
+                const data = option.TransitionData;
+                expect(data === null || typeof data === "string", "TransitionData is null or XML").toBe(true);
+                if (typeof data === "string" && data.trim()) expect(data).toMatch(/<allowedtransition [^>]*tostatusid="\d+"/);
+            }
+            const detail = await loadTableDetail(client, "contact");
+            const state = column(detail, "statecode", "state");
+            expect(state.options.find((o) => o.value === 0)?.defaultReason).toBe(1);
+        });
     });
 }

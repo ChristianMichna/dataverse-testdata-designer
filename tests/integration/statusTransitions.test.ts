@@ -6,8 +6,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
-import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
-import { addNode, emptyScenario, setStatus } from "../../src/core/plan";
+import { loadTableDetail, type ColumnInfo, type TableDetail } from "../../src/core/metadata";
+import { addNode, emptyScenario, setStatus, validateScenario } from "../../src/core/plan";
 import { executeRun } from "../../src/core/run";
 
 const tables: Record<string, TableDetail> = {};
@@ -63,5 +63,36 @@ describe("special status transitions", () => {
             CreateContact: false,
             CreateOpportunity: false,
         });
+    });
+});
+
+describe("enforced status transitions", () => {
+    let anfrage: TableDetail;
+    beforeAll(async () => {
+        anfrage = await loadTableDetail(createFakeDataverseClient(), "new_anfrage");
+        tables.new_anfrage = anfrage;
+    });
+
+    it("walks through the allowed reasons to the target", async () => {
+        const { run, afterCreate, end, writer } = await runWithStatus("new_anfrage", 1, 2);
+        expect(run.failed).toBe(0);
+        expect(afterCreate).toEqual(["update 0", "update 1"]);
+        expect(writer.requests.slice(1).map((r) => r.values.statuscode)).toEqual([100000000, 2]);
+        expect(end).toEqual([1, 2]);
+    });
+
+    it("takes a direct transition in one update", async () => {
+        const { afterCreate, end } = await runWithStatus("new_anfrage", 1, 100000001);
+        expect(afterCreate).toEqual(["update 1"]);
+        expect(end).toEqual([1, 100000001]);
+    });
+
+    it("reports a target status the allowed transitions cannot reach", () => {
+        const options = (anfrage.columns.find((c) => c.type === "status") as ColumnInfo & { type: "status" }).options;
+        const blocked = options.map((o) => (o.value === 100000000 ? { ...o, transitions: [100000001] } : o));
+        const detail = { ...anfrage, columns: anfrage.columns.map((c) => (c.type === "status" ? { ...c, options: blocked } : c)) };
+        const result = setStatus(addNode(emptyScenario(), "new_anfrage", { x: 0, y: 0 }).scenario, "n1", { state: 1, reason: 2 }, detail.columns);
+        if (!result.ok) throw new Error(result.error);
+        expect(validateScenario(result.scenario, { new_anfrage: detail }, []).map((i) => i.code)).toContain("status-unreachable");
     });
 });

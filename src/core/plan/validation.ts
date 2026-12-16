@@ -4,7 +4,7 @@
  * environment, so nothing here trusts what the file says.
  */
 import type { TableDetail } from "../metadata";
-import { fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices } from "./fields";
+import { fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
 import type { FieldSetting, PlanNode, Scenario } from "./model";
 import { recordTotals } from "./planner";
@@ -15,6 +15,7 @@ export type IssueCode =
     | "invalid-value"
     | "too-long"
     | "invalid-status"
+    | "status-unreachable"
     | "unknown-lookup"
     | "lookup-target"
     | "required-lookup"
@@ -58,6 +59,7 @@ function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, tot
 
     const status = node.status;
     if (status && !statusChoices(detail.columns).some((c) => c.state === status.state && c.reason === status.reason)) issue("invalid-status");
+    else if (status && !statusPath(detail, status)) issue("status-unreachable");
 
     const bound = scenario.edges.filter((e) => e.from === node.id);
     for (const edge of bound) {

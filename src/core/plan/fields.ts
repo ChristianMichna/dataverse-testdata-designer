@@ -2,7 +2,7 @@
  * What a user may set on a card besides count and lookups: column values and the target
  * status. The column metadata decides what fits; nothing here knows table names.
  */
-import type { ColumnInfo } from "../metadata";
+import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
 import type { FieldSetting, TargetStatus } from "./model";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
@@ -92,6 +92,47 @@ function fitsNumber(column: ColumnInfo, value: number): boolean {
 export interface StatusChoice extends TargetStatus {
     stateLabel: string;
     reasonLabel: string;
+}
+
+/** The state every new record starts in (Active or Open). Other states need an update or an action after the create. */
+export const INITIAL_STATE = 0;
+
+function statusOptions(columns: readonly ColumnInfo[]): StatusOption[] {
+    const status = columns.find((c) => c.type === "status");
+    return status?.type === "status" ? status.options : [];
+}
+
+/** The reason a new record has when it is created without one: the initial state's default reason. */
+function initialReason(columns: readonly ColumnInfo[]): number | null {
+    const state = columns.find((c) => c.type === "state");
+    return state?.type === "state" ? (state.options.find((o) => o.value === INITIAL_STATE)?.defaultReason ?? null) : null;
+}
+
+/**
+ * The statuses a new record passes through to reach `status`, ending with it. Without enforced
+ * transitions that is the target alone. With them, the shortest way through the allowed transitions
+ * from the reason it is created with; null when the target cannot be reached.
+ */
+export function statusPath(detail: TableDetail, status: TargetStatus): TargetStatus[] | null {
+    if (!detail.table.enforceStateTransitions || status.state === INITIAL_STATE) return [status];
+    const start = initialReason(detail.columns);
+    if (start === null) return [status];
+    const options = statusOptions(detail.columns);
+    const allowed = (reason: number) => {
+        const next = options.find((o) => o.value === reason)?.transitions;
+        return next ? options.filter((o) => next.includes(o.value)) : options;
+    };
+    // Breadth-first search: the first path that arrives is a shortest one.
+    const seen = new Set([start]);
+    const queue: Array<{ reason: number; path: TargetStatus[] }> = [{ reason: start, path: [] }];
+    for (let item = queue.shift(); item; item = queue.shift()) {
+        if (item.reason === status.reason) return item.path;
+        for (const next of allowed(item.reason).filter((o) => !seen.has(o.value))) {
+            seen.add(next.value);
+            queue.push({ reason: next.value, path: [...item.path, { state: next.state, reason: next.value }] });
+        }
+    }
+    return null;
 }
 
 /** Every status reason with the status it belongs to, in the order of the metadata. */

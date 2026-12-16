@@ -12,6 +12,8 @@ export interface TableSummary {
     isActivity: boolean;
     /** N:N helper tables. Hidden in the explorer by default. */
     isIntersect: boolean;
+    /** Status reason changes must follow each reason's allowed transitions. */
+    enforceStateTransitions: boolean;
 }
 
 export type RequiredLevel = "none" | "recommended" | "required" | "system";
@@ -40,6 +42,13 @@ export interface ChoiceOption {
 export interface StatusOption extends ChoiceOption {
     /** The statecode value this status reason belongs to. */
     state: number;
+    /** Reasons this one may change to when the table enforces transitions; null when the environment lists none. */
+    transitions: number[] | null;
+}
+
+export interface StateOption extends ChoiceOption {
+    /** The status reason a record gets when it enters this state without one. */
+    defaultReason: number | null;
 }
 
 type NumberType = "integer" | "bigint" | "decimal" | "double" | "money";
@@ -54,7 +63,7 @@ export type ColumnInfo = ColumnBase &
         | { type: "boolean"; trueOption: ChoiceOption; falseOption: ChoiceOption }
         | { type: "datetime"; dateOnly: boolean; behavior: string }
         | { type: "choice" | "choices"; options: ChoiceOption[] }
-        | { type: "state"; options: ChoiceOption[] }
+        | { type: "state"; options: StateOption[] }
         | { type: "status"; options: StatusOption[] }
         | { type: LookupType; targets: string[] }
         | { type: "uniqueidentifier" | "other" }
