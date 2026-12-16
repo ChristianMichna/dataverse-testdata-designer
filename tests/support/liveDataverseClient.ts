@@ -137,7 +137,11 @@ export function createLiveDataverseClient(environmentUrl: string): DataverseClie
 }
 
 /** Writes through the Web API for the write contract, plus a delete so the contract can clean up after itself. */
-export function createLiveDataverseWriter(environmentUrl: string): { writer: DataverseWriter; remove(table: string, id: string): Promise<void> } {
+export function createLiveDataverseWriter(environmentUrl: string): {
+    writer: DataverseWriter;
+    remove(table: string, id: string): Promise<void>;
+    hasTable(table: string): Promise<boolean>;
+} {
     const base = environmentUrl.replace(/\/$/, "");
     const entitySets = new Map<string, Promise<string>>();
     const entitySet = (table: string) => {
@@ -169,6 +173,15 @@ export function createLiveDataverseWriter(environmentUrl: string): { writer: Dat
         },
         async remove(table, id) {
             await send(base, "DELETE", `${await entitySet(table)}(${id})`);
+        },
+        async hasTable(table) {
+            try {
+                await entitySet(table);
+                return true;
+            } catch (error) {
+                if (error instanceof Error && error.message.startsWith("HTTP 404")) return false;
+                throw error;
+            }
         },
     };
 }
