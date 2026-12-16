@@ -3,7 +3,7 @@
  * names everywhere, because those are what a plan refers to. Lookups are listed apart from the
  * columns since a plan binds them with edges.
  */
-import { isRequired, loadTableCatalog, loadTableDetail, searchTables, type ColumnInfo, type TableDetail } from "../metadata";
+import { isLookupRequired, isRequired, loadTableCatalog, loadTableDetail, searchTables, type ColumnInfo, type TableDetail } from "../metadata";
 import { editableKind, statusChoices } from "../plan";
 import type { DataverseClient } from "../ports";
 
@@ -123,8 +123,7 @@ function describeTable(detail: TableDetail): TableDescription {
         lookups: detail.lookups.map((l) => ({
             column: l.column,
             displayName: l.displayName,
-            // The owner defaults to the user who runs the plan, as in the plan check.
-            required: (l.requiredLevel === "required" || l.requiredLevel === "system") && l.type !== "owner",
+            required: isLookupRequired(l),
             targets: l.targets.map((t) => t.table),
         })),
         statuses: statusChoices(detail.columns).map(({ state, stateLabel, reason, reasonLabel }) => ({ state, stateLabel, reason, reasonLabel })),
@@ -144,13 +143,13 @@ export async function describeTables(client: DataverseClient, names: readonly st
     const asked = wanted.slice(0, MAX_DESCRIBED_TABLES);
     const results = await Promise.allSettled(asked.map((name) => loadTableDetail(client, name)));
     const tables: TableDescription[] = [];
-    const unavailable: TableDescriptions["unavailable"] = wanted.slice(MAX_DESCRIBED_TABLES).map((table) => ({
-        table,
-        message: `Not described: ask for at most ${String(MAX_DESCRIBED_TABLES)} tables per call.`,
-    }));
+    const unavailable: TableDescriptions["unavailable"] = [];
     results.forEach((result, i) => {
         if (result.status === "fulfilled") tables.push(describeTable(result.value));
-        else unavailable.unshift({ table: asked[i] ?? "", message: `Table "${asked[i] ?? ""}" could not be described: ${errorText(result.reason)}` });
+        else unavailable.push({ table: asked[i] ?? "", message: `Table "${asked[i] ?? ""}" could not be described: ${errorText(result.reason)}` });
     });
+    for (const table of wanted.slice(MAX_DESCRIBED_TABLES)) {
+        unavailable.push({ table, message: `Not described: ask for at most ${String(MAX_DESCRIBED_TABLES)} tables per call.` });
+    }
     return { tables, unavailable };
 }

@@ -22,20 +22,27 @@ function completeField(value: unknown): unknown {
     return { kind: "fixed", value };
 }
 
-function completeNode(node: unknown, index: number): unknown {
-    if (!isObject(node)) return node;
-    const fields = isObject(node.fields)
-        ? Object.fromEntries(Object.entries(node.fields).map(([column, value]) => [column, completeField(value)]))
-        : node.fields;
-    return {
-        ...node,
-        id: node.id ?? `n${String(index + 1)}`,
-        alias: node.alias ?? null,
-        count: node.count ?? 1,
-        position: node.position ?? { x: 0, y: 0 },
-        fields: fields ?? {},
-        status: node.status ?? null,
-    };
+/** Cards as the reader wants them, and the ids of the cards the AI placed itself; the others get a slot later. */
+function completeNodes(nodes: readonly unknown[]): { nodes: unknown[]; placed: Set<string> } {
+    const placed = new Set<string>();
+    const completed = nodes.map((node: unknown, index) => {
+        if (!isObject(node)) return node;
+        const id = node.id ?? `n${String(index + 1)}`;
+        if (typeof id === "string" && node.position != null) placed.add(id);
+        const fields = isObject(node.fields)
+            ? Object.fromEntries(Object.entries(node.fields).map(([column, value]) => [column, completeField(value)]))
+            : node.fields;
+        return {
+            ...node,
+            id,
+            alias: node.alias ?? null,
+            count: node.count ?? 1,
+            position: node.position ?? { x: 0, y: 0 },
+            fields: fields ?? {},
+            status: node.status ?? null,
+        };
+    });
+    return { nodes: completed, placed };
 }
 
 /** The first lookup of a card says how many records per parent, further ones hand records out, as on the canvas. */
@@ -54,15 +61,6 @@ function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
     });
 }
 
-/** Ids of the cards the AI placed itself; the others get a slot. */
-function idsWithPosition(nodes: unknown): string[] {
-    if (!Array.isArray(nodes)) return [];
-    return nodes.flatMap((node: unknown, index) => {
-        if (!isObject(node) || node.position === undefined) return [];
-        return [typeof node.id === "string" ? node.id : `n${String(index + 1)}`];
-    });
-}
-
 /** Cards without a position go to the column of their plan level, so parents stand left of their children. */
 function layOut(scenario: Scenario, placed: ReadonlySet<string>): Scenario {
     const slots = new Map(buildPlan(scenario).flatMap((level, x) => level.map((step, y) => [step.nodeId, { x, y }] as const)));
@@ -74,11 +72,15 @@ function layOut(scenario: Scenario, placed: ReadonlySet<string>): Scenario {
     return { ...scenario, nodes };
 }
 
-/** Reads a plan or a whole collection file; a collection contributes its first scenario. */
+/**
+ * Reads a plan or a whole collection file; a collection contributes its first scenario. Ids that
+ * the AI left out are numbered in input order (cards n1, n2 …, edges e1, e2 …), and error paths
+ * name them the same way.
+ */
 export function readAgentPlan(input: unknown): AgentPlanResult {
     if (!isObject(input)) return { ok: false, error: "plan must be an object with the lists nodes and edges" };
     const isCollection = input.format === "tdg-collection";
-    const nodes = Array.isArray(input.nodes) ? input.nodes.map(completeNode) : input.nodes;
+    const { nodes, placed } = Array.isArray(input.nodes) ? completeNodes(input.nodes) : { nodes: input.nodes, placed: new Set<string>() };
     const document = isCollection
         ? input
         : {
@@ -91,6 +93,6 @@ export function readAgentPlan(input: unknown): AgentPlanResult {
     if (!parsed.ok) return { ok: false, error: parsed.detail.replace("collection.scenarios[0]", "plan") };
     const [scenario] = parsed.collection.scenarios;
     if (!scenario) return { ok: false, error: "plan has no scenario" };
-    const placed = isCollection ? scenario.nodes.map((n) => n.id) : idsWithPosition(input.nodes);
-    return { ok: true, name: parsed.collection.name, scenario: layOut(scenario, new Set(placed)) };
+    if (scenario.nodes.length === 0) return { ok: false, error: "plan.nodes must hold at least one card" };
+    return { ok: true, name: parsed.collection.name, scenario: layOut(scenario, isCollection ? new Set(scenario.nodes.map((n) => n.id)) : placed) };
 }

@@ -67,6 +67,11 @@ describe("reading a plan from an AI", () => {
         expect(scenario.edges[0]).toMatchObject({ id: "kante", mode: "assign", targetTable: "contact" });
     });
 
+    it("lays out a card whose position is null like one without a position", () => {
+        const scenario = planOf({ nodes: [{ table: "contact", position: null }, { table: "account" }] });
+        expect(scenario.nodes[0]?.position).not.toEqual(scenario.nodes[1]?.position);
+    });
+
     it("accepts a whole collection file as well and uses its first scenario", () => {
         const scenario = planOf(requestPlan);
         const file: unknown = JSON.parse(serializeCollection(createCollection("Datei", [scenario])));
@@ -77,6 +82,7 @@ describe("reading a plan from an AI", () => {
         ["a plan that is not an object", "contact", "plan must be an object"],
         ["a card without a table", { nodes: [{ count: 2 }] }, "plan.nodes[0].table"],
         ["an unknown card in an edge", { nodes: [{ table: "contact" }], edges: [{ from: "n1", to: "n9", column: "x" }] }, 'unknown node "n9"'],
+        ["a plan without cards", { nodes: [] }, "at least one card"],
         ["a count out of range", { nodes: [{ table: "contact", count: 5000 }] }, "plan.nodes[0].count"],
         [
             "a cycle",
@@ -127,13 +133,26 @@ describe("finding and describing tables", () => {
         });
         expect(columns.find((c) => c.name === "new_name")).toMatchObject({ type: "text", maxLength: 200 });
         // Not settable by a user: the id, helper columns of lookups, lookups themselves (they come from edges), status.
-        expect(columns.map((c) => c.name)).not.toEqual(expect.arrayContaining(["new_anfrageid"]));
-        expect(columns.map((c) => c.name)).not.toEqual(expect.arrayContaining(["new_kundeidname"]));
-        expect(columns.map((c) => c.name)).not.toEqual(expect.arrayContaining(["new_kundeid"]));
+        const names = columns.map((c) => c.name);
+        expect(names).not.toContain("new_anfrageid");
+        expect(names).not.toContain("new_kundeidname");
+        expect(names).not.toContain("new_kundeid");
         expect(anfrage?.lookups).toContainEqual({ column: "new_kundeid", displayName: "Kunde", required: true, targets: ["contact"] });
         expect(anfrage?.lookups.map((l) => l.column)).toEqual(expect.arrayContaining(["new_ansprechpartnerid", "new_vermittlerid"]));
         expect(anfrage?.statuses).toContainEqual({ state: 1, stateLabel: "Inaktiv", reason: 2, reasonLabel: "Abgeschlossen" });
         expect(tables.find((t) => t.name === "salesorder")?.lookups.find((l) => l.column === "customerid")?.targets).toEqual(["account", "contact"]);
+    });
+
+    it("describes a table once, in the order asked, and refuses to describe more than a handful per call", async () => {
+        const asked = ["contact", "account", "contact", "task", "new_anfrage", "salesorder", "systemuser", "product", "pricelevel", "quote", "lead"];
+        const { tables, unavailable } = await describeTables(client, asked);
+        expect(tables.map((t) => t.name)).toEqual(["contact", "account", "task", "new_anfrage", "salesorder", "systemuser", "product", "pricelevel"]);
+        expect(unavailable.map((u) => u.table)).toEqual(["quote", "lead"]);
+    });
+
+    it("lists tables that could not be described in the order asked", async () => {
+        const { unavailable } = await describeTables(client, ["new_b", "contact", "new_a"]);
+        expect(unavailable.map((u) => u.table)).toEqual(["new_b", "new_a"]);
     });
 
     it("reports a table the environment does not have and still describes the others", async () => {
