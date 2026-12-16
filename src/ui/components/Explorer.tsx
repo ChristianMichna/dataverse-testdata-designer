@@ -60,10 +60,17 @@ export function Explorer({ store }: { store: ExplorerStore }) {
                 <>
                     <ul className="tables" aria-label="Tabellen">
                         {tables.map((t) => (
-                            <li key={t.logicalName} className="table-row" title={t.logicalName}>
-                                <Icon name={iconFor(t)} />
-                                <span className="name">{t.displayName}</span>
-                                <span className="logical">{t.logicalName}</span>
+                            <li key={t.logicalName} title={t.logicalName}>
+                                <button
+                                    type="button"
+                                    className="table-row"
+                                    aria-pressed={state.selected === t.logicalName}
+                                    onClick={() => void state.select(t.logicalName)}
+                                >
+                                    <Icon name={iconFor(t)} />
+                                    <span className="name">{t.displayName}</span>
+                                    <span className="logical">{t.logicalName}</span>
+                                </button>
                             </li>
                         ))}
                     </ul>

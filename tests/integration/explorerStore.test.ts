@@ -54,3 +54,43 @@ describe("explorer store", () => {
         expect(store.getState().status).toBe("ready");
     });
 });
+
+describe("table selection", () => {
+    it("loads the picked table once and serves it from the cache afterwards", async () => {
+        const client = createFakeDataverseClient();
+        const store = createExplorerStore(client);
+        await store.getState().load();
+        await store.getState().select("contact");
+        await store.getState().select("account");
+        expect(store.getState().detail).toMatchObject({ status: "ready", table: "account" });
+        const before = client.requests.length;
+        await store.getState().select("contact");
+        expect(store.getState().detail).toMatchObject({ status: "ready", table: "contact" });
+        expect(client.requests.length).toBe(before);
+    });
+
+    it("shows the table picked last when an earlier pick answers later", async () => {
+        const fake = createFakeDataverseClient();
+        let releaseContact: () => void = () => undefined;
+        const client: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: (url) =>
+                url.includes("LogicalName='contact'")
+                    ? new Promise((resolve) => {
+                          const previous = releaseContact;
+                          releaseContact = () => {
+                              previous();
+                              resolve(fake.getJson(url));
+                          };
+                      })
+                    : fake.getJson(url),
+        };
+        const store = createExplorerStore(client);
+        await store.getState().load();
+        const slow = store.getState().select("contact");
+        await store.getState().select("account");
+        releaseContact();
+        await slow;
+        expect(store.getState()).toMatchObject({ selected: "account", detail: { status: "ready", table: "account" } });
+    });
+});

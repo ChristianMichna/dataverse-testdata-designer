@@ -1,0 +1,94 @@
+import { useStore } from "zustand";
+import { visibleColumns, type ExplorerStore } from "../../app/explorerStore";
+import { detailsLabel, requiredLabel, typeLabel } from "./fieldFormat";
+
+const COLUMN_FILTERS = [
+    { id: "all", label: "Alle" },
+    { id: "required", label: "Pflicht" },
+    { id: "lookups", label: "Lookups" },
+] as const;
+
+/** The bottom dock. Further tabs (Probleme, Datenvorschau, Lauf, Aufräumen) join with their increments. */
+export function Dock({ store }: { store: ExplorerStore }) {
+    const state = useStore(store);
+    const { detail } = state;
+    const tableName = (logicalName: string) => state.catalog.find((t) => t.logicalName === logicalName)?.displayName ?? logicalName;
+    const columns = detail.status === "ready" ? visibleColumns(detail.data, state) : [];
+
+    return (
+        <section className="dock" aria-label="Dock">
+            <div className="dock-bar">
+                <div role="tablist" aria-label="Dock-Reiter">
+                    <button type="button" role="tab" id="dock-tab-fields" aria-controls="dock-panel-fields" aria-selected="true" className="dock-tab">
+                        Felder{detail.status === "ready" && <span className="count">{columns.length}</span>}
+                    </button>
+                </div>
+                {detail.table && <span className="dock-context">{tableName(detail.table)}</span>}
+            </div>
+            <div className="dock-body" role="tabpanel" id="dock-panel-fields" aria-labelledby="dock-tab-fields">
+                {detail.status === "idle" && <p className="dock-note">Wähle links eine Tabelle, um ihre Felder zu sehen.</p>}
+                {detail.status === "loading" && <p className="dock-note">Felder werden geladen …</p>}
+                {detail.status === "error" && (
+                    <div className="dock-note" role="alert">
+                        <p>Die Felder konnten nicht geladen werden.</p>
+                        <p className="explorer-detail">{detail.error}</p>
+                        <button type="button" className="btn" onClick={() => void state.select(detail.table)}>
+                            Erneut laden
+                        </button>
+                    </div>
+                )}
+                {detail.status === "ready" && (
+                    <>
+                        <div className="dock-filters">
+                            <label className="search">
+                                <input
+                                    type="search"
+                                    aria-label="Spalte suchen"
+                                    placeholder="Spalte suchen"
+                                    value={state.columnQuery}
+                                    onChange={(e) => state.setColumnQuery(e.target.value)}
+                                />
+                            </label>
+                            {COLUMN_FILTERS.map((f) => (
+                                <button
+                                    key={f.id}
+                                    type="button"
+                                    className="chip"
+                                    aria-pressed={state.columnFilter === f.id}
+                                    onClick={() => state.setColumnFilter(f.id)}
+                                >
+                                    {f.label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="fields-scroll">
+                            <table className="fields" aria-label={`Felder von ${tableName(detail.table)}`}>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Spalte</th>
+                                        <th scope="col">Anzeigename</th>
+                                        <th scope="col">Typ</th>
+                                        <th scope="col">Pflicht</th>
+                                        <th scope="col">Regeln</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {columns.map((c) => (
+                                        <tr key={c.logicalName}>
+                                            <td className="mono">{c.logicalName}</td>
+                                            <td>{c.displayName}</td>
+                                            <td>{typeLabel(c, tableName)}</td>
+                                            <td className="required">{requiredLabel(c)}</td>
+                                            <td className="rules">{detailsLabel(c, detail.data)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            {columns.length === 0 && <p className="dock-note">Keine Spalte passt zu diesem Filter.</p>}
+                        </div>
+                    </>
+                )}
+            </div>
+        </section>
+    );
+}
