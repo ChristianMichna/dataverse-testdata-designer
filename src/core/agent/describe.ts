@@ -10,6 +10,9 @@ import type { DataverseClient } from "../ports";
 const DEFAULT_TABLE_LIMIT = 25;
 /** Each table costs about 18 metadata requests, so a call may ask for a handful at most. */
 const MAX_DESCRIBED_TABLES = 8;
+/** A long-grown table has well over a hundred columns; an AI asks for the rest with a filter. */
+const MAX_DESCRIBED_COLUMNS = 60;
+const MAX_DESCRIBED_OPTIONS = 25;
 
 interface TableMatch {
     name: string;
@@ -56,6 +59,8 @@ interface ColumnDescription {
     max?: number;
     /** For choices and yes/no columns: the values a plan may use. */
     options?: Array<{ value: number | boolean; label: string }>;
+    /** Only when a choice has more options than are listed. */
+    optionCount?: number;
     /** For dates: how a fixed value is written. */
     format?: string;
 }
@@ -80,7 +85,11 @@ interface TableDescription {
     name: string;
     displayName: string;
     primaryNameColumn: string | null;
+    /** Required columns first, at most MAX_DESCRIBED_COLUMNS. */
     columns: ColumnDescription[];
+    /** How many settable columns match, whether listed or not. */
+    columnCount: number;
+    columnsTruncated: boolean;
     lookups: LookupDescription[];
     statuses: StatusDescription[];
 }
@@ -105,8 +114,12 @@ function describeColumn(column: ColumnInfo): ColumnDescription {
                     { value: false, label: column.falseOption.label },
                 ],
             };
-        case "choice":
-            return { ...base, options: column.options.map((o) => ({ value: o.value, label: o.label })) };
+        case "choice": {
+            const options = column.options.map((o) => ({ value: o.value, label: o.label }));
+            return options.length > MAX_DESCRIBED_OPTIONS
+                ? { ...base, options: options.slice(0, MAX_DESCRIBED_OPTIONS), optionCount: options.length }
+                : { ...base, options };
+        }
         case "datetime":
             return { ...base, format: column.dateOnly ? "YYYY-MM-DD" : "YYYY-MM-DDTHH:mm" };
         default:
@@ -114,12 +127,24 @@ function describeColumn(column: ColumnInfo): ColumnDescription {
     }
 }
 
-function describeTable(detail: TableDetail): TableDescription {
+/** The settable columns matching the filter (a text in the logical or display name), required ones first. */
+function selectColumns(columns: readonly ColumnInfo[], filter: string | undefined): ColumnInfo[] {
+    const needle = filter?.trim().toLowerCase() ?? "";
+    const matching = columns.filter(
+        (c) => editableKind(c) !== null && (needle === "" || c.logicalName.toLowerCase().includes(needle) || c.displayName.toLowerCase().includes(needle)),
+    );
+    return [...matching.filter(isRequired), ...matching.filter((c) => !isRequired(c))];
+}
+
+function describeTable(detail: TableDetail, columnFilter: string | undefined): TableDescription {
+    const columns = selectColumns(detail.columns, columnFilter);
     return {
         name: detail.table.logicalName,
         displayName: detail.table.displayName,
         primaryNameColumn: detail.table.primaryNameColumn,
-        columns: detail.columns.filter((c) => editableKind(c) !== null).map(describeColumn),
+        columns: columns.slice(0, MAX_DESCRIBED_COLUMNS).map(describeColumn),
+        columnCount: columns.length,
+        columnsTruncated: columns.length > MAX_DESCRIBED_COLUMNS,
         lookups: detail.lookups.map((l) => ({
             column: l.column,
             displayName: l.displayName,
@@ -138,14 +163,14 @@ interface TableDescriptions {
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export async function describeTables(client: DataverseClient, names: readonly string[]): Promise<TableDescriptions> {
+export async function describeTables(client: DataverseClient, names: readonly string[], options: { columns?: string } = {}): Promise<TableDescriptions> {
     const wanted = [...new Set(names)];
     const asked = wanted.slice(0, MAX_DESCRIBED_TABLES);
     const results = await Promise.allSettled(asked.map((name) => loadTableDetail(client, name)));
     const tables: TableDescription[] = [];
     const unavailable: TableDescriptions["unavailable"] = [];
     results.forEach((result, i) => {
-        if (result.status === "fulfilled") tables.push(describeTable(result.value));
+        if (result.status === "fulfilled") tables.push(describeTable(result.value, options.columns));
         else unavailable.push({ table: asked[i] ?? "", message: `Table "${asked[i] ?? ""}" could not be described: ${errorText(result.reason)}` });
     });
     for (const table of wanted.slice(MAX_DESCRIBED_TABLES)) {
