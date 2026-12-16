@@ -75,6 +75,13 @@ export function setField(scenario: Scenario, nodeId: string, column: ColumnInfo,
     return { ok: true, scenario: updateNode(scenario, nodeId, { fields: { ...node.fields, [column.logicalName]: setting } }) };
 }
 
+/** Takes a column off a card, also one the environment does not know (a plan from another environment). */
+export function clearField(scenario: Scenario, nodeId: string, column: string): Scenario {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return scenario;
+    return updateNode(scenario, nodeId, { fields: Object.fromEntries(Object.entries(node.fields).filter(([name]) => name !== column)) });
+}
+
 /** Sets the status a card's records end in; null keeps the status of a new record. */
 export function setStatus(scenario: Scenario, nodeId: string, status: TargetStatus | null, columns: readonly ColumnInfo[]): CommandResult {
     if (!scenario.nodes.some((n) => n.id === nodeId)) return { ok: false, error: "unknown-node" };
@@ -183,4 +190,28 @@ export function lookupChoices(scenario: Scenario, nodeId: string, lookups: reado
         candidates: scenario.nodes.filter((n) => n.id !== nodeId && lookup.targets.some((t) => t.table === n.table)),
         current: scenario.edges.find((e) => e.from === nodeId && e.column === lookup.column) ?? null,
     }));
+}
+
+export interface LookupRow extends Omit<LookupChoice, "lookup"> {
+    /** The lookup column; the metadata may not know it (an edge of a plan from another environment). */
+    column: string;
+    /** Null when the environment has no such lookup. */
+    lookup: LookupInfo | null;
+}
+
+/**
+ * The lookups a card shows, top to bottom: first the ones the user opened (bound or not, in the order they
+ * were opened), then edges the user never opened, such as those of an imported plan. Without metadata only
+ * edges have rows. Opened columns the environment does not know and that hold no edge are left out.
+ */
+export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly LookupInfo[] | undefined, shown: readonly string[]): LookupRow[] {
+    const choices = lookupChoices(scenario, nodeId, lookups ?? []);
+    const edges = scenario.edges.filter((e) => e.from === nodeId);
+    const columns = [...new Set([...shown, ...edges.map((e) => e.column)])];
+    return columns.flatMap((column): LookupRow[] => {
+        const choice = choices.find((c) => c.lookup.column === column);
+        if (choice) return [{ ...choice, column }];
+        const edge = edges.find((e) => e.column === column);
+        return edge ? [{ column, lookup: null, candidates: [], current: edge }] : [];
+    });
 }

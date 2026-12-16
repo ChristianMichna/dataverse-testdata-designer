@@ -10,6 +10,9 @@ import { TableCard, type TableCardNode } from "./TableCard";
 
 const nodeTypes = { table: TableCard };
 
+/** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
+const lookupColumnOf = (c: { sourceHandle?: string | null }) => (c.sourceHandle && c.sourceHandle !== "out" ? c.sourceHandle : null);
+
 interface CanvasProps {
     store: PlanStore;
     displayName: (table: string) => string;
@@ -38,7 +41,7 @@ function Flow({ store, displayName }: CanvasProps) {
                 type: "table" as const,
                 position: n.position,
                 selected: n.id === selected,
-                data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels },
+                data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels, displayName },
                 ...live[n.id],
             })),
         [scenario, selected, labels, store, live, displayName],
@@ -75,8 +78,14 @@ function Flow({ store, displayName }: CanvasProps) {
             onNodeDragStop={(_, node) => state.move(node.id, node.position)}
             onNodeClick={(_, node) => state.select(node.id)}
             onPaneClick={() => state.select(null)}
+            // While a connection is dragged, ports that cannot take it (wrong table, cycle) refuse the drop.
+            isValidConnection={(c) => {
+                const column = lookupColumnOf(c);
+                return column === null || state.canConnect(c.source, column, c.target);
+            }}
             onConnect={(c) => {
-                if (c.sourceHandle && c.sourceHandle !== "out") state.connect(c.source, c.sourceHandle, c.target);
+                const column = lookupColumnOf(c);
+                if (column !== null) state.connect(c.source, column, c.target);
                 else state.connectAny(c.source, c.target);
             }}
             onNodesDelete={(deleted) => deleted.forEach((n) => state.remove(n.id))}

@@ -65,6 +65,7 @@ function fitsLength(column: ColumnInfo, text: string): boolean {
  */
 export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
     const kind = editableKind(column);
+    if (setting.kind === "generated") return kind !== null;
     if (setting.kind === "pattern") return kind === "text" && fitsLength(column, setting.pattern.replaceAll(PATTERN_NUMBER, "1"));
     const { value } = setting;
     switch (kind) {
