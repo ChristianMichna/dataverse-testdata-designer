@@ -10,6 +10,7 @@ const tableArb = fc.record({ logical: word, display: fc.oneof(word, fc.constantF
 
 const catalogArb = fc.uniqueArray(tableArb, { selector: (t) => t.logical, minLength: 1, maxLength: 30 }).map((list) =>
     list.map((t): TableSummary => ({
+        metadataId: `id-${t.logical}`,
         logicalName: t.logical,
         schemaName: t.logical,
         displayName: t.display,

@@ -14,6 +14,7 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { bindLookup, openLookup } from "../support/lookups";
 import { pick } from "../support/pick";
 
 const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
@@ -91,19 +92,75 @@ describe("canvas", () => {
         await add("Kontakt");
         await add("Anfrage");
         const anfrage = await card("Anfrage");
-        const choose = () => within(anfrage).getByRole("combobox", { name: "Verweis hinzufügen" });
-        await within(anfrage).findByRole("combobox", { name: "Verweis hinzufügen" });
-        await pick(user, choose(), "Kunde → Kontakt (1)");
-        await pick(user, choose(), "Vermittler → Kontakt (2)");
-        const bound = within(anfrage).getByRole("list", { name: "Verweise" });
+        await bindLookup(user, anfrage, "Kunde", "Kontakt (1)");
+        await bindLookup(user, anfrage, "Vermittler", "Kontakt (2)");
+        const rows = within(anfrage).getByRole("list", { name: "Verweise" });
         expect(
-            within(bound)
+            within(rows)
                 .getAllByRole("listitem")
                 .map((li) => li.textContent),
         ).toEqual([expect.stringContaining("Kunde → Kontakt (1)"), expect.stringContaining("Vermittler → Kontakt (2)")]);
 
-        await user.click(within(bound).getByRole("button", { name: "Verweis Kunde lösen" }));
-        expect(within(bound).getAllByRole("listitem")).toHaveLength(1);
+        await user.click(within(rows).getByRole("button", { name: "Verweis Vermittler lösen" }));
+        expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
+    });
+
+    it("opens a lookup before any card fits it and offers only fitting cards once they exist", async () => {
+        const { user, add, card } = await setup();
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        await openLookup(user, anfrage, "Vermittler");
+        const rows = within(anfrage).getByRole("list", { name: "Verweise" });
+        const row = within(rows).getAllByRole("listitem")[1] as HTMLElement;
+        expect(row.textContent).toContain("Vermittler");
+        expect(within(row).getByText("Erst Karte hinzufügen: Kontakt")).toBeTruthy();
+        expect(within(row).queryByRole("combobox")).toBeNull();
+
+        // A table that the lookup cannot point to does not become a target; a fitting one does.
+        await add("Auftrag");
+        expect(within(row).queryByRole("combobox")).toBeNull();
+        await add("Kontakt");
+        await pick(user, await within(row).findByRole("combobox", { name: "Ziel von Vermittler" }), "Kontakt");
+        expect(row.textContent).toContain("Vermittler → Kontakt");
+        // A lookup is open once; it no longer shows up in the list to open.
+        await user.click(within(anfrage).getByRole("combobox", { name: "Verweis hinzufügen" }));
+        expect(screen.queryByRole("option", { name: "Vermittler" })).toBeNull();
+        expect(screen.getByRole("option", { name: "Ansprechpartner" })).toBeTruthy();
+    });
+
+    it("closes an open lookup without a target", async () => {
+        const { user, add, card } = await setup();
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        await openLookup(user, anfrage, "Vermittler");
+        await user.click(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
+        expect(within(anfrage).queryByRole("combobox", { name: "Ziel von Vermittler" })).toBeNull();
+    });
+
+    it("opens a required lookup on its own, so it cannot be forgotten, and keeps it open when it is unbound", async () => {
+        const { user, add, card } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        const rows = await within(anfrage).findByRole("list", { name: "Verweise" });
+        expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
+        // An empty required row cannot be closed; it is unbound instead once it has a target.
+        expect(within(rows).queryByRole("button", { name: "Verweis Kunde lösen" })).toBeNull();
+        await pick(user, within(rows).getByRole("combobox", { name: "Ziel von Kunde" }), "Kontakt");
+        await user.click(within(rows).getByRole("button", { name: "Verweis Kunde lösen" }));
+        expect(within(rows).getByRole("combobox", { name: "Ziel von Kunde" })).toBeTruthy();
+        expect(within(rows).queryByRole("button", { name: "Verweis Kunde lösen" })).toBeNull();
+    });
+
+    it("moves the focus to the opened lookup, and back to the add lookup list after closing it", async () => {
+        const { user, add, card } = await setup();
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        await openLookup(user, anfrage, "Vermittler");
+        // No card fits yet, so the row has no dropdown; its close button takes the focus.
+        expect(document.activeElement).toBe(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
+        await user.click(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
+        expect(document.activeElement).toBe(within(anfrage).getByRole("combobox", { name: "Verweis hinzufügen" }));
     });
 
     it("removes a card", async () => {
@@ -120,6 +177,8 @@ describe("canvas", () => {
         expect(saved[0]?.name).toBe("Neue Collection.tdg.json");
 
         await user.click(screen.getByRole("button", { name: "Importieren" }));
+        // The drawn plan is unsaved, so the import asks before it replaces it.
+        await user.click(screen.getByRole("button", { name: "Verwerfen und importieren" }));
         expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
         expect(await card("Kunde")).toBeTruthy();
         expect(await card("Vermittler")).toBeTruthy();

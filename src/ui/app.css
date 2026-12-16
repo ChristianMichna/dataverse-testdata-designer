@@ -255,6 +255,13 @@
         flex: 1;
         overflow: auto;
         padding: 6px 8px 12px;
+
+        /* Rows are drawn on demand, so the scroll position must not jump when the rows around the viewport change. */
+        overflow-anchor: none;
+    }
+
+    .table-spacer {
+        list-style: none;
     }
 
     .table-row {
@@ -263,6 +270,7 @@
         align-items: center;
         gap: 8px;
         width: 100%;
+        height: 100%;
         padding: 6px;
         border: 0;
         border-radius: var(--radius);
@@ -294,6 +302,21 @@
             font-size: 12px;
             color: var(--muted);
         }
+    }
+
+    .solution-pick {
+        width: 100%;
+        min-height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--bg);
+        color: var(--ink);
+    }
+
+    .solution-note {
+        color: var(--muted);
+        font-size: 12px;
     }
 
     .explorer-note {
@@ -588,6 +611,7 @@
     /* The compact input of cards and the fields tab; each use only sets its width. */
     .card-input,
     .card-count,
+    .card-field-input,
     .fields .field-input {
         min-height: 24px;
         padding: 0 4px;
@@ -612,8 +636,32 @@
         color: var(--accent-text);
     }
 
-    .card-lookups {
+    .card-lookups,
+    .card-fields {
         border-top: 1px solid var(--line-2);
+    }
+
+    .card-field {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 28px;
+        padding: 0 4px 0 10px;
+    }
+
+    .field-name {
+        flex: 0 1 84px;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .card-field-input {
+        flex: 1;
+        min-width: 0;
+        width: 100%;
     }
 
     .card-lookup {
@@ -621,7 +669,7 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        min-height: 26px;
+        min-height: 28px;
         padding: 0 4px 0 10px;
     }
 
@@ -629,6 +677,29 @@
         flex: 1;
         min-width: 0;
         overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .lookup-name {
+        flex: 0 1 84px;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .lookup-target {
+        flex: 1;
+        min-width: 0;
+        width: auto;
+    }
+
+    .lookup-hint {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
         white-space: nowrap;
         text-overflow: ellipsis;
     }
@@ -694,8 +765,61 @@
         border-color: var(--accent);
     }
 
+    /* A lookup without a target is an open socket: a hollow port the user drags a card onto. */
+    .card-lookup.open .port-lookup {
+        width: 10px;
+        height: 10px;
+        background: var(--surface);
+    }
+
+    /* While a connection is dragged: rows that take it light up and become one big drop target, the others and the cards that do not fit step back. */
+    .card-lookup.drop-ok {
+        background: var(--accent-tint);
+        outline: 1px dashed var(--accent);
+        outline-offset: -1px;
+
+        /* !important: React Flow's own handle rules are unlayered and would win over this layer. */
+        & .port-lookup {
+            top: 0 !important;
+            left: 0 !important;
+            width: 100%;
+            height: 100%;
+            border: 0;
+            background: transparent !important;
+            transform: none !important;
+        }
+    }
+
+    /* Stepping back stays above WCAG AA for the text: no fade below 0.75. */
+    .card-lookup.drop-no,
+    .card.drop-no {
+        opacity: 0.75;
+    }
+
+    /* A card that takes the drop is marked like a row (tint and dashed accent), not like the selected card. */
+    .card.drop-ok {
+        outline: 1px dashed var(--accent);
+        outline-offset: 2px;
+
+        & .card-head {
+            background: var(--accent-tint);
+        }
+
+        /* The whole card is the target, not only its small port. */
+        & .port-in {
+            top: 0 !important;
+            right: 0 !important;
+            width: 100%;
+            height: 100%;
+            border: 0;
+            background: transparent !important;
+            transform: none !important;
+        }
+    }
+
     .table-item {
         position: relative;
+        height: var(--table-row-height);
 
         & .add {
             position: absolute;
@@ -1340,15 +1464,43 @@
     }
 
     .fields {
-        /* Columns take what their content needs; spare room stays at the right edge instead of widening every gap. */
-        width: max-content;
-        min-width: 100%;
+        /* Rows are drawn on demand, so the columns cannot size themselves by the rows that happen to be drawn. */
+        table-layout: fixed;
+        width: 100%;
+
+        /* The fixed columns (660px, 900px with the value column) plus room for the details column, which takes the rest. */
+        min-width: 920px;
         border-collapse: collapse;
         font-size: 12px;
+
+        &:has(.col-value) {
+            min-width: 1160px;
+        }
+
+        & .col-column {
+            width: 230px;
+        }
+
+        & .col-display {
+            width: 200px;
+        }
+
+        & .col-type {
+            width: 150px;
+        }
+
+        & .col-required {
+            width: 80px;
+        }
+
+        & .col-value {
+            width: 240px;
+        }
 
         & th {
             position: sticky;
             top: 0;
+            z-index: 1;
             padding: 6px 10px;
             border-bottom: 1px solid var(--line);
             background: var(--surface-2);
@@ -1359,15 +1511,18 @@
         }
 
         & td {
-            padding: 6px 10px;
+            height: var(--field-row-height);
+            padding: 0 10px;
+            overflow: hidden;
             border-bottom: 1px solid var(--line-2);
+            text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        /* The last column takes the spare room, so header band and row lines run the full width while the others hug their content. */
-        & th:last-child,
-        & td:last-child {
-            width: 100%;
+        & .fields-spacer td {
+            height: auto;
+            padding: 0;
+            border: 0;
         }
 
         & .mono {
@@ -1379,10 +1534,6 @@
             font-weight: 600;
         }
 
-        & .value {
-            width: 220px;
-        }
-
         & .field-input {
             width: 100%;
         }
@@ -1392,9 +1543,6 @@
         }
 
         & .rules {
-            max-width: 360px;
-            overflow: hidden;
-            text-overflow: ellipsis;
             color: var(--muted);
         }
     }

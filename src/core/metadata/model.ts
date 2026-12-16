@@ -1,6 +1,8 @@
 /** Normalised metadata the rest of the core and the UI work with. */
 
 export interface TableSummary {
+    /** Id of the table's metadata; solution components refer to a table by it. */
+    metadataId: string;
     logicalName: string;
     schemaName: string;
     displayName: string;
@@ -14,6 +16,14 @@ export interface TableSummary {
     isIntersect: boolean;
     /** Status reason changes must follow each reason's allowed transitions. */
     enforceStateTransitions: boolean;
+}
+
+/** A solution the table list can be narrowed to. */
+export interface SolutionSummary {
+    id: string;
+    uniqueName: string;
+    displayName: string;
+    isManaged: boolean;
 }
 
 export type RequiredLevel = "none" | "recommended" | "required" | "system";

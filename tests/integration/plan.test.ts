@@ -4,7 +4,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { loadTableDetail, type LookupInfo } from "../../src/core/metadata";
-import { addNode, connect, connectFirstFree, disconnect, emptyScenario, lookupChoices, removeNode, setCount, type Scenario } from "../../src/core/plan";
+import {
+    addNode,
+    connect,
+    connectFirstFree,
+    disconnect,
+    emptyScenario,
+    lookupChoices,
+    lookupRows,
+    removeNode,
+    setCount,
+    type Scenario,
+} from "../../src/core/plan";
 
 const lookups: Record<string, LookupInfo[]> = {};
 
@@ -120,5 +131,38 @@ describe("plan commands", () => {
         expect(s.edges.map((e) => e.column)).toEqual(["new_ansprechpartnerid", "new_kundeid"]);
         s = must(connectFirstFree(s, "n3", "n1", lookups.new_anfrage ?? []));
         expect(connectFirstFree(s, "n3", "n2", lookups.new_anfrage ?? [])).toEqual({ ok: false, error: "no-free-lookup" });
+    });
+
+    it("lists the lookups shown on a card: the ones the user opened and the bound ones, in a stable order", () => {
+        let s = build("contact", "contact", "new_anfrage");
+        const rows = (shown: string[]) =>
+            lookupRows(s, "n3", lookups.new_anfrage, shown).map((r) => [r.column, r.current?.to ?? null, r.candidates.map((n) => n.id)] as const);
+        // Opened but not bound: an empty row that already knows which cards fit.
+        expect(rows(["new_vermittlerid"])).toEqual([
+            ["new_kundeid", null, ["n1", "n2"]],
+            ["new_vermittlerid", null, ["n1", "n2"]],
+        ]);
+        // Binding keeps the row where it was; edges the user never opened (an import) follow after the opened ones.
+        s = must(connect(s, { from: "n3", column: "new_vermittlerid", to: "n2" }, lookups.new_anfrage ?? []));
+        s = must(connect(s, { from: "n3", column: "new_kundeid", to: "n1" }, lookups.new_anfrage ?? []));
+        expect(rows(["new_kundeid"])).toEqual([
+            ["new_kundeid", "n1", ["n1", "n2"]],
+            ["new_vermittlerid", "n2", ["n1", "n2"]],
+        ]);
+        // A required lookup always has a row, before the ones the user opened, so it cannot be forgotten.
+        expect(rows([]).map((r) => r[0])).toEqual(["new_kundeid", "new_vermittlerid"]);
+        expect(lookupRows(s, "n3", lookups.new_anfrage, ["new_vermittlerid"]).map((r) => r.required)).toEqual([true, false]);
+        expect(rows(["new_ansprechpartnerid", "new_vermittlerid"]).map((r) => r[0])).toEqual(["new_kundeid", "new_ansprechpartnerid", "new_vermittlerid"]);
+    });
+
+    it("keeps an edge on a column the environment does not know as a row without metadata", () => {
+        let s = build("contact", "new_anfrage");
+        s = { ...s, edges: [{ id: "e1", from: "n2", to: "n1", column: "new_altervermittlerid", targetTable: "contact", mode: "perParent" }] };
+        expect(lookupRows(s, "n2", lookups.new_anfrage, [])).toMatchObject([
+            { column: "new_kundeid", lookup: { column: "new_kundeid" } },
+            { column: "new_altervermittlerid", lookup: null },
+        ]);
+        // While the metadata is still loading, a shown column has no row yet.
+        expect(lookupRows(s, "n2", undefined, ["new_kundeid"]).map((r) => r.column)).toEqual(["new_altervermittlerid"]);
     });
 });

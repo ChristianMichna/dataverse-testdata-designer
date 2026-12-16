@@ -1,8 +1,11 @@
+import { useDeferredValue, useMemo, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { tableCounts, visibleTables, type ExplorerStore } from "../../app/explorerStore";
 import type { TableSummary } from "../../core/metadata";
 import { useMessages } from "../i18n/useMessages";
+import { useWindowedRows } from "../useWindowedRows";
 import { Icon } from "./Icon";
+import { Select } from "./Select";
 
 function iconFor(table: TableSummary) {
     if (table.isActivity) return "activity" as const;
@@ -13,11 +16,21 @@ function iconFor(table: TableSummary) {
 /** The drag format a table row puts on the clipboard; the canvas reads it on drop. */
 export const TABLE_DRAG_TYPE = "application/x-tdg-table";
 
+/** Height of one row in px. Every row has it (CSS reads it from `--table-row-height`), so rows can be drawn on demand. */
+const ROW_HEIGHT = 36;
+
 export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table: string) => void }) {
     const m = useMessages().explorer;
     const state = useStore(store);
-    const tables = visibleTables(state);
-    const counts = tableCounts(state.catalog);
+    const solution = state.solution;
+    // The box shows what was typed at once; the list catches up when the browser has a moment.
+    const query = useDeferredValue(state.query);
+    const tables = useMemo(
+        () => visibleTables({ catalog: state.catalog, solution, query, filter: state.filter }),
+        [state.catalog, solution, query, state.filter],
+    );
+    const counts = useMemo(() => tableCounts({ catalog: state.catalog, solution }), [state.catalog, solution]);
+    const { attach, start, end, before, after } = useWindowedRows(tables.length, ROW_HEIGHT, `${query}|${state.filter}|${solution?.id ?? ""}`);
 
     return (
         <aside className="explorer" aria-label={m.label}>
@@ -33,6 +46,19 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                         onChange={(e) => state.setQuery(e.target.value)}
                     />
                 </label>
+                {state.solutions.length > 0 && (
+                    <Select
+                        className="solution-pick"
+                        label={m.solutionLabel}
+                        value={state.solution?.id ?? ""}
+                        options={[
+                            { value: "", label: m.allSolutions },
+                            ...state.solutions.map((s) => ({ value: s.id, label: s.isManaged ? `${s.displayName} (${m.managedSolution})` : s.displayName })),
+                        ]}
+                        onChange={(id) => void state.setSolution(id || null)}
+                    />
+                )}
+                {state.solutionsError && state.status === "ready" && <p className="solution-note">{m.solutionsFailed}</p>}
                 <div className="chips">
                     <button type="button" className="chip" aria-pressed={state.filter === "all"} onClick={() => state.setFilter("all")}>
                         {m.filterAll} <span className="count">{counts.all}</span>
@@ -61,13 +87,30 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                     </button>
                 </div>
             )}
-            {state.status === "ready" && (
+            {state.status === "ready" && solution?.status === "loading" && (
+                <p className="explorer-note" role="status">
+                    {m.solutionLoading}
+                </p>
+            )}
+            {state.status === "ready" && solution?.status === "error" && (
+                <div className="explorer-note" role="alert">
+                    <p>{m.solutionFailed}</p>
+                    <p className="note-detail">{solution.error}</p>
+                    <button type="button" className="btn" onClick={() => void state.setSolution(solution.id)}>
+                        {m.reload}
+                    </button>
+                </div>
+            )}
+            {state.status === "ready" && (!solution || solution.status === "ready") && (
                 <>
-                    <ul className="tables" aria-label={m.listLabel}>
-                        {tables.map((t) => (
+                    <ul className="tables" aria-label={m.listLabel} ref={attach} style={{ "--table-row-height": `${ROW_HEIGHT}px` } as CSSProperties}>
+                        <li aria-hidden="true" className="table-spacer" style={{ height: before }} />
+                        {tables.slice(start, end).map((t, i) => (
                             <li
                                 key={t.logicalName}
                                 className="table-item"
+                                aria-setsize={tables.length}
+                                aria-posinset={start + i + 1}
                                 draggable
                                 onDragStart={(e) => {
                                     e.dataTransfer.setData(TABLE_DRAG_TYPE, t.logicalName);
@@ -96,8 +139,9 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                                 </button>
                             </li>
                         ))}
+                        <li aria-hidden="true" className="table-spacer" style={{ height: after }} />
                     </ul>
-                    {tables.length === 0 && <p className="explorer-note">{m.noMatch(state.query.trim())}</p>}
+                    {tables.length === 0 && <p className="explorer-note">{solution && counts.all === 0 ? m.solutionEmpty : m.noMatch(query.trim())}</p>}
                 </>
             )}
         </aside>

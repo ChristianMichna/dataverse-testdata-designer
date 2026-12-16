@@ -1,9 +1,11 @@
 /**
  * The "Collections" tab: the collections the user saved, kept across restarts of the tool.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
@@ -213,5 +215,24 @@ describe("collections tab", () => {
         expect((await screen.findByRole("alert")).textContent).toMatch(/konnten nicht gelesen werden.*Gesperrt/);
         await user.click(screen.getByRole("button", { name: "Speichern" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/konnten nicht gelesen werden/);
+    });
+
+    it("asks before an import replaces unsaved work, and imports straight away when nothing is lost", async () => {
+        const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
+        const { user, add, rename } = await setup(memoryPreferences().preferences, memoryFiles(golden));
+        const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" });
+        await add("Kontakt");
+        await rename("Mein Entwurf");
+        await user.click(screen.getByRole("button", { name: "Importieren" }));
+        expect(screen.getByRole("dialog", { name: "Plan ersetzen?" })).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Abbrechen" }));
+        await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+        expect(nameField().value).toBe("Mein Entwurf");
+
+        // Saved, the plan is safe: no question.
+        await user.click(screen.getByRole("button", { name: "Speichern" }));
+        await user.click(screen.getByRole("button", { name: "Importieren" }));
+        await vi.waitFor(() => expect(nameField().value).toBe("Vertrieb"));
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 });

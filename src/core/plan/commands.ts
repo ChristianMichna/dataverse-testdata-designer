@@ -2,7 +2,7 @@
  * Plan commands: pure functions from one scenario to the next. The canvas, the keyboard
  * path and later the MCP tools all change a plan only through these.
  */
-import type { ColumnInfo, LookupInfo } from "../metadata";
+import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
 import { editableKind, fitsColumn, statusChoices } from "./fields";
 import type { CommandResult, FieldSetting, PlanEdge, PlanNode, Position, Scenario, TargetStatus } from "./model";
 
@@ -73,6 +73,13 @@ export function setField(scenario: Scenario, nodeId: string, column: ColumnInfo,
     }
     if (!fitsColumn(column, setting)) return { ok: false, error: "invalid-value" };
     return { ok: true, scenario: updateNode(scenario, nodeId, { fields: { ...node.fields, [column.logicalName]: setting } }) };
+}
+
+/** Takes a column off a card, also one the environment does not know (a plan from another environment). */
+export function clearField(scenario: Scenario, nodeId: string, column: string): Scenario {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return scenario;
+    return updateNode(scenario, nodeId, { fields: Object.fromEntries(Object.entries(node.fields).filter(([name]) => name !== column)) });
 }
 
 /** Sets the status a card's records end in; null keeps the status of a new record. */
@@ -183,4 +190,32 @@ export function lookupChoices(scenario: Scenario, nodeId: string, lookups: reado
         candidates: scenario.nodes.filter((n) => n.id !== nodeId && lookup.targets.some((t) => t.table === n.table)),
         current: scenario.edges.find((e) => e.from === nodeId && e.column === lookup.column) ?? null,
     }));
+}
+
+export interface LookupRow extends Omit<LookupChoice, "lookup"> {
+    /** The lookup column; the metadata may not know it (an edge of a plan from another environment). */
+    column: string;
+    /** Null when the environment has no such lookup. */
+    lookup: LookupInfo | null;
+    /** A record cannot be created without it; its row is always there and an empty one cannot be closed. */
+    required: boolean;
+}
+
+/**
+ * The lookups a card shows, top to bottom: the required ones (a record cannot be created without them, so they
+ * are always there), then the ones the user opened (bound or not, in the order they were opened), then edges
+ * the user never opened, such as those of an imported plan. Without metadata only
+ * edges have rows. Opened columns the environment does not know and that hold no edge are left out.
+ */
+export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly LookupInfo[] | undefined, shown: readonly string[]): LookupRow[] {
+    const choices = lookupChoices(scenario, nodeId, lookups ?? []);
+    const edges = scenario.edges.filter((e) => e.from === nodeId);
+    const required = (lookups ?? []).filter(isLookupRequired).map((l) => l.column);
+    const columns = [...new Set([...required, ...shown, ...edges.map((e) => e.column)])];
+    return columns.flatMap((column): LookupRow[] => {
+        const choice = choices.find((c) => c.lookup.column === column);
+        if (choice) return [{ ...choice, column, required: isLookupRequired(choice.lookup) }];
+        const edge = edges.find((e) => e.column === column);
+        return edge ? [{ column, lookup: null, required: false, candidates: [], current: edge }] : [];
+    });
 }

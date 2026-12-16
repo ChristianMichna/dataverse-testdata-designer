@@ -204,4 +204,55 @@ describe("plan store", () => {
             expect(lastname(store)).toBe("Last Name");
         });
     });
+
+    it("opens a lookup on a card without a target, binds it later and closes it again", async () => {
+        const { store } = setup();
+        await store.getState().addTable("contact");
+        await store.getState().addTable("new_anfrage");
+        store.getState().showLookup("n2", "new_kundeid");
+        store.getState().showLookup("n2", "new_kundeid");
+        expect(store.getState().shownLookups).toEqual({ n2: ["new_kundeid"] });
+        expect(store.getState().scenario.edges).toEqual([]);
+
+        // A drag that is not allowed is told apart before it is dropped.
+        expect(store.getState().canConnect("n2", "new_kundeid", "n1")).toBe(true);
+        expect(store.getState().canConnect("n2", "new_kundeid", "n2")).toBe(false);
+        expect(store.getState().canConnect("n2", "new_kundeid", "n9")).toBe(false);
+        expect(store.getState().scenario.edges).toEqual([]);
+
+        expect(store.getState().connect("n2", "new_kundeid", "n1")).toBe(true);
+        expect(store.getState().shownLookups).toEqual({ n2: ["new_kundeid"] });
+
+        // Closing a bound lookup removes its edge too.
+        store.getState().hideLookup("n2", "new_kundeid");
+        expect(store.getState().scenario.edges).toEqual([]);
+        expect(store.getState().shownLookups).toEqual({});
+    });
+
+    it("forgets the opened lookups of a removed card and of a replaced plan", async () => {
+        const { store } = setup();
+        await store.getState().addTable("new_anfrage");
+        store.getState().showLookup("n1", "new_kundeid");
+        store.getState().remove("n1");
+        expect(store.getState().shownLookups).toEqual({});
+
+        await store.getState().addTable("new_anfrage");
+        store.getState().showLookup("n2", "new_kundeid");
+        await store.getState().loadPlan("Neu", { id: "s1", name: "S", nodes: [], edges: [] });
+        expect(store.getState().shownLookups).toEqual({});
+    });
+
+    it("takes a column the environment does not know off a card, even without metadata", async () => {
+        const { store } = setup();
+        await store.getState().addTable("contact");
+        const node = store.getState().scenario.nodes[0];
+        if (!node) throw new Error("no card");
+        await store.getState().loadPlan("Alt", {
+            ...store.getState().scenario,
+            nodes: [{ ...node, fields: { new_altfeld: { kind: "generated" }, lastname: { kind: "fixed", value: "Müller" } } }],
+        });
+        store.getState().setField("n1", "new_altfeld", null);
+        expect(store.getState().scenario.nodes[0]?.fields).toEqual({ lastname: { kind: "fixed", value: "Müller" } });
+        expect(store.getState().problem).toBeNull();
+    });
 });

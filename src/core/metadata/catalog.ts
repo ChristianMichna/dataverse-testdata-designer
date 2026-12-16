@@ -3,6 +3,7 @@ import type { TableSummary } from "./model";
 import { bool, collection, labelReader, str, strOrNull, type LabelReader, type Raw } from "./raw";
 
 const TABLE_PROPERTIES = [
+    "MetadataId",
     "LogicalName",
     "SchemaName",
     "DisplayName",
@@ -24,6 +25,7 @@ const catalogUrl = `EntityDefinitions?${TABLE_SELECT}`;
 export function toTableSummary(raw: Raw, read: LabelReader = labelReader()): TableSummary {
     const logicalName = str(raw, "LogicalName");
     return {
+        metadataId: str(raw, "MetadataId"),
         logicalName,
         schemaName: str(raw, "SchemaName") || logicalName,
         displayName: read(raw.DisplayName, logicalName),

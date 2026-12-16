@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { isRequired, type ColumnInfo } from "../../core/metadata";
 import { editableKind, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
 import type { Messages } from "../i18n";
@@ -9,6 +10,8 @@ interface FieldValueProps {
     column: ColumnInfo;
     setting: FieldSetting | undefined;
     onChange: (setting: FieldSetting | null) => void;
+    /** Classes of the input; the places where it is used (fields tab, card) set its size. */
+    className?: string;
 }
 
 /** The choices of a yes/no or choice column; empty for every other column. */
@@ -33,16 +36,45 @@ function noValueText(column: ColumnInfo, m: Messages["fieldValue"]): string {
     return "–";
 }
 
+interface DateValueProps {
+    dateOnly: boolean;
+    className: string;
+    label: string;
+    placeholder: string;
+    value: string;
+    onCommit: (text: string) => void;
+}
+
+/**
+ * A date input that says what empty means. A native date input cannot show a placeholder (it shows the
+ * browser's mask), so an empty one is a text input with the placeholder until it gets the focus.
+ */
+function DateValue({ dateOnly, className, label, placeholder, value, onCommit }: DateValueProps) {
+    const [focused, setFocused] = useState(false);
+    return (
+        <DraftInput
+            type={focused || value !== "" ? (dateOnly ? "date" : "datetime-local") : "text"}
+            className={className}
+            aria-label={label}
+            placeholder={placeholder}
+            value={value}
+            onFocus={() => setFocused(true)}
+            onLeave={() => setFocused(false)}
+            onCommit={onCommit}
+        />
+    );
+}
+
 /**
  * The value of one column for every record of a card. Empty means automatic for required
  * columns and empty otherwise. Text with {n} becomes a pattern, e.g. "Müller {n}".
  */
-export function FieldValue({ column, setting, onChange }: FieldValueProps) {
+export function FieldValue({ column, setting, onChange, className = "field-input" }: FieldValueProps) {
     const m = useMessages().fieldValue;
     const kind = editableKind(column);
     const label = m.valueFor(column.displayName);
-    const placeholder = isRequired(column) ? m.automatic : m.empty;
-    const current = setting === undefined ? "" : setting.kind === "pattern" ? setting.pattern : String(setting.value);
+    const placeholder = isRequired(column) || setting?.kind === "generated" ? m.automatic : m.empty;
+    const current = setting === undefined || setting.kind === "generated" ? "" : setting.kind === "pattern" ? setting.pattern : String(setting.value);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
 
     switch (kind) {
@@ -51,7 +83,7 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
         case "text":
             return (
                 <DraftInput
-                    className="field-input"
+                    className={className}
                     aria-label={label}
                     placeholder={placeholder}
                     value={current}
@@ -66,31 +98,30 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
             return (
                 <DraftInput
                     type="number"
-                    className="field-input"
+                    className={className}
                     aria-label={label}
                     placeholder={placeholder}
                     value={current}
                     onCommit={(text) => (text === "" ? onChange(null) : fixed(Number(text)))}
                 />
             );
-        case "date": {
-            const dateOnly = column.type === "datetime" && column.dateOnly;
+        case "date":
             return (
-                <DraftInput
-                    type={dateOnly ? "date" : "datetime-local"}
-                    className="field-input"
-                    aria-label={label}
+                <DateValue
+                    dateOnly={column.type === "datetime" && column.dateOnly}
+                    className={className}
+                    label={label}
+                    placeholder={placeholder}
                     value={current}
                     onCommit={(text) => (text === "" ? onChange(null) : fixed(text))}
                 />
             );
-        }
         case "boolean":
         case "choice": {
             const options = optionsOf(column);
             return (
                 <Select
-                    className="field-input"
+                    className={className}
                     label={label}
                     value={current}
                     options={[{ value: "", label: placeholder }, ...options]}

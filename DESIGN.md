@@ -116,8 +116,13 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 
 ## Components
 
-- **Node card:** heading (display name), mono logical name, count stepper and status on the card, lookup ports on
-  the edges, alias label when one table appears more than once.
+- **Node card:** heading (display name), mono logical name, count stepper and status on the card, alias label when
+  one table appears more than once. Below: lookup rows (a bound row reads "Lookup → card" with its port on the left
+  edge; an opened but unbound row is an open socket with a hollow port and a dropdown to choose the card), field rows
+  (name, compact value editor, remove) and two dashed "Add lookup" / "Add field" dropdowns. While a connection is
+  dragged, rows and cards that take it show the accent tint with a dashed accent outline and become one big drop
+  target; the others step back to 0.75 opacity (never lower: text stays AA). The selected card keeps the accent
+  border and hard shadow, which nothing else uses.
 - **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
 - **Links on the canvas:** 2px in `muted`, `ink` for per-parent links, `accent` and 3px on hover and keyboard focus,
   an arrowhead (always `muted`, unaffected by hover, scales with the cards) at the card the lookup points to. They must keep 3:1 against the canvas in every theme (theme test).

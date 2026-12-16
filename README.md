@@ -8,7 +8,7 @@ and clean them up later with a bulk-delete job.
 
 ## What it does
 
-- Reads the live metadata of the connected environment: tables, columns, choices, states and lookups.
+- Reads the live metadata of the connected environment: tables, columns, choices, states and lookups. The table list can be searched and narrowed to the tables of one solution.
 - Lets you build a plan of nodes (tables) and edges (lookups), to any depth. A table can appear several times with
   an alias, and a table can have any number of lookups, including several to the same table.
 - Creates the records in dependency order, including any status and status reason and special state transitions.

@@ -73,7 +73,8 @@ function whole(record: Json, key: string, path: string): number {
 function readField(value: unknown, path: string): FieldSetting {
     const field = object(value, path);
     if (field.kind === "pattern") return { kind: "pattern", pattern: text(field, "pattern", path) };
-    if (field.kind !== "fixed") throw new ShapeError(`${path}.kind must be "fixed" or "pattern"`);
+    if (field.kind === "generated") return { kind: "generated" };
+    if (field.kind !== "fixed") throw new ShapeError(`${path}.kind must be "fixed", "pattern" or "generated"`);
     const fixed = field.value;
     if (typeof fixed !== "string" && typeof fixed !== "boolean" && !(typeof fixed === "number" && Number.isFinite(fixed))) {
         throw new ShapeError(`${path}.value must be a text, number or true/false`);
