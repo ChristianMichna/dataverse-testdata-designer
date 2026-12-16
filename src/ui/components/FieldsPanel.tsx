@@ -120,6 +120,7 @@ export function FieldsPanel({ store, plan, card, tableName }: FieldsPanelProps) 
                                             {card && (
                                                 <td className="value">
                                                     <FieldValue
+                                                        commitOnUnmount
                                                         column={c}
                                                         setting={card.fields[c.logicalName]}
                                                         onChange={(setting) => plan.getState().setField(card.id, c.logicalName, setting)}

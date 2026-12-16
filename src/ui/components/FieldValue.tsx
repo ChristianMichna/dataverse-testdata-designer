@@ -12,6 +12,8 @@ interface FieldValueProps {
     onChange: (setting: FieldSetting | null) => void;
     /** Classes of the input; the places where it is used (fields tab, card) set its size. */
     className?: string;
+    /** Keeps a value that was typed but not yet confirmed when the row is scrolled out of a windowed list. */
+    commitOnUnmount?: boolean;
 }
 
 /** The choices of a yes/no or choice column; empty for every other column. */
@@ -43,16 +45,18 @@ interface DateValueProps {
     placeholder: string;
     value: string;
     onCommit: (text: string) => void;
+    commitOnUnmount?: boolean;
 }
 
 /**
  * A date input that says what empty means. A native date input cannot show a placeholder (it shows the
  * browser's mask), so an empty one is a text input with the placeholder until it gets the focus.
  */
-function DateValue({ dateOnly, className, label, placeholder, value, onCommit }: DateValueProps) {
+function DateValue({ dateOnly, className, label, placeholder, value, onCommit, commitOnUnmount }: DateValueProps) {
     const [focused, setFocused] = useState(false);
     return (
         <DraftInput
+            commitOnUnmount={commitOnUnmount}
             type={focused || value !== "" ? (dateOnly ? "date" : "datetime-local") : "text"}
             className={className}
             aria-label={label}
@@ -69,7 +73,7 @@ function DateValue({ dateOnly, className, label, placeholder, value, onCommit }:
  * The value of one column for every record of a card. Empty means automatic for required
  * columns and empty otherwise. Text with {n} becomes a pattern, e.g. "Müller {n}".
  */
-export function FieldValue({ column, setting, onChange, className = "field-input" }: FieldValueProps) {
+export function FieldValue({ column, setting, onChange, className = "field-input", commitOnUnmount }: FieldValueProps) {
     const m = useMessages().fieldValue;
     const kind = editableKind(column);
     const label = m.valueFor(column.displayName);
@@ -83,6 +87,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
         case "text":
             return (
                 <DraftInput
+                    commitOnUnmount={commitOnUnmount}
                     className={className}
                     aria-label={label}
                     placeholder={placeholder}
@@ -97,6 +102,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
         case "number":
             return (
                 <DraftInput
+                    commitOnUnmount={commitOnUnmount}
                     type="number"
                     className={className}
                     aria-label={label}
@@ -108,6 +114,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
         case "date":
             return (
                 <DateValue
+                    commitOnUnmount={commitOnUnmount}
                     dateOnly={column.type === "datetime" && column.dateOnly}
                     className={className}
                     label={label}
