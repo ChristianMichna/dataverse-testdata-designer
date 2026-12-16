@@ -9,7 +9,7 @@ import { createRunLogStore } from "../app/runLogStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, LinkOpener, Preferences } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
@@ -31,8 +31,6 @@ export interface AppProps {
     clipboard: Clipboard;
     /** Where the sizes of the work areas and the run log are remembered; without it they start empty every time. */
     preferences?: Preferences;
-    /** Opens the records of the run log in the environment; without it they are listed as plain names. */
-    links?: LinkOpener;
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
@@ -52,7 +50,6 @@ export function App({
     files,
     clipboard,
     preferences,
-    links,
     invocation,
     hostMode,
     locale: initialLocale,
@@ -185,7 +182,7 @@ export function App({
                             onChange={(h) => layout.getState().setDockHeight(h)}
                             onReset={() => layout.getState().resetDockHeight()}
                         />
-                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} links={links} issues={issues} tab={tab} onTab={setTab} />
+                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
                     </div>
                 </div>
             </div>

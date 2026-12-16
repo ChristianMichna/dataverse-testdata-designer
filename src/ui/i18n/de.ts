@@ -188,10 +188,11 @@ export const de: Messages = {
         skipped: (n) => `${n} übersprungen`,
         interrupted: (reason) => `Der Lauf wurde unterbrochen: ${reason}`,
         status: (status) => `Status: ${status}`,
-        openRecord: (name) => `${name} in Dynamics öffnen`,
+        copyLink: (name) => `Link zu ${name} kopieren`,
         more: (n) => `und ${n} weitere`,
         loadFailed: (reason) => `Die gespeicherten Läufe konnten nicht gelesen werden; neue Läufe stehen nur in dieser Sitzung: ${reason}`,
-        openFailed: (reason) => `Der Datensatz konnte nicht geöffnet werden: ${reason}`,
+        copied: "Link kopiert",
+        copyFailed: (reason) => `Der Link konnte nicht kopiert werden: ${reason}`,
         saveFailed: (reason) => `Das Laufprotokoll konnte nicht gespeichert werden und ist nach einem Neustart weg: ${reason}`,
     },
     agent: {
