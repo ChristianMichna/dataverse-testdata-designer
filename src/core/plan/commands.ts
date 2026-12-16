@@ -219,3 +219,47 @@ export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly
         return edge ? [{ column, lookup: null, required: false, candidates: [], current: edge }] : [];
     });
 }
+
+/** Cards taken off a plan to put them on it again, here or later: their settings and the lookups they hold. */
+export interface CardClip {
+    nodes: PlanNode[];
+    /** Every edge that starts at a copied card, also those pointing to cards that were not copied. */
+    edges: PlanEdge[];
+}
+
+/** Takes the cards with these ids and the edges that start at them. Ids that no card has are ignored. */
+export function copyCards(scenario: Scenario, nodeIds: readonly string[]): CardClip {
+    const nodes = scenario.nodes.filter((n) => nodeIds.includes(n.id));
+    const copied = new Set(nodes.map((n) => n.id));
+    return { nodes, edges: scenario.edges.filter((e) => copied.has(e.from)) };
+}
+
+/**
+ * Puts the cards of a clip on the plan under new ids, moved by `offset`. Links between the copied cards
+ * point to the copies. A link to a card that was not copied stays if that card is still there (a copied
+ * request still points to the same customer), else it is dropped. Nothing ever points to a copy from
+ * outside, so no cycle can arise. Returns the new ids in the order of the clip.
+ */
+export function pasteCards(scenario: Scenario, clip: CardClip, offset: Position): { scenario: Scenario; ids: string[] } {
+    const renamed = new Map<string, string>();
+    const taken: Array<{ id: string }> = [...scenario.nodes];
+    for (const node of clip.nodes) {
+        const id = nextId("n", taken);
+        taken.push({ id });
+        renamed.set(node.id, id);
+    }
+    const nodes = clip.nodes.map((n) => ({
+        ...n,
+        id: renamed.get(n.id) as string,
+        fields: { ...n.fields },
+        position: { x: n.position.x + offset.x, y: n.position.y + offset.y },
+    }));
+    const edges: PlanEdge[] = [...scenario.edges];
+    for (const edge of clip.edges) {
+        const target = renamed.get(edge.to) ?? edge.to;
+        const exists = renamed.has(edge.to) || scenario.nodes.some((n) => n.id === edge.to && n.table === edge.targetTable);
+        if (!exists) continue;
+        edges.push({ ...edge, id: nextId("e", edges), from: renamed.get(edge.from) as string, to: target });
+    }
+    return { scenario: { ...scenario, nodes: [...scenario.nodes, ...nodes], edges: keepPerParent(edges) }, ids: nodes.map((n) => n.id) };
+}

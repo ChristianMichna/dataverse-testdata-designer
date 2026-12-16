@@ -122,7 +122,8 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
   (name, compact value editor, remove) and two dashed "Add lookup" / "Add field" dropdowns. While a connection is
   dragged, rows and cards that take it show the accent tint with a dashed accent outline and become one big drop
   target; the others step back to 0.75 opacity (never lower: text stays AA). The selected card keeps the accent
-  border and hard shadow, which nothing else uses.
+  border and hard shadow, which nothing else uses. Several cards can be selected (Ctrl+click, Shift+drag a box, Ctrl+A);
+  Ctrl+C, Ctrl+V (at the mouse) and Ctrl+D copy them with the links among them and their links to cards that stay.
 - **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
 - **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
   chevron, the list uses `surface`, the hard card shadow, an accent tint on the active entry and a bar on the chosen one.

@@ -1,11 +1,13 @@
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
+import type { Position } from "../../core/plan";
 import { cardLabels } from "../cardLabels";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
 import { useMessages } from "../i18n/useMessages";
+import { useCardShortcuts } from "./cardShortcuts";
 import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
 
@@ -22,9 +24,12 @@ interface CanvasProps {
 function Flow({ store, displayName }: CanvasProps) {
     const m = useMessages().canvas;
     const scenario = useStore(store, (s) => s.scenario);
-    const selected = useStore(store, (s) => s.selected);
+    const selection = useStore(store, (s) => s.selection);
     const tables = useStore(store, (s) => s.tables);
     const { screenToFlowPosition, fitView } = useReactFlow();
+    // Where the mouse is over the canvas, so Ctrl+V pastes there.
+    const pointer = useRef<Position | null>(null);
+    useCardShortcuts(store, pointer);
     // Keep every card in view when cards are added, removed or imported; React Flow measures new cards first.
     const cardCount = scenario.nodes.length;
     useEffect(() => {
@@ -42,24 +47,27 @@ function Flow({ store, displayName }: CanvasProps) {
                 scenario.nodes.map((n) => ({
                     id: n.id,
                     // Must list everything `make` reads; a value missing here would leave the card showing stale data.
-                    inputs: [n, n.id === selected, labels, store, displayName, live[n.id]],
+                    inputs: [n, selection.includes(n.id), labels, store, displayName, live[n.id]],
                     make: () => ({
                         id: n.id,
                         type: "table" as const,
                         position: n.position,
-                        selected: n.id === selected,
+                        selected: selection.includes(n.id),
                         data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels, displayName },
                         ...live[n.id],
                     }),
                 })),
             ),
-        [stableNodes, scenario, selected, labels, store, live, displayName],
+        [stableNodes, scenario, selection, labels, store, live, displayName],
     );
     const onNodesChange = (changes: NodeChangeset<TableCardNode>) => {
         const next = changes.applyTo(nodes);
-        // Keyboard selection (Enter or Space on a focused card) arrives as a change, not as a click.
-        const picked = next.find((n) => n.selected && n.id !== selected);
-        if (picked) store.getState().select(picked.id);
+        // Clicks, Ctrl+click, a dragged box and the keyboard all arrive as selection changes of the cards.
+        const picked = next.filter((n) => n.selected).map((n) => n.id);
+        if (picked.length !== selection.length || picked.some((id) => !selection.includes(id))) {
+            // Keep the order the user picked them in; the last one is the card the fields tab shows.
+            store.getState().setSelection([...selection.filter((id) => picked.includes(id)), ...picked.filter((id) => !selection.includes(id))]);
+        }
         // Entries that say the same as before keep their object, so only the cards that changed are redrawn.
         setLive((old) => {
             const entries = next.map((n) => {
@@ -93,8 +101,10 @@ function Flow({ store, displayName }: CanvasProps) {
             edges={edges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
-            onNodeDragStop={(_, node) => state.move(node.id, node.position)}
-            onNodeClick={(_, node) => state.select(node.id)}
+            onNodeDragStop={(_, __, dragged) => state.moveNodes(Object.fromEntries(dragged.map((n) => [n.id, n.position])))}
+            onSelectionDragStop={(_, dragged) => state.moveNodes(Object.fromEntries(dragged.map((n) => [n.id, n.position])))}
+            onMouseMove={(e) => (pointer.current = screenToFlowPosition({ x: e.clientX, y: e.clientY }))}
+            onMouseLeave={() => (pointer.current = null)}
             onPaneClick={() => state.select(null)}
             // While a connection is dragged, ports that cannot take it (wrong table, cycle) refuse the drop.
             isValidConnection={(c) => {
