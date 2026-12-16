@@ -62,6 +62,16 @@ describe("invokeHeadless", () => {
         expect(answer).toEqual({ status: "error", error: expect.stringContaining("connection") as string });
     });
 
+    it("logs which action ran and how it ended, so PPTB's invocation details show something", async () => {
+        installHost(true);
+        await invokeHeadless({ action: "describe", search: "kontakt" }, context);
+        expect(logs).toEqual(["Testdata Designer: action describe", "Testdata Designer: describe finished with status success"]);
+        logs.length = 0;
+        installHost(false);
+        await invokeHeadless({ action: "describe" }, context);
+        expect(logs.at(-1)).toMatch(/finished with status error: .*connection/);
+    });
+
     it("keeps record data and tokens out of the log", async () => {
         installHost(true);
         // PPTB may pass more than the entry reads, such as the caller's token.

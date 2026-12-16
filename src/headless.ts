@@ -28,6 +28,9 @@ export async function invokeHeadless(input: unknown, context: HeadlessContext): 
     } catch (error) {
         answer = errorAnswer(error);
     }
+    // An error text names what to change (table names, a missing connection), never record values.
+    const ending = answer.status === "error" ? `error: ${answer.error}` : answer.status;
+    context.logger.info(`Testdata Designer: ${actionName(input)} finished with status ${ending}`);
     context.updateProgress(100, answer.status);
     return answer;
 }
