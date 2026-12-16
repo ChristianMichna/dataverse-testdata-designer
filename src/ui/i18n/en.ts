@@ -58,6 +58,7 @@ export const en = {
         import: "Import",
         export: "Export",
     },
+    layout: { explorerEdge: "Width of the table explorer", dockEdge: "Height of the bottom area" },
     dock: {
         label: "Dock",
         tabsLabel: "Dock tabs",

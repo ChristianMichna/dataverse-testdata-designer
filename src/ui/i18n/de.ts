@@ -51,6 +51,7 @@ export const de: Messages = {
         import: "Importieren",
         export: "Exportieren",
     },
+    layout: { explorerEdge: "Breite des Tabellen-Explorers", dockEdge: "Höhe des unteren Bereichs" },
     dock: {
         label: "Dock",
         tabsLabel: "Dock-Reiter",
