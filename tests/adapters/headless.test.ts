@@ -66,10 +66,15 @@ describe("invokeHeadless", () => {
         installHost(true);
         await invokeHeadless({ action: "describe", search: "kontakt" }, context);
         expect(logs).toEqual(["Testdata Designer: action describe", "Testdata Designer: describe finished with status success"]);
-        logs.length = 0;
+    });
+
+    it("logs the reason when a run ends in an error, and no unknown action text", async () => {
         installHost(false);
         await invokeHeadless({ action: "describe" }, context);
         expect(logs.at(-1)).toMatch(/finished with status error: .*connection/);
+        logs.length = 0;
+        await invokeHeadless({ action: "Geheim-Aktion" }, context);
+        expect(logs.join("\n")).not.toContain("Geheim");
     });
 
     it("keeps record data and tokens out of the log", async () => {
@@ -78,6 +83,13 @@ describe("invokeHeadless", () => {
         const hostContext = { ...context, authToken: "secret-token" };
         await invokeHeadless({ action: "check", plan: { nodes: [{ table: "contact", fields: { lastname: "Geheim" } }] } }, hostContext);
         expect(logs.join("\n")).not.toMatch(/Geheim|secret-token/);
+    });
+
+    it("keeps record data out of the log when a plan is refused", async () => {
+        installHost(true);
+        await invokeHeadless({ action: "check", plan: { nodes: [{ table: "contact", fields: { lastname: { kind: "bogus", value: "Geheim" } } }] } }, context);
+        expect(logs.join("\n")).toContain("finished with status error");
+        expect(logs.join("\n")).not.toContain("Geheim");
     });
 });
 
