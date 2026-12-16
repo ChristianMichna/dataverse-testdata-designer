@@ -572,14 +572,15 @@
         font-family: var(--font-mono);
         font-weight: 600;
 
-        & span:last-child {
+        & .card-count-unit {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
         & .card-count {
-            width: 36px;
+            /* Room for 1000 and for the spinner that shows on hover and focus. */
+            width: 8ch;
             min-height: 20px;
             border-color: transparent;
             background: transparent;
@@ -598,6 +599,7 @@
         padding: 6px 10px 2px;
         color: var(--muted);
         font-size: 11px;
+        font-weight: 400;
         letter-spacing: 0.04em;
         text-transform: uppercase;
     }

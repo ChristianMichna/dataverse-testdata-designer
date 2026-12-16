@@ -95,7 +95,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                         value={String(node.count)}
                         onCommit={(count) => state.setCount(id, Number(count))}
                     />
-                    <span>{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal}</span>
+                    <span className="card-count-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal}</span>
                 </label>
                 <label className="card-control" title={m.nameTitle}>
                     <span>{m.nameRow}</span>
@@ -126,10 +126,10 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                     </div>
                 )}
             </div>
-            <p className="card-section">{m.columnsHeading}</p>
+            <h3 className="card-section">{m.columnsHeading}</h3>
             {failed && <p className="card-note">{m.lookupsFailed}</p>}
             {rows.length > 0 && (
-                <ul className="card-lookups" aria-label={m.lookupsLabel}>
+                <ul aria-label={m.lookupsLabel}>
                     {rows.map((row) => {
                         const name = row.lookup?.displayName ?? row.column;
                         const unknown = lookups !== undefined && row.lookup === null;
@@ -210,7 +210,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 />
             )}
             {fieldRows.length > 0 && (
-                <ul className="card-fields" aria-label={m.fieldsLabel}>
+                <ul aria-label={m.fieldsLabel}>
                     {fieldRows.map(({ name, column }) => (
                         <li key={name} data-field={name} className="card-field">
                             <span className="field-name" title={name}>
