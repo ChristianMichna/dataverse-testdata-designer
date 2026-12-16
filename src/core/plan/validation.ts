@@ -20,7 +20,15 @@ export type IssueCode =
     | "lookup-target"
     | "required-lookup"
     | "no-prefix-column"
-    | "prefix-too-long";
+    | "prefix-too-long"
+    | "too-many-records";
+
+/**
+ * Most records one card may create in a run (a limit per card on purpose: it stops the multiplication). Counts multiply along per-parent lookups, so a few
+ * harmless-looking cards can add up to millions; Dataverse's request limits make a run that big
+ * pointless, and generating it would exhaust the memory of the tool.
+ */
+export const MAX_RECORDS_PER_CARD = 10_000;
 
 export interface Issue {
     nodeId: string;
@@ -39,6 +47,8 @@ function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, tot
     const issues: Issue[] = [];
     const issue = (code: IssueCode, column: string | null = null) => issues.push({ nodeId: node.id, code, column });
     const prefix = prefixColumn(detail);
+
+    if (total > MAX_RECORDS_PER_CARD) issue("too-many-records");
 
     for (const [name, setting] of Object.entries(node.fields)) {
         const column = detail.columns.find((c) => c.logicalName === name);

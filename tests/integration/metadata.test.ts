@@ -184,6 +184,14 @@ describe("table detail", () => {
         await expect(loadTableDetail(createFakeDataverseClient(), "tdg_nope")).rejects.toThrow(/tdg_nope/);
     });
 
+    it("never puts anything but a logical name into the metadata URL", async () => {
+        const client = createFakeDataverseClient();
+        for (const name of ["contact')?$select=x&a='", "contact/../EntityDefinitions", "contact#", "con tact", "", "1contact"]) {
+            await expect(loadTableDetail(client, name)).rejects.toThrow(/not a valid table name/);
+        }
+        expect(client.requests).toEqual([]);
+    });
+
     it("normalises every table of the demo environment without unknown column types", async () => {
         const client = createFakeDataverseClient();
         const catalog = await loadTableCatalog(client);
