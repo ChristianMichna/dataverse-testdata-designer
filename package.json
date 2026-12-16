@@ -33,7 +33,7 @@
     },
     "scripts": {
         "dev": "vite",
-        "build": "tsc -p tsconfig.app.json && vite build",
+        "build": "tsc -p tsconfig.app.json && vite build && vite build -c vite.headless.config.ts",
         "watch": "vite build --watch --mode development",
         "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.app.json",
         "lint": "eslint .",
@@ -54,7 +54,8 @@
         "prepare": "lefthook install || true"
     },
     "files": [
-        "dist"
+        "dist",
+        "pptb.config.json"
     ],
     "dependencies": {
         "@faker-js/faker": "10.6.0",
