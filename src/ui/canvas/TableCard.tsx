@@ -78,8 +78,8 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                         aria-label="Status"
                         value={node.status ? `${node.status.state}|${node.status.reason}` : ""}
                         onChange={(e) => {
-                            const [state = "", reason = ""] = e.target.value.split("|");
-                            store.getState().setStatus(id, e.target.value ? { state: Number(state), reason: Number(reason) } : null);
+                            const [stateCode = "", reasonCode = ""] = e.target.value.split("|");
+                            state.setStatus(id, e.target.value ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
                         }}
                     >
                         <option value="">Standard</option>

@@ -76,6 +76,11 @@ describe("plan store", () => {
         await store.getState().addTable("new_anfrage");
         expect(store.getState().connectAny("n2", "n1")).toBe(false);
         expect(store.getState().problem).toEqual({ code: "metadata-missing", detail: null });
+        store.getState().setField("n1", "lastname", { kind: "fixed", value: "Müller" });
+        expect(store.getState().problem).toBeNull();
+        store.getState().setField("n2", "new_name", { kind: "fixed", value: "Anfrage" });
+        expect(store.getState().problem).toEqual({ code: "metadata-missing", detail: null });
+        expect(store.getState().scenario.nodes[1]?.fields).toEqual({});
     });
 
     it("exports the plan as a collection file named after the collection", async () => {

@@ -15,5 +15,5 @@ export {
     setField,
     setStatus,
 } from "./commands";
-export { editableKind, statusChoices } from "./fields";
+export { editableKind, PATTERN_NUMBER, statusChoices } from "./fields";
 export type * from "./model";

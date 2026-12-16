@@ -34,16 +34,26 @@ export function editableKind(column: ColumnInfo): EditableKind | null {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
-const PATTERN_NUMBER = "{n}";
+/** Marks where a pattern puts the record's number, e.g. "Müller {n}". */
+export const PATTERN_NUMBER = "{n}";
+
+/** A real calendar date and time: Date.parse alone accepts 30 February and rolls it over. */
+function isRealDate(value: string): boolean {
+    const time = Date.parse(value.length === 10 ? `${value}T00:00Z` : `${value}Z`);
+    return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
+}
 
 function fitsLength(column: ColumnInfo, text: string): boolean {
     return (column.type !== "text" && column.type !== "memo") || column.maxLength === null || text.length <= column.maxLength;
 }
 
-/** True when the column can hold the setting. Patterns need a text column and are checked with a one-digit number. */
+/**
+ * True when the column can hold the setting. Patterns need a text column. Their length is a first
+ * filter with a one-digit number; the run prefix and real record numbers are checked by validation.
+ */
 export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
     const kind = editableKind(column);
-    if (setting.kind === "pattern") return kind === "text" && fitsLength(column, setting.pattern.replace(PATTERN_NUMBER, "1"));
+    if (setting.kind === "pattern") return kind === "text" && fitsLength(column, setting.pattern.replaceAll(PATTERN_NUMBER, "1"));
     const { value } = setting;
     switch (column.type) {
         case "text":
@@ -66,7 +76,7 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
         case "choice":
             return column.options.some((o) => o.value === value);
         case "datetime":
-            return typeof value === "string" && (column.dateOnly ? DATE : DATE_TIME).test(value) && !Number.isNaN(Date.parse(value));
+            return typeof value === "string" && (column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value);
         default:
             return false;
     }

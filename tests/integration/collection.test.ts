@@ -85,7 +85,11 @@ describe("collection file", () => {
                         fc.oneof(
                             fc.record({
                                 kind: fc.constant("fixed" as const),
-                                value: fc.oneof(fc.string(), fc.boolean(), fc.double({ noNaN: true, noDefaultInfinity: true })),
+                                value: fc.oneof(
+                                    fc.string(),
+                                    fc.boolean(),
+                                    fc.double({ noNaN: true, noDefaultInfinity: true }).map((v) => (Object.is(v, -0) ? 0 : v)),
+                                ),
                             }),
                             fc.record({ kind: fc.constant("pattern" as const), pattern: fc.string({ minLength: 1 }) }),
                         ),

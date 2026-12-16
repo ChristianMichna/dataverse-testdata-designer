@@ -105,8 +105,13 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
         /** Runs a command that needs the metadata of the node's table; refused while it is missing. */
         function applyWithTable(nodeId: string, command: (scenario: Scenario, table: TableDetail) => CommandResult): boolean {
             const { scenario, tables } = get();
-            const table = tables[scenario.nodes.find((n) => n.id === nodeId)?.table ?? ""];
-            const result: CommandResult = table ? command(scenario, table) : { ok: false, error: "metadata-missing" };
+            const node = scenario.nodes.find((n) => n.id === nodeId);
+            const table = node && tables[node.table];
+            const result: CommandResult = !node
+                ? { ok: false, error: "unknown-node" }
+                : table
+                  ? command(scenario, table)
+                  : { ok: false, error: "metadata-missing" };
             if (!result.ok) {
                 fail(result.error);
                 return false;

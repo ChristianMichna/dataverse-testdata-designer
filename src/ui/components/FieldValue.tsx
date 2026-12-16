@@ -1,8 +1,6 @@
 import { isRequired, type ColumnInfo } from "../../core/metadata";
-import { editableKind, type FieldSetting } from "../../core/plan";
+import { editableKind, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
 import { DraftInput } from "./DraftInput";
-
-const PATTERN_NUMBER = "{n}";
 
 interface FieldValueProps {
     column: ColumnInfo;

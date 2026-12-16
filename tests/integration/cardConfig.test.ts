@@ -61,6 +61,7 @@ describe("field values", () => {
         expect(refused("new_wahrscheinlichkeit", 101)).toEqual({ ok: false, error: "invalid-value" });
         expect(refused("new_kanal", 42)).toEqual({ ok: false, error: "invalid-value" });
         expect(refused("new_eingang", "17.05.2026")).toEqual({ ok: false, error: "invalid-value" });
+        expect(refused("new_eingang", "2026-02-30")).toEqual({ ok: false, error: "invalid-value" });
         expect(refused("new_name", 12)).toEqual({ ok: false, error: "invalid-value" });
         expect(setField(s, "n1", column("new_anfrage", "new_kundeid"), { kind: "fixed", value: "x" })).toEqual({ ok: false, error: "not-editable" });
         expect(setField(s, "n1", column("new_anfrage", "new_kanal"), { kind: "pattern", pattern: "Kanal {n}" })).toEqual({
