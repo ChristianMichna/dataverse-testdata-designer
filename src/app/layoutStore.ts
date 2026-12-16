@@ -77,8 +77,13 @@ export function createLayoutStore(preferences?: Preferences) {
             resetDockHeight: () => change({ dockHeight: DOCK_HEIGHT.initial }),
             explorerOpen: true,
             dockOpen: true,
-            setExplorerOpen: (open) => change({ explorerOpen: open }),
-            setDockOpen: (open) => change({ dockOpen: open }),
+            setExplorerOpen(open) {
+                // Opening what is open is not a change: it must not count as the user's choice or trigger a save.
+                if (get().explorerOpen !== open) change({ explorerOpen: open });
+            },
+            setDockOpen(open) {
+                if (get().dockOpen !== open) change({ dockOpen: open });
+            },
             flush() {
                 if (saveTimer === undefined) return;
                 clearTimeout(saveTimer);

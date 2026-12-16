@@ -322,10 +322,20 @@ describe("collapsing the areas", () => {
     });
 
     it("ignores a saved value that is not a yes or no", async () => {
-        await renderApp(memoryPreferences({ layout: { explorerOpen: "no", dockOpen: 0 } }).preferences);
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        // The saved width proves the layout was read; the two bad values beside it must not collapse anything.
+        await renderApp(memoryPreferences({ layout: { explorerWidth: 310, explorerOpen: "no", dockOpen: 0 } }).preferences);
+        await waitFor(() => expect(size(explorerEdge())).toBe(310));
         expect(explorerList()).toBeTruthy();
         expect(dockPanel()).toBeTruthy();
+    });
+
+    it("does not write the layout again when a tab click finds the bottom area already open", async () => {
+        const { preferences, saved } = memoryPreferences({ layout: { explorerWidth: 310 } });
+        const { user } = await renderApp(preferences);
+        await waitFor(() => expect(size(explorerEdge())).toBe(310));
+        await user.click(screen.getByRole("tab", { name: /Probleme/ }));
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        expect(saved.get("layout")).toEqual({ explorerWidth: 310 });
     });
 
     it("lets the run open a collapsed bottom area, so the progress is visible", async () => {
