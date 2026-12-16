@@ -43,7 +43,14 @@
     .app {
         height: 100%;
         display: grid;
+
+        /* The shell never scrolls: a minmax(0, …) column keeps wide content from stretching it, each area scrolls its own content. */
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: 56px minmax(0, 1fr);
+
+        /* Below this width the plan bar would be cut off; only then the shell scrolls, never because of wide content. */
+        min-width: 820px;
+        overflow: auto;
         background: var(--bg);
         color: var(--ink);
         font-family: var(--font-sans);
@@ -637,6 +644,7 @@
 
     .main-column {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
         min-height: 0;
     }
@@ -694,6 +702,7 @@
 
     .dock {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: 40px minmax(0, 1fr);
         min-height: 0;
         background: var(--surface);
@@ -754,6 +763,7 @@
     .dock-body {
         display: flex;
         flex-direction: column;
+        min-width: 0;
         min-height: 0;
     }
 
@@ -1157,7 +1167,9 @@
     }
 
     .fields {
-        width: 100%;
+        /* Columns take what their content needs; spare room stays at the right edge instead of widening every gap. */
+        width: max-content;
+        min-width: 100%;
         border-collapse: collapse;
         font-size: 12px;
 
@@ -1177,6 +1189,12 @@
             padding: 6px 10px;
             border-bottom: 1px solid var(--line-2);
             white-space: nowrap;
+        }
+
+        /* The last column takes the spare room, so header band and row lines run the full width while the others hug their content. */
+        & th:last-child,
+        & td:last-child {
+            width: 100%;
         }
 
         & .mono {
@@ -1201,7 +1219,7 @@
         }
 
         & .rules {
-            max-width: 420px;
+            max-width: 360px;
             overflow: hidden;
             text-overflow: ellipsis;
             color: var(--muted);
