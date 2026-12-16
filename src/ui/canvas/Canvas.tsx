@@ -10,6 +10,9 @@ import { TableCard, type TableCardNode } from "./TableCard";
 
 const nodeTypes = { table: TableCard };
 
+/** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
+const lookupColumnOf = (c: { sourceHandle?: string | null }) => (c.sourceHandle && c.sourceHandle !== "out" ? c.sourceHandle : null);
+
 interface CanvasProps {
     store: PlanStore;
     displayName: (table: string) => string;
@@ -76,9 +79,13 @@ function Flow({ store, displayName }: CanvasProps) {
             onNodeClick={(_, node) => state.select(node.id)}
             onPaneClick={() => state.select(null)}
             // While a connection is dragged, ports that cannot take it (wrong table, cycle) refuse the drop.
-            isValidConnection={(c) => (c.sourceHandle && c.sourceHandle !== "out" ? state.canConnect(c.source, c.sourceHandle, c.target) : true)}
+            isValidConnection={(c) => {
+                const column = lookupColumnOf(c);
+                return column === null || state.canConnect(c.source, column, c.target);
+            }}
             onConnect={(c) => {
-                if (c.sourceHandle && c.sourceHandle !== "out") state.connect(c.source, c.sourceHandle, c.target);
+                const column = lookupColumnOf(c);
+                if (column !== null) state.connect(c.source, column, c.target);
                 else state.connectAny(c.source, c.target);
             }}
             onNodesDelete={(deleted) => deleted.forEach((n) => state.remove(n.id))}

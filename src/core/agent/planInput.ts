@@ -18,10 +18,12 @@ const CANVAS_MARGIN = 40;
 /**
  * What a card on the canvas needs in height: the card itself, each bound lookup row, and some air below.
  * Generous estimates of the card in src/ui/app.css (core cannot read it): a card with status and the
- * add-lookup select is about 210 px, a bound lookup row 26 px.
+ * add-lookup and add-field selects is about 240 px, a lookup row 28 px.
  */
-const CARD_HEIGHT = 200;
+const CARD_HEIGHT = 240;
 const LOOKUP_ROW_HEIGHT = 40;
+/** A field row on a card is 28 px; rounded up like the others. */
+const FIELD_ROW_HEIGHT = 32;
 const CARD_GAP = 40;
 
 /** A plain value means a fixed value, `{ pattern }` a pattern; the full form `{ kind, … }` stays as it is. */
@@ -72,12 +74,13 @@ function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
 /** Cards without a position go to the column of their plan level, so parents stand left of their children; a column stacks its cards without overlap. */
 function layOut(scenario: Scenario, placed: ReadonlySet<string>): Scenario {
     const lookupRows = (nodeId: string) => scenario.edges.filter((edge) => edge.from === nodeId).length;
+    const fieldRows = (nodeId: string) => Object.keys(scenario.nodes.find((n) => n.id === nodeId)?.fields ?? {}).length;
     const positions = new Map<string, { x: number; y: number }>();
     buildPlan(scenario).forEach((level, column) => {
         let y = CANVAS_MARGIN;
         for (const step of level) {
             positions.set(step.nodeId, { x: CANVAS_MARGIN + column * COLUMN_SPACING, y });
-            y += CARD_HEIGHT + lookupRows(step.nodeId) * LOOKUP_ROW_HEIGHT + CARD_GAP;
+            y += CARD_HEIGHT + lookupRows(step.nodeId) * LOOKUP_ROW_HEIGHT + fieldRows(step.nodeId) * FIELD_ROW_HEIGHT + CARD_GAP;
         }
     });
     const nodes = scenario.nodes.map((node) => {

@@ -107,6 +107,9 @@ function freeSlot(scenario: Scenario): Position {
 /** The collection name without characters that file systems refuse. */
 const fileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, "-");
 
+/** The record without one key. */
+const without = <T>(record: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -193,7 +196,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 set((s) => ({
                     scenario: removeNode(s.scenario, nodeId),
                     selected: s.selected === nodeId ? null : s.selected,
-                    shownLookups: Object.fromEntries(Object.entries(s.shownLookups).filter(([id]) => id !== nodeId)),
+                    shownLookups: without(s.shownLookups, nodeId),
                     problem: null,
                 }));
             },
@@ -204,15 +207,14 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 });
             },
             hideLookup(nodeId, column) {
-                const shown = (get().shownLookups[nodeId] ?? []).filter((c) => c !== column);
-                set((s) => ({
-                    scenario: disconnect(s.scenario, nodeId, column),
-                    shownLookups:
-                        shown.length > 0
-                            ? { ...s.shownLookups, [nodeId]: shown }
-                            : Object.fromEntries(Object.entries(s.shownLookups).filter(([id]) => id !== nodeId)),
-                    problem: null,
-                }));
+                set((s) => {
+                    const shown = (s.shownLookups[nodeId] ?? []).filter((c) => c !== column);
+                    return {
+                        scenario: disconnect(s.scenario, nodeId, column),
+                        shownLookups: shown.length > 0 ? { ...s.shownLookups, [nodeId]: shown } : without(s.shownLookups, nodeId),
+                        problem: null,
+                    };
+                });
             },
             canConnect(from, column, to) {
                 const { scenario, tables } = get();

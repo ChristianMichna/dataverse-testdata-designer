@@ -61,6 +61,7 @@ describe("fields added to a card", () => {
         const values = records[0]?.values ?? {};
         expect(values.firstname).toBe("Anna 1");
         expect(values.gendercode).toBe(2);
+        expect(Object.keys(values).sort()).toEqual(["birthdate", "firstname", "gendercode", "lastname"]);
         expect(String(values.birthdate)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         // The automatic field is stable for a seed, like every generated value.
         expect(previewRun(threeFields(), tables, { seed: 3, now }).records[0]?.values.birthdate).toBe(values.birthdate);
@@ -101,5 +102,14 @@ describe("fields added to a card", () => {
         const plan = readAgentPlan({ nodes: [{ table: "contact", fields: { birthdate: { kind: "generated" } } }], edges: [] });
         if (!plan.ok) throw new Error(plan.error);
         expect(plan.scenario.nodes[0]?.fields).toEqual({ birthdate: { kind: "generated" } });
+    });
+
+    it("leaves room for the field rows when it lays out cards the AI did not place", () => {
+        const fields = Object.fromEntries(["description", "birthdate", "gendercode", "firstname", "emailaddress1"].map((c) => [c, { kind: "generated" }]));
+        const plan = readAgentPlan({ nodes: [{ table: "contact", fields }, { table: "contact" }], edges: [] });
+        if (!plan.ok) throw new Error(plan.error);
+        const [first, second] = plan.scenario.nodes;
+        // Same plan level, so the second card stands below the first: a card (about 240 px), its five 28 px field rows and a gap.
+        expect((second?.position.y ?? 0) - (first?.position.y ?? 0)).toBeGreaterThanOrEqual(240 + 5 * 28 + 40);
     });
 });
