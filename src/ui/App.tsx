@@ -28,7 +28,7 @@ export interface AppProps {
     writer: DataverseWriter;
     files: FileStore;
     clipboard: Clipboard;
-    /** Where the sizes of the work areas are remembered; without it they start at the defaults every time. */
+    /** Where the sizes of the work areas and the run log are remembered; without it they start empty every time. */
     preferences?: Preferences;
     /** Opens the records of the run log in the environment. */
     links: LinkOpener;

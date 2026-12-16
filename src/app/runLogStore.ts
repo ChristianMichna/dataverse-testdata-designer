@@ -49,19 +49,22 @@ export function createRunLogStore({ preferences, client, run }: RunLogDeps) {
 
     return createStore<RunLogState>()((set, get) => {
         function read(): Promise<void> {
-            return Promise.resolve(preferences?.get(PREFERENCE_KEY)).then(
-                (stored) => {
-                    unreadable = false;
-                    // Runs added to the log of this session before the saved ones could be read stay first.
-                    const session = get().entries;
-                    const saved = parseRunLog(stored).filter((e) => !session.some((s) => s.runId === e.runId));
-                    set({ entries: [...session, ...saved].slice(0, RUN_LOG_LIMIT), loadError: null });
-                },
-                (reason: unknown) => {
-                    unreadable = true;
-                    set({ loadError: errorText(reason) });
-                },
-            );
+            // A host may throw instead of rejecting (an older PPTB without settings); starting from a resolved promise catches both.
+            return Promise.resolve()
+                .then(() => preferences?.get(PREFERENCE_KEY))
+                .then(
+                    (stored) => {
+                        unreadable = false;
+                        // Runs added to the log of this session before the saved ones could be read stay first.
+                        const session = get().entries;
+                        const saved = parseRunLog(stored).filter((e) => !session.some((s) => s.runId === e.runId));
+                        set({ entries: [...session, ...saved].slice(0, RUN_LOG_LIMIT), loadError: null });
+                    },
+                    (reason: unknown) => {
+                        unreadable = true;
+                        set({ loadError: errorText(reason) });
+                    },
+                );
         }
 
         /**

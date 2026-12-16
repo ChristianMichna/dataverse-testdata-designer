@@ -146,6 +146,18 @@ describe("run log tab", () => {
         expect(screen.getByText("und 2 weitere")).toBeTruthy();
     });
 
+    it("keeps working when the host throws instead of rejecting while the saved runs are read", async () => {
+        const throwing = {
+            get: () => {
+                throw new Error("Keine Einstellungen.");
+            },
+            set: () => Promise.resolve(),
+        };
+        const { openLog } = await setup(throwing);
+        await openLog();
+        expect((await screen.findByRole("alert")).textContent).toContain("Keine Einstellungen.");
+    });
+
     it("tells when the saved runs could not be read", async () => {
         const unreadable = { get: () => Promise.reject(new Error("Gesperrt")), set: () => Promise.resolve() };
         const { openLog } = await setup(unreadable);

@@ -88,6 +88,7 @@ function RunLogHead({ entry, open, onToggle }: { entry: RunLogEntry; open: boole
 function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: (url: string) => void; tableName: (table: string) => string }) {
     const messages = useMessages();
     const m = messages.runLog;
+    const environmentUrl = entry.environment?.url ?? null;
     const labels = cardLabels({ nodes: entry.cards.map((c) => ({ id: c.nodeId, table: c.table, alias: c.alias })) }, tableName);
     const failures = entry.cards.flatMap((card) =>
         card.failed.map((f) => ({ key: `${card.nodeId}#${String(f.number)}`, text: `${labels[card.nodeId] ?? card.table} ${String(f.number)}: `, failure: f })),
@@ -126,13 +127,13 @@ function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: 
                                 const name = record.name ?? `${labels[card.nodeId] ?? card.table} ${String(record.number)}`;
                                 return (
                                     <li key={`${String(record.number)}-${record.id}`}>
-                                        {entry.environment ? (
+                                        {environmentUrl !== null ? (
                                             // The host opens it in the browser profile of the connection; a bare link would not.
                                             <button
                                                 type="button"
                                                 className="linklike"
                                                 aria-label={m.openRecord(name)}
-                                                onClick={() => onOpen(recordLink(entry.environment?.url ?? "", card.table, record.id))}
+                                                onClick={() => onOpen(recordLink(environmentUrl, card.table, record.id))}
                                             >
                                                 {name}
                                             </button>
