@@ -11,6 +11,7 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { pick } from "../support/pick";
 
 async function setup() {
     const user = userEvent.setup();
@@ -65,7 +66,7 @@ describe("data preview tab", () => {
         const { user, add, card, openPreview, rows } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        await user.selectOptions(await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
+        await pick(user, await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
         await openPreview();
         const [first] = await rows("Anfrage");
         expect(first).toContain("Kontakt 1");
