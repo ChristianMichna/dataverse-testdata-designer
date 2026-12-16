@@ -116,8 +116,10 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 
 ## Components
 
-- **Node card:** heading (display name), mono logical name, count stepper and status on the card, alias label when
-  one table appears more than once. Below: lookup rows (a bound row reads "Lookup → card" with its port on the left
+- **Node card:** heading (display name), mono logical name. A recessed control strip follows with what is not a
+  column of the record: the count as an outlined multiplier badge ("×3 per Account", with a tooltip), the card label
+  (only a canvas name, never written to Dataverse) and the target status. Below, under the heading "Columns of each
+  record": lookup rows (a bound row reads "Lookup → card" with its port on the left
   edge; an opened but unbound row is an open socket with a hollow port and a dropdown to choose the card), field rows
   (name, compact value editor, remove) and two dashed "Add lookup" / "Add field" dropdowns. While a connection is
   dragged, rows and cards that take it show the accent tint with a dashed accent outline and become one big drop
