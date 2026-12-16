@@ -6,6 +6,7 @@ import type { PlanStore } from "../../app/planStore";
 import { cardLabels } from "../cardLabels";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
 import { useMessages } from "../i18n/useMessages";
+import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
 
 const nodeTypes = { table: TableCard };
@@ -34,39 +35,55 @@ function Flow({ store, displayName }: CanvasProps) {
     // The plan is the source of truth. React Flow only adds what it measures and the position of a card while
     // it is being dragged; both are kept per card and laid over the plan's nodes.
     const [live, setLive] = useState<Record<string, Partial<TableCardNode>>>({});
+    const stableNodes = useMemo(() => createStableNodes<TableCardNode>(), []);
     const nodes = useMemo<TableCardNode[]>(
         () =>
-            scenario.nodes.map((n) => ({
-                id: n.id,
-                type: "table" as const,
-                position: n.position,
-                selected: n.id === selected,
-                data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels, displayName },
-                ...live[n.id],
-            })),
-        [scenario, selected, labels, store, live, displayName],
+            stableNodes(
+                scenario.nodes.map((n) => ({
+                    id: n.id,
+                    inputs: [n, n.id === selected, labels, store, displayName, live[n.id]],
+                    make: () => ({
+                        id: n.id,
+                        type: "table" as const,
+                        position: n.position,
+                        selected: n.id === selected,
+                        data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels, displayName },
+                        ...live[n.id],
+                    }),
+                })),
+            ),
+        [stableNodes, scenario, selected, labels, store, live, displayName],
     );
     const onNodesChange = (changes: NodeChangeset<TableCardNode>) => {
         const next = changes.applyTo(nodes);
         // Keyboard selection (Enter or Space on a focused card) arrives as a change, not as a click.
         const picked = next.find((n) => n.selected && n.id !== selected);
         if (picked) store.getState().select(picked.id);
-        setLive(
-            Object.fromEntries(next.map((n) => [n.id, n.dragging ? { measured: n.measured, dragging: true, position: n.position } : { measured: n.measured }])),
-        );
+        // Entries that say the same as before keep their object, so only the cards that changed are redrawn.
+        setLive((old) => {
+            const entries = next.map((n) => {
+                const entry: Partial<TableCardNode> = n.dragging ? { measured: n.measured, dragging: true, position: n.position } : { measured: n.measured };
+                const before = old[n.id];
+                return [n.id, before && sameCardState(before, entry) ? before : entry] as const;
+            });
+            const unchanged = entries.length === Object.keys(old).length && entries.every(([id, entry]) => old[id] === entry);
+            return unchanged ? old : Object.fromEntries(entries);
+        });
     };
 
-    const tableOf = (nodeId: string) => scenario.nodes.find((n) => n.id === nodeId)?.table ?? "";
-    const edges: Edge[] = scenario.edges.map((e) => ({
-        id: e.id,
-        source: e.from,
-        target: e.to,
-        sourceHandle: e.column,
-        targetHandle: "in",
-        type: "step",
-        label: tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column,
-        className: e.mode === "perParent" ? "edge-per-parent" : "edge-assign",
-    }));
+    const edges = useMemo<Edge[]>(() => {
+        const tableOf = (nodeId: string) => scenario.nodes.find((n) => n.id === nodeId)?.table ?? "";
+        return scenario.edges.map((e) => ({
+            id: e.id,
+            source: e.from,
+            target: e.to,
+            sourceHandle: e.column,
+            targetHandle: "in",
+            type: "step",
+            label: tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column,
+            className: e.mode === "perParent" ? "edge-per-parent" : "edge-assign",
+        }));
+    }, [scenario, tables]);
 
     const state = store.getState();
     return (
