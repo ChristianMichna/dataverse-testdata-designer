@@ -950,15 +950,11 @@
 
     .confirm-records {
         margin: 0 0 6px;
-        padding: 0 0 0 18px;
+        padding: 0 0 0 24px;
+        list-style: none;
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--muted);
-
-        & .more {
-            list-style: none;
-            margin-left: -18px;
-        }
     }
 
     .confirm-actions {

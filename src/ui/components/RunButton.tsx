@@ -28,11 +28,12 @@ const LISTED_RECORDS = 100;
 /**
  * "Start run" and the confirmation before anything is written: which environment, how many
  * records per card (an alias comes with its table). A card expands to the names of its records.
- * Cancel comes first and gets the focus, so Enter alone never writes to an environment.
+ * Cancel gets the focus when the dialog opens, so Enter alone never writes to an environment.
  */
 export function RunButton({ plan, run, environment, labels, displayName, ready, onStarted }: RunButtonProps) {
     const m = useMessages();
     const dialog = useRef<HTMLDialogElement>(null);
+    const cancel = useRef<HTMLButtonElement>(null);
     // The content exists only while the dialog is open, so the closed dialog adds no hidden text to the page.
     const [open, setOpen] = useState(false);
     const scenario = useStore(plan, (s) => s.scenario);
@@ -54,9 +55,11 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
     const disabled = !ready || !environment || total === 0 || running;
 
     const openDialog = () => {
-        // Render the content first: showModal focuses the first button (Abbrechen), which must exist by then.
+        // Render the content first, so Cancel exists to be focused. showModal would focus the first
+        // card in the list, which is not the safe choice.
         flushSync(() => setOpen(true));
         dialog.current?.showModal();
+        cancel.current?.focus();
     };
 
     const onClose = () => {
@@ -109,6 +112,7 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
                                         )}
                                         {listed && isOpen && (
                                             <ol className="confirm-records">
+                                                {/* Names can repeat (a fixed or patterned prefix column), so the position is the key. */}
                                                 {listed.map((name, index) => (
                                                     <li key={index}>{name}</li>
                                                 ))}
@@ -120,7 +124,7 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
                             })}
                         </ul>
                         <div className="confirm-actions">
-                            <button type="button" className="btn" onClick={() => dialog.current?.close("")}>
+                            <button ref={cancel} type="button" className="btn" onClick={() => dialog.current?.close("")}>
                                 {m.run.cancel}
                             </button>
                             <button type="button" className="btn primary" onClick={() => dialog.current?.close("run")}>

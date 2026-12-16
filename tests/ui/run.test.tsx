@@ -66,6 +66,15 @@ describe("run", () => {
         expect(writer.records.size).toBe(0);
     });
 
+    it("puts the focus on Abbrechen, not on a card in the list", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    });
+
     it("lists the records of a card by name once it is expanded, collapsed at first", async () => {
         const { user, startButton, addContacts } = await setup();
         await addContacts();
