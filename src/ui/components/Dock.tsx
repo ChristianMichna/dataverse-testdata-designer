@@ -3,27 +3,30 @@ import type { ExplorerStore } from "../../app/explorerStore";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import type { Issue } from "../../core/plan";
+import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { FieldsPanel } from "./FieldsPanel";
 import { PreviewPanel } from "./PreviewPanel";
+import { CleanupPanel } from "./CleanupPanel";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { RunPanel } from "./RunPanel";
 
-export type DockTab = "fields" | "problems" | "preview" | "run";
+export type DockTab = "fields" | "problems" | "preview" | "run" | "cleanup";
 
 interface DockProps {
     store: ExplorerStore;
     plan: PlanStore;
     run: RunStore;
+    clipboard: Clipboard;
     issues: Issue[];
     tab: DockTab;
     onTab: (tab: DockTab) => void;
 }
 
 /**
- * The bottom dock with its tabs. The Aufräumen tab joins with its increment. Counts are plain text, the name of the card or table sits on the right.
+ * The bottom dock with its tabs. Counts are plain text, the name of the card or table sits on the right.
  */
-export function Dock({ store, plan, run, issues, tab, onTab }: DockProps) {
+export function Dock({ store, plan, run, clipboard, issues, tab, onTab }: DockProps) {
     const detail = useStore(store, (s) => s.detail);
     const catalog = useStore(store, (s) => s.catalog);
     const scenario = useStore(plan, (s) => s.scenario);
@@ -44,6 +47,7 @@ export function Dock({ store, plan, run, issues, tab, onTab }: DockProps) {
         { id: "problems", label: "Probleme", count: issues.length },
         { id: "preview", label: "Datenvorschau", count: null },
         { id: "run", label: "Lauf", count: null },
+        { id: "cleanup", label: "Aufräumen", count: null },
     ];
 
     return (
@@ -75,6 +79,7 @@ export function Dock({ store, plan, run, issues, tab, onTab }: DockProps) {
                 )}
                 {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
                 {tab === "run" && <RunPanel run={run} labels={labels} />}
+                {tab === "cleanup" && <CleanupPanel plan={plan} run={run} clipboard={clipboard} tableName={tableName} />}
             </div>
         </section>
     );

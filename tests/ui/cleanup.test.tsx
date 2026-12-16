@@ -1,0 +1,63 @@
+/**
+ * The "Aufräumen" tab: the FetchXML per table for D365 bulk-delete jobs, in delete order, for the
+ * last run or for every run, ready to copy.
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
+import { App } from "../../src/ui/App";
+import { memoryClipboard } from "../support/memoryClipboard";
+import { memoryFiles } from "../support/memoryFiles";
+
+async function setup() {
+    const user = userEvent.setup();
+    const { clipboard, copied } = memoryClipboard();
+    render(
+        <App client={createFakeDataverseClient()} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} clipboard={clipboard} />,
+    );
+    await screen.findByRole("list", { name: "Tabellen" });
+    const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
+    const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
+    const openCleanup = () => user.click(screen.getByRole("tab", { name: /^Aufräumen/ }));
+    const steps = () => within(screen.getByRole("list", { name: "Löschreihenfolge" })).getAllByRole("listitem");
+    return { user, copied, add, card, openCleanup, steps };
+}
+
+describe("cleanup tab", () => {
+    it("invites to add cards first", async () => {
+        const { openCleanup } = await setup();
+        await openCleanup();
+        expect(screen.getByText("Noch keine Karten auf der Fläche.")).toBeTruthy();
+    });
+
+    it("lists the tables in delete order with a query for every run before the first run", async () => {
+        const { user, add, card, openCleanup, steps } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await user.selectOptions(await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
+        await openCleanup();
+
+        expect(steps().map((li) => within(li).getByRole("heading").textContent)).toEqual(["1. Anfrage", "2. Kontakt"]);
+        expect(steps()[1]?.textContent).toContain('value="TDG-%"');
+    });
+
+    it("narrows the queries to the last run and copies one", async () => {
+        const { user, copied, add, card, openCleanup, steps } = await setup();
+        await add("Kontakt");
+        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await screen.findByText("1 von 1 angelegt");
+        const runId = /Lauf-ID ([2-9A-HJ-NP-Z]{5})/.exec(screen.getByText(/^Lauf-ID/).textContent)?.[1] ?? "?";
+        await openCleanup();
+
+        expect(screen.getByRole("radio", { name: `Letzter Lauf ${runId}` })).toHaveProperty("checked", true);
+        await user.click(within(steps()[0] as HTMLElement).getByRole("button", { name: "FetchXML für Kontakt kopieren" }));
+        expect(copied).toEqual([expect.stringContaining(`value="TDG-${runId}-%"`)]);
+        await user.click(screen.getByRole("radio", { name: "Alle Läufe" }));
+        expect(steps()[0]?.textContent).toContain('value="TDG-%"');
+    });
+});
