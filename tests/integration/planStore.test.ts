@@ -1,6 +1,7 @@
 /**
  * The plan store against the fake environment: designing, exporting and importing a plan.
  */
+import { en } from "../../src/ui/i18n/en";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
@@ -11,7 +12,7 @@ import { memoryFiles } from "../support/memoryFiles";
 
 function setup(openWith: string | null = null) {
     const { files, saved } = memoryFiles(openWith);
-    const store = createPlanStore(createTableDetails(createFakeDataverseClient()), files);
+    const store = createPlanStore(createTableDetails(createFakeDataverseClient()), files, en.defaults);
     return { store, saved };
 }
 
@@ -76,7 +77,7 @@ describe("plan store", () => {
             getEnvironment: () => fake.getEnvironment(),
             getJson: (url: string) => (url.includes("'new_anfrage'") ? Promise.reject(new Error("offline")) : fake.getJson(url)),
         };
-        const store = createPlanStore(createTableDetails(client), files);
+        const store = createPlanStore(createTableDetails(client), files, en.defaults);
         await store.getState().addTable("contact");
         await store.getState().addTable("new_anfrage");
         expect(store.getState().connectAny("n2", "n1")).toBe(false);
@@ -133,7 +134,7 @@ describe("plan store", () => {
             saveText: () => Promise.reject(new Error("disk full")),
             openText: () => Promise.reject(new Error("access denied")),
         };
-        const store = createPlanStore(createTableDetails(createFakeDataverseClient()), failing);
+        const store = createPlanStore(createTableDetails(createFakeDataverseClient()), failing, en.defaults);
         await store.getState().addTable("contact");
         await store.getState().exportCollection();
         expect(store.getState().problem).toEqual({ code: "save-failed", detail: "disk full" });
@@ -160,7 +161,7 @@ describe("plan store", () => {
             getEnvironment: () => fake.getEnvironment(),
             getJson: (url: string) => (url.includes("'contact'") ? Promise.reject(new Error("offline")) : fake.getJson(url)),
         };
-        const store = createPlanStore(createTableDetails(client), files);
+        const store = createPlanStore(createTableDetails(client), files, en.defaults);
         await store.getState().addTable("contact");
         expect(store.getState().failedTables).toEqual(["contact"]);
         expect(store.getState().scenario.nodes).toHaveLength(1);

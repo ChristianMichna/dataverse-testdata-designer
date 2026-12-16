@@ -101,9 +101,7 @@ export interface PlanDefaults {
     scenario: string;
 }
 
-const ENGLISH_DEFAULTS: PlanDefaults = { collection: "New collection", scenario: "Scenario 1" };
-
-export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults = ENGLISH_DEFAULTS) {
+export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults) {
     return createStore<PlanState>()((set, get) => {
         async function loadTables(tables: readonly string[]): Promise<void> {
             const missing = [...new Set(tables)].filter((t) => !(t in get().tables));

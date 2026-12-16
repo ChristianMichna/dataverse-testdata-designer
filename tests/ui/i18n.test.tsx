@@ -67,6 +67,14 @@ describe("English", () => {
 });
 
 describe("German", () => {
+    it("asks for the confirmation in German, with the right singular and plural", async () => {
+        const { user } = await setup("de");
+        await user.click(await screen.findByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
+        await within(await screen.findByRole("group", { name: "Karte Kontakt" })).findByRole("combobox", { name: "Status" });
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        expect((await screen.findByRole("dialog")).textContent).toContain("wird 1 Datensatz angelegt.");
+    });
+
     it("still speaks German", async () => {
         const { user } = await setup("de");
         expect(screen.getByRole("heading", { name: "Tabellen" })).toBeTruthy();

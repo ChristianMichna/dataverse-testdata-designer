@@ -12,7 +12,7 @@ export const CATALOGS = { en, de } satisfies Record<string, Messages>;
 export type Locale = keyof typeof CATALOGS;
 
 /** Used when none of the system's languages is one the tool speaks. */
-export const FALLBACK_LOCALE: Locale = "en";
+const FALLBACK_LOCALE: Locale = "en";
 
 const isSupported = (language: string): language is Locale => Object.hasOwn(CATALOGS, language);
 

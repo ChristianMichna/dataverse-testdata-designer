@@ -153,7 +153,7 @@ export const en = {
     run: {
         start: "Start run",
         confirmTitle: "Create records?",
-        /** The text before and after the environment name. */
+        /** The text before and after the environment name, which the dialog shows in bold in between. */
         confirmBody: (total: number): [before: string, after: string] => [`${total} ${plural(total, "record", "records")} will be created in `, "."],
         cancel: "Cancel",
         create: "Create",
