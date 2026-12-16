@@ -26,6 +26,8 @@ export interface RunState {
     failures: FailureEvent[];
     /** The most recently created records, newest last. */
     recent: CreatedEvent[];
+    /** Every created record, for the answer to an AI. */
+    records: CreatedEvent[];
     result: RunResult | null;
     /** Set when the run stopped on an unexpected error rather than a failed record. */
     error: string | null;
@@ -46,6 +48,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
         created: 0,
         failures: [],
         recent: [],
+        records: [],
         result: null,
         error: null,
         async start() {
@@ -61,6 +64,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 created: 0,
                 failures: [],
                 recent: [],
+                records: [],
                 result: null,
                 error: null,
             });
@@ -71,7 +75,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 onEvent: (event) =>
                     set((s) =>
                         event.outcome === "created"
-                            ? { created: s.created + 1, recent: [...s.recent, event].slice(-RECENT_LIMIT) }
+                            ? { created: s.created + 1, recent: [...s.recent, event].slice(-RECENT_LIMIT), records: [...s.records, event] }
                             : { failures: [...s.failures, event] },
                     ),
             });

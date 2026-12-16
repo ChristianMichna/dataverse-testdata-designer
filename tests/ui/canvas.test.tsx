@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
@@ -21,6 +22,7 @@ async function setup(openWith: string | null = null) {
     const { files, saved } = memoryFiles(openWith);
     render(
         <App
+            invocation={createNoInvocation()}
             client={createFakeDataverseClient()}
             writer={createFakeDataverseWriter()}
             hostMode="light"

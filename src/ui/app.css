@@ -355,9 +355,42 @@
         pointer-events: none;
     }
 
+    .agent-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 6px 14px;
+        font-size: 12px;
+        color: var(--muted);
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .agent-banner p {
+        min-width: 0;
+    }
+
+    .agent-banner .btn {
+        flex: none;
+        min-height: 28px;
+    }
+
+    /* The AI waits for the user's decision, or something went wrong: the accent, with words in the error case. */
+    .agent-banner[data-state="proposed"],
+    .agent-banner[data-state="error"] {
+        color: var(--accent-text);
+        background: var(--accent-tint);
+    }
+
+    .agent-banner[data-state="error"] {
+        border-left: 3px solid var(--accent);
+    }
+
     .planbar {
         display: flex;
         align-items: center;
+        min-height: 44px;
         gap: 12px;
         padding: 0 14px;
         background: var(--surface);
@@ -602,7 +635,7 @@
 
     .main-column {
         display: grid;
-        grid-template-rows: 44px minmax(0, 1fr) minmax(200px, 38%);
+        grid-template-rows: auto minmax(0, 1fr) minmax(200px, 38%);
         min-height: 0;
     }
 

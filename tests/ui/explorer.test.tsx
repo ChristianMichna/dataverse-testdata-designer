@@ -5,6 +5,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
@@ -17,6 +18,7 @@ async function renderApp(client: DataverseClient = createFakeDataverseClient(), 
     const user = userEvent.setup();
     const view = render(
         <App
+            invocation={createNoInvocation()}
             client={client}
             writer={createFakeDataverseWriter()}
             hostMode={hostMode}
@@ -82,6 +84,7 @@ describe("table explorer", () => {
         const user = userEvent.setup();
         render(
             <App
+                invocation={createNoInvocation()}
                 client={flaky}
                 writer={createFakeDataverseWriter()}
                 hostMode="light"
@@ -102,6 +105,7 @@ describe("table explorer", () => {
         const client = createFakeDataverseClient({ ...demoEnvironment, environment: null });
         render(
             <App
+                invocation={createNoInvocation()}
                 client={client}
                 writer={createFakeDataverseWriter()}
                 hostMode="light"

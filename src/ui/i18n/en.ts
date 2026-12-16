@@ -167,6 +167,15 @@ export const en = {
         skipped: "skipped because a linked record is missing.",
         statusNotSet: (reason: string) => `created, but status not set: ${reason}`,
     },
+    agent: {
+        label: "Note from the AI",
+        proposed: "An AI proposed this plan. Review it on the canvas; nothing is created until you confirm the run.",
+        discard: "Discard",
+        running: "The run for the AI is under way. Its result goes back when it ends.",
+        invalid: (reason: string) => `Error: the AI's plan could not be read: ${reason}`,
+        failed: (reason: string) => `Error: the AI could not be answered: ${reason}`,
+        answered: "The answer went back to the AI.",
+    },
     cleanup: {
         noCards: "No cards on the canvas yet.",
         intro: "One bulk delete job per table, in this order.",

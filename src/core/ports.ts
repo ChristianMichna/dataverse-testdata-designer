@@ -59,4 +59,15 @@ export interface Clipboard {
     copyText(text: string): Promise<void>;
 }
 
+/**
+ * How the host launched the tool. An AI agent launches it with an input (action, plan) and waits
+ * for the answer; a user who opens the tool has no launch. Returning the answer ends the launch,
+ * and the host then closes the window.
+ */
+export interface InvocationHost {
+    /** The input the agent launched the tool with, or null when the user opened it. */
+    getLaunch(): Promise<Record<string, unknown> | null>;
+    returnData(answer: Record<string, unknown>): Promise<void>;
+}
+
 // SettingsStore, Random and Clock join this file with the increments that need them (see the architecture doc).

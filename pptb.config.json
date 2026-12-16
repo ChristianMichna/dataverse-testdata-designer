@@ -5,10 +5,10 @@
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["describe", "check"],
+                    "enum": ["describe", "check", "run"],
                     "required": true,
                     "title": "Action",
-                    "description": "describe: find tables (search, limit) or describe tables (tables) so you use valid logical names. check: validate a plan against the environment (at most 12 tables) and preview its first records, creates nothing. Creating records is not available yet."
+                    "description": "describe: find tables (search, limit) or describe tables (tables) so you use valid logical names. check: validate a plan against the environment (at most 12 tables) and preview its first records, creates nothing. run: create the plan's records. Needs __pptb.executionMode windowed: the plan appears in the tool window, the user reviews it and confirms, and the answer (run id, counts, record ids per card, failures, cleanup FetchXML) comes back afterwards."
                 },
                 "search": {
                     "type": "string",
@@ -25,7 +25,7 @@
                 "plan": {
                     "type": "object",
                     "title": "Plan",
-                    "description": "check: { name?, nodes: [{ id?, table, alias?, count?, fields?, status? }], edges?: [{ from, to, column, mode? }] }. A node is one card: count records of table (logical name). Ids default to n1, n2 … in list order. fields maps a column logical name to a fixed value (text, number, true/false, choice value, date as YYYY-MM-DD) or to { pattern: 'Name {n}' } where {n} becomes the record number. status is { state, reason } (statecode and statuscode values). An edge binds the lookup column of node from to node to, so records of from point to records of to; the first edge of a node means count records per parent record, further edges hand the parents out in turn (mode perParent or assign overrides). The same table may appear as several nodes. Parents are created first, so edges must not form a cycle. Every created record carries the run prefix TDG-<RunID>- in its name for later bulk deletion."
+                    "description": "check and run: { name?, nodes: [{ id?, table, alias?, count?, fields?, status? }], edges?: [{ from, to, column, mode? }] }. A node is one card: count records of table (logical name). Ids default to n1, n2 … in list order. fields maps a column logical name to a fixed value (text, number, true/false, choice value, date as YYYY-MM-DD) or to { pattern: 'Name {n}' } where {n} becomes the record number. status is { state, reason } (statecode and statuscode values). An edge binds the lookup column of node from to node to, so records of from point to records of to; the first edge of a node means count records per parent record, further edges hand the parents out in turn (mode perParent or assign overrides). The same table may appear as several nodes. Parents are created first, so edges must not form a cycle. Every created record carries the run prefix TDG-<RunID>- in its name for later bulk deletion."
                 }
             }
         },
@@ -35,7 +35,7 @@
                 "result": {
                     "type": "object",
                     "title": "Result",
-                    "description": "Present on success. describe: tables. check: ok, problems, levels, totalRecords, preview."
+                    "description": "Present on success. describe: tables. check: ok, problems, levels, totalRecords, preview. run: runId, created, failed, skipped, aborted, cards, failures, cleanup. The user may also discard the plan: status cancelled."
                 },
                 "error": { "type": "string", "title": "Error", "description": "Present on error: what to change before calling again." }
             }
@@ -48,7 +48,7 @@
         "modes": ["two-way"],
         "defaultMode": "two-way",
         "timeoutMS": 300000,
-        "executionModes": ["headless"],
+        "executionModes": ["windowed", "headless"],
         "headlessEntry": "dist/headless.cjs"
     }
 }

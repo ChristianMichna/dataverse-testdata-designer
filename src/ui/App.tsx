@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
+import { createAgentSession } from "../app/agentSession";
 import { createExplorerStore } from "../app/explorerStore";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { Clipboard, DataverseClient, DataverseWriter, FileStore } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost } from "../core/ports";
+import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
 import { Dock, type DockTab } from "./components/Dock";
@@ -23,17 +25,25 @@ export interface AppProps {
     writer: DataverseWriter;
     files: FileStore;
     clipboard: Clipboard;
+    /** How an AI agent launched the tool; stays the same for the life of the window. */
+    invocation: InvocationHost;
     hostMode: "light" | "dark";
     /** The language of all texts; the composition root picks it from the system language. */
     locale: Locale;
 }
 
-export function App({ client, writer, files, clipboard, hostMode, locale }: AppProps) {
-    const { explorer, plan, run } = useMemo(() => {
+export function App({ client, writer, files, clipboard, invocation, hostMode, locale }: AppProps) {
+    const { explorer, plan, run, agent } = useMemo(() => {
         const details = createTableDetails(client);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
-        return { explorer: createExplorerStore(client, details), plan, run: createRunStore(writer, plan) };
-    }, [client, writer, files, locale]);
+        const run = createRunStore(writer, plan);
+        return {
+            explorer: createExplorerStore(client, details),
+            plan,
+            run,
+            agent: createAgentSession({ host: invocation, plan, run, client, now: () => new Date() }),
+        };
+    }, [client, writer, files, invocation, locale]);
     const [tab, setTab] = useState<DockTab>("fields");
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
@@ -45,6 +55,10 @@ export function App({ client, writer, files, clipboard, hostMode, locale }: AppP
     }, [explorer]);
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);
+
+    useEffect(() => {
+        void agent.getState().open();
+    }, [agent]);
 
     const scenario = useStore(plan, (s) => s.scenario);
     const tables = useStore(plan, (s) => s.tables);
@@ -69,7 +83,10 @@ export function App({ client, writer, files, clipboard, hostMode, locale }: AppP
                 <div className="workspace">
                     <Explorer store={explorer} onAdd={(table) => void plan.getState().addTable(table)} />
                     <div className="main-column">
-                        <PlanBar store={plan} />
+                        <div>
+                            <AgentBanner session={agent} />
+                            <PlanBar store={plan} />
+                        </div>
                         <Canvas store={plan} displayName={displayName} />
                         <Dock store={explorer} plan={plan} run={run} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
                     </div>
