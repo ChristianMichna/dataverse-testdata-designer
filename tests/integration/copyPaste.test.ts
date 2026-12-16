@@ -38,8 +38,8 @@ const shape = (s: Scenario) => s.edges.map((e) => `${e.from}>${e.to}:${e.column}
 describe("copy and paste of cards", () => {
     it("copies cards with their settings under new ids and moves them by the offset", () => {
         const s = plan();
-        const { scenario, ids } = pasteCards(s, copyCards(s, ["n3"]), { x: 40, y: 40 });
-        expect(ids).toEqual(["n4"]);
+        const { scenario, copies } = pasteCards(s, copyCards(s, ["n3"]), { x: 40, y: 40 });
+        expect(copies).toEqual([{ from: "n3", to: "n4" }]);
         expect(scenario.nodes[3]).toMatchObject({ id: "n4", table: "new_anfrage", alias: "Anfrage A", count: 3, position: { x: 540, y: 240 } });
         // The original stays as it is.
         expect(scenario.nodes[2]).toEqual(s.nodes[2]);
@@ -80,17 +80,15 @@ describe("copy and paste of cards", () => {
     });
 });
 
-function setup() {
-    const store = createPlanStore(createTableDetails(createFakeDataverseClient()), memoryFiles().files, en.defaults);
-    return store;
-}
+const setup = () => createPlanStore(createTableDetails(createFakeDataverseClient()), memoryFiles().files, en.defaults);
 
 describe("copy and paste in the plan store", () => {
     it("pastes the copied selection repeatedly, each time a bit further, and selects what was pasted", async () => {
         const store = setup();
         await store.getState().addTable("contact", { x: 100, y: 100 });
         store.getState().setSelection(["n1"]);
-        expect(store.getState().copySelection()).toBe(true);
+        store.getState().copySelection();
+        expect(store.getState().clipboard).not.toBeNull();
         await store.getState().paste();
         await store.getState().paste();
         const { scenario, selection } = store.getState();
@@ -152,7 +150,8 @@ describe("copy and paste in the plan store", () => {
         const store = setup();
         await store.getState().addTable("contact");
         store.getState().setSelection([]);
-        expect(store.getState().copySelection()).toBe(false);
+        store.getState().copySelection();
+        expect(store.getState().clipboard).toBeNull();
         await store.getState().paste();
         await store.getState().duplicateSelection();
         expect(store.getState().scenario.nodes).toHaveLength(1);
@@ -172,5 +171,15 @@ describe("copy and paste in the plan store", () => {
         expect(store.getState().selected).toBe("n2");
         store.getState().remove("n2");
         expect(store.getState().selection).toEqual(["n1"]);
+    });
+
+    it("forgets the copy when another plan is opened, so it cannot link to cards of the old plan", async () => {
+        const store = setup();
+        await store.getState().addTable("contact");
+        store.getState().setSelection(["n1"]);
+        store.getState().copySelection();
+        await store.getState().loadPlan("Other", emptyScenario());
+        await store.getState().paste();
+        expect(store.getState().scenario.nodes).toHaveLength(0);
     });
 });

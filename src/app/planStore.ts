@@ -62,7 +62,7 @@ export interface PlanState {
     selected: string | null;
     /** Every selected card, in the order they were selected. */
     selection: string[];
-    /** What was copied last; pasting can be repeated, each time a bit further away. */
+    /** What was copied last; pasting can be repeated, each time a bit further away. Dropped when another plan is opened. */
     clipboard: Clipboard | null;
     /**
      * The lookups the user opened on each card, in the order they were opened (see lookupRows). Only the
@@ -88,8 +88,8 @@ export interface PlanState {
     move(nodeId: string, position: Position): void;
     /** Moves several cards in one change, for example after a selected group was dragged. */
     moveNodes(positions: Record<string, Position>): void;
-    /** Remembers the selected cards for paste; false when no card is selected. */
-    copySelection(): boolean;
+    /** Remembers the selected cards for paste; without a selection the clipboard stays as it was. */
+    copySelection(): void;
     /** Puts the copied cards on the plan: at `at` (the top left of the group) or a bit beside the original. */
     paste(at?: Position): Promise<void>;
     /** Copies the selected cards right away, beside the originals, without touching the clipboard. */
@@ -204,12 +204,14 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
 
         /** Puts a clip on the plan moved by `offset`, selects the copies and loads the metadata of their tables. */
         async function place(clipboard: Clipboard, offset: Position): Promise<void> {
-            const { scenario, ids } = pasteCards(get().scenario, clipboard.clip, offset);
-            const carried = clipboard.clip.nodes.flatMap((n, i) => {
-                const shown = clipboard.shownLookups[n.id];
-                return shown ? [[ids[i] as string, shown] as const] : [];
-            });
-            set((s) => ({ scenario, ...selectionOf(ids), shownLookups: { ...s.shownLookups, ...Object.fromEntries(carried) }, problem: null }));
+            const { scenario, copies } = pasteCards(get().scenario, clipboard.clip, offset);
+            const carried = copies.flatMap(({ from, to }) => (clipboard.shownLookups[from] ? [[to, clipboard.shownLookups[from]] as const] : []));
+            set((s) => ({
+                scenario,
+                ...selectionOf(copies.map((c) => c.to)),
+                shownLookups: { ...s.shownLookups, ...Object.fromEntries(carried) },
+                problem: null,
+            }));
             await loadTables(clipboard.clip.nodes.map((n) => n.table));
         }
 
@@ -258,7 +260,6 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             copySelection() {
                 const clipboard = clipOfSelection();
                 if (clipboard) set({ clipboard });
-                return clipboard !== null;
             },
             async paste(at) {
                 const { clipboard } = get();
@@ -367,7 +368,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 );
             },
             async loadPlan(name, scenario, otherScenarios = [], source) {
-                set({ name, scenario, otherScenarios, source: source ?? null, ...selectionOf([]), shownLookups: {}, problem: null });
+                set({ name, scenario, otherScenarios, source: source ?? null, ...selectionOf([]), clipboard: null, shownLookups: {}, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
             },
             setSource(source) {
@@ -380,6 +381,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                     otherScenarios: [],
                     source: null,
                     ...selectionOf([]),
+                    clipboard: null,
                     shownLookups: {},
                     problem: null,
                 });

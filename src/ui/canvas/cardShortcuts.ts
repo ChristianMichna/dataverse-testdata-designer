@@ -1,18 +1,19 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect } from "react";
 import type { PlanStore } from "../../app/planStore";
 import type { Position } from "../../core/plan";
 
-/** True where the keys belong to the user's typing, not to the cards: fields, menus and dialogs. */
+/** True where the keys belong to the user's typing, not to the cards: fields and menus. */
 function isTyping(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
-    return target.closest("input, textarea, select, [contenteditable], [role=combobox], [role=listbox], [role=dialog]") !== null;
+    return target.closest('input, textarea, select, [contenteditable=true], [contenteditable=""], [role=combobox], [role=listbox]') !== null;
 }
 
 /**
- * Ctrl/Cmd+C, V, D and A on the cards, like on a whiteboard. Paste lands at the mouse when it is over the
- * canvas (`pointer` holds the last position in flow coordinates, null outside), else beside the original.
+ * Ctrl/Cmd+C, V, D and A on the cards, like on a whiteboard. The keys work wherever the focus is except in
+ * fields, menus and dialogs. Paste lands at the mouse when it is over the canvas (`mousePosition` gives it in
+ * flow coordinates, null outside), else beside the original.
  */
-export function useCardShortcuts(store: PlanStore, pointer: RefObject<Position | null>) {
+export function useCardShortcuts(store: PlanStore, mousePosition: () => Position | null) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
             if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || isTyping(e.target) || document.querySelector("[role=dialog]")) return;
@@ -20,13 +21,13 @@ export function useCardShortcuts(store: PlanStore, pointer: RefObject<Position |
             switch (e.key.toLowerCase()) {
                 case "c":
                     // Text the user marked on the page keeps its normal copy.
-                    if (!window.getSelection()?.isCollapsed) return;
+                    if (window.getSelection()?.isCollapsed === false) return;
                     state.copySelection();
                     return;
                 case "v":
                     if (!state.clipboard) return;
                     e.preventDefault();
-                    void state.paste(pointer.current ?? undefined);
+                    void state.paste(mousePosition() ?? undefined);
                     return;
                 case "d":
                     // The browser would bookmark the page.
@@ -42,5 +43,5 @@ export function useCardShortcuts(store: PlanStore, pointer: RefObject<Position |
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [store, pointer]);
+    }, [store, mousePosition]);
 }
