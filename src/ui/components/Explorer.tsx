@@ -50,7 +50,7 @@ export function Explorer({ store }: { store: ExplorerStore }) {
             {state.status === "error" && (
                 <div className="explorer-note" role="alert">
                     <p>Die Tabellen konnten nicht geladen werden.</p>
-                    <p className="explorer-detail">{state.error}</p>
+                    <p className="note-detail">{state.error}</p>
                     <button type="button" className="btn" onClick={() => void state.load()}>
                         Erneut laden
                     </button>
@@ -60,10 +60,18 @@ export function Explorer({ store }: { store: ExplorerStore }) {
                 <>
                     <ul className="tables" aria-label="Tabellen">
                         {tables.map((t) => (
-                            <li key={t.logicalName} className="table-row" title={t.logicalName}>
-                                <Icon name={iconFor(t)} />
-                                <span className="name">{t.displayName}</span>
-                                <span className="logical">{t.logicalName}</span>
+                            <li key={t.logicalName}>
+                                <button
+                                    type="button"
+                                    className="table-row"
+                                    title={t.logicalName}
+                                    aria-pressed={state.detail.table === t.logicalName}
+                                    onClick={() => void state.select(t.logicalName)}
+                                >
+                                    <Icon name={iconFor(t)} />
+                                    <span className="name">{t.displayName}</span>
+                                    <span className="logical">{t.logicalName}</span>
+                                </button>
                             </li>
                         ))}
                     </ul>

@@ -1,4 +1,5 @@
 export { loadTableCatalog } from "./catalog";
+export { isRequired } from "./columns";
 export { loadTableDetail } from "./detail";
-export { searchTables } from "./search";
+export { searchColumns, searchTables } from "./search";
 export type * from "./model";

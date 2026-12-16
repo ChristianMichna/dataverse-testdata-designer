@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useStore } from "zustand";
 import { createExplorerStore } from "../app/explorerStore";
 import type { DataverseClient } from "../core/ports";
+import { Dock } from "./components/Dock";
 import { Explorer } from "./components/Explorer";
 import { TopBar } from "./components/TopBar";
 import { resolveTheme } from "./theme/themes";
@@ -24,7 +25,10 @@ export function App({ client, hostMode }: AppProps) {
             <TopBar environment={environment} />
             <div className="workspace">
                 <Explorer store={store} />
-                <main className="stage" aria-label="Plan" />
+                <div className="main-column">
+                    <main className="stage" aria-label="Plan" />
+                    <Dock store={store} />
+                </div>
             </div>
         </div>
     );

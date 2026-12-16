@@ -1,0 +1,95 @@
+/**
+ * The "Felder" tab of the dock: the columns and lookups of the table picked in the explorer.
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import type { DataverseClient } from "../../src/core/ports";
+import { App } from "../../src/ui/App";
+
+async function pickTable(name: string, client: DataverseClient = createFakeDataverseClient()) {
+    const user = userEvent.setup();
+    render(<App client={client} hostMode="light" />);
+    const list = await screen.findByRole("list", { name: "Tabellen" });
+    await user.click(await within(list).findByRole("button", { name: new RegExp(`^${name}`) }));
+    return { user };
+}
+
+/** Rows of the fields table as "logical name | type | required" for compact assertions. */
+async function fieldRows() {
+    const grid = await screen.findByRole("table", { name: /^Felder von/ });
+    return within(grid)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => {
+            const [logical, , type, required] = within(row)
+                .getAllByRole("cell")
+                .map((c) => c.textContent);
+            return `${logical} | ${type} | ${required}`;
+        });
+}
+
+describe("fields dock", () => {
+    it("invites to pick a table before one is selected", async () => {
+        render(<App client={createFakeDataverseClient()} hostMode="light" />);
+        expect(await screen.findByText("Wähle links eine Tabelle, um ihre Felder zu sehen.")).toBeTruthy();
+    });
+
+    it("lists the columns of the picked table with type and required level", async () => {
+        await pickTable("Kontakt");
+        expect(screen.getByRole("tab", { name: /Felder/ }).getAttribute("aria-selected")).toBe("true");
+        const rows = await fieldRows();
+        expect(rows).toContain("lastname | Text (50) | Pflicht");
+        expect(rows).toContain("contactid | ID | ");
+        expect(rows).toContain("emailaddress1 | E-Mail (100) | ");
+        expect(rows).toContain("birthdate | Datum | ");
+        expect(rows).toContain("parentcustomerid | Kunde → Firma, Kontakt | ");
+        expect(rows.some((r) => r.startsWith("parentcustomeridname"))).toBe(false);
+    });
+
+    it("shows every lookup to the same table separately", async () => {
+        await pickTable("Anfrage");
+        const rows = await fieldRows();
+        expect(rows.filter((r) => r.includes("Lookup → Kontakt"))).toHaveLength(3);
+        expect(screen.getByRole("tab", { name: /Felder/ }).textContent).toBe(`Felder${rows.length}`);
+    });
+
+    it("names the status reasons with the state they belong to", async () => {
+        await pickTable("Kontakt");
+        const grid = await screen.findByRole("table", { name: "Felder von Kontakt" });
+        const status = within(grid).getByText("statuscode").closest("tr");
+        expect(status?.textContent).toContain("Aktiv (Aktiv), Inaktiv (Inaktiv)");
+    });
+
+    it("filters by required columns, lookups and search text", async () => {
+        const { user } = await pickTable("Anfrage");
+        await user.click(screen.getByRole("button", { name: "Pflicht" }));
+        expect((await fieldRows()).every((r) => r.endsWith("Pflicht"))).toBe(true);
+
+        await user.click(screen.getByRole("button", { name: "Lookups" }));
+        expect((await fieldRows()).every((r) => r.includes("→"))).toBe(true);
+
+        await user.click(screen.getByRole("button", { name: "Alle" }));
+        await user.type(screen.getByRole("searchbox", { name: "Spalte suchen" }), "vermittler");
+        expect((await fieldRows()).map((r) => r.split(" | ")[0])).toEqual(["new_vermittlerid"]);
+    });
+
+    it("shows a readable error and retries the table", async () => {
+        let fail = true;
+        const fake = createFakeDataverseClient();
+        const flaky: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                if (fail && url.includes("LogicalName='contact'")) throw new Error("Zeitüberschreitung");
+                return fake.getJson(url);
+            },
+        };
+        const { user } = await pickTable("Kontakt", flaky);
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toContain("Die Felder konnten nicht geladen werden.");
+        fail = false;
+        await user.click(within(alert).getByRole("button", { name: "Erneut laden" }));
+        expect(await fieldRows()).toContain("lastname | Text (50) | Pflicht");
+    });
+});
