@@ -44,23 +44,26 @@ export function Splitter({ label, orientation, area, value, min, max, reserve, o
         const total = parent ? (vertical ? parent.clientWidth : parent.clientHeight) : 0;
         return total > 0 ? Math.max(min, Math.min(max, total - reserve)) : max;
     };
+    /** What the user sees: after the window shrank, the CSS shows less than the stored size. */
+    const shown = () => Math.min(value, limit());
     const move = (to: number) => onChange(Math.min(limit(), Math.max(min, to)));
 
     const onKeyDown = (e: KeyboardEvent) => {
         const step = e.shiftKey ? BIG_STEP : STEP;
-        const growKey = vertical ? (area === "before" ? "ArrowRight" : "ArrowLeft") : area === "before" ? "ArrowDown" : "ArrowUp";
-        const shrinkKey = vertical ? (area === "before" ? "ArrowLeft" : "ArrowRight") : area === "before" ? "ArrowUp" : "ArrowDown";
-        if (e.key === growKey) move(value + step);
-        else if (e.key === shrinkKey) move(value - step);
+        // Growing the area moves the border away from it: right for an area on the left, up for one below.
+        const [toStart, toEnd] = vertical ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+        const [growKey, shrinkKey] = area === "before" ? [toEnd, toStart] : [toStart, toEnd];
+        if (e.key === growKey) move(shown() + step);
+        else if (e.key === shrinkKey) move(shown() - step);
         else if (e.key === "Home") move(min);
-        else if (e.key === "End") move(limit());
+        else if (e.key === "End") onChange(max);
         else return;
         e.preventDefault();
     };
 
     const onPointerDown = (e: PointerEvent) => {
         if (e.button !== 0) return;
-        drag.current = { pointer: e.pointerId, from: vertical ? e.clientX : e.clientY, start: value, limit: limit() };
+        drag.current = { pointer: e.pointerId, from: vertical ? e.clientX : e.clientY, start: shown(), limit: limit() };
         capture(() => e.currentTarget.setPointerCapture(e.pointerId));
         e.preventDefault();
     };

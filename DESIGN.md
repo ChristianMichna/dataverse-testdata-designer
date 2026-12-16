@@ -67,8 +67,8 @@ components:
 
 "Werkbank Kompakt": a workbench on warm paper. Angular, gridded, dense and calm, made for experts who spend hours in
 it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout L03: table explorer on the
-left, canvas in the centre, a bottom dock with tabs (Felder, Probleme, Datenvorschau, Lauf, Aufräumen). The explorer's width and the dock's height are resizable like in VS Code (drag the border, arrow keys, double-click for the default). There is no
-right-hand inspector; record count and status are edited directly on the card. The header stays quiet: environment
+left, canvas in the centre, a bottom dock with tabs (Felder, Probleme, Datenvorschau, Lauf, Aufräumen). The explorer's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
+double-click for the default). There is no right-hand inspector; record count and status are edited directly on the card. The header stays quiet: environment
 stage and name, plan actions, one primary action ("Lauf starten").
 
 These tokens describe the light theme "Werkbank". The dark theme "Werkbank Abend" maps the same roles in

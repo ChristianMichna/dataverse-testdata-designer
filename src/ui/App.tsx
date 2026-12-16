@@ -75,7 +75,7 @@ export function App({ client, writer, files, clipboard, invocation, hostMode, lo
     const issues = useMemo(() => validateScenario(scenario, tables, failedTables), [scenario, tables, failedTables]);
     const loaded = scenario.nodes.every((n) => n.table in tables);
     const labels = cardLabels(scenario, displayName);
-    const edges = CATALOGS[locale].layout;
+    const layoutLabels = CATALOGS[locale].layout;
 
     return (
         <MessagesProvider locale={locale}>
@@ -93,7 +93,7 @@ export function App({ client, writer, files, clipboard, invocation, hostMode, lo
                 <div className="workspace" style={{ "--explorer-width": `${explorerWidth}px` } as CSSProperties}>
                     <Explorer store={explorer} onAdd={(table) => void plan.getState().addTable(table)} />
                     <Splitter
-                        label={edges.explorerEdge}
+                        label={layoutLabels.explorerEdge}
                         orientation="vertical"
                         area="before"
                         value={explorerWidth}
@@ -110,7 +110,7 @@ export function App({ client, writer, files, clipboard, invocation, hostMode, lo
                         </div>
                         <Canvas store={plan} displayName={displayName} />
                         <Splitter
-                            label={edges.dockEdge}
+                            label={layoutLabels.dockEdge}
                             orientation="horizontal"
                             area="after"
                             value={dockHeight}

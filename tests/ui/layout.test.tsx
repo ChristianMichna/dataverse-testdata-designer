@@ -64,6 +64,7 @@ describe("resizable areas", () => {
         expect(size(dockEdge())).toBeLessThan(start);
     });
 
+    // jsdom has no layout, so the extra limit that keeps room for the canvas is checked in a real browser.
     it("never goes below the minimum or above the maximum it reports", async () => {
         const { user } = await renderApp();
         explorerEdge().focus();
