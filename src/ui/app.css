@@ -318,8 +318,9 @@
         /*
          * React Flow's stylesheet sits in its own, later layer and wins over rules of ours on its classes, so its look is
          * set through the variables it documents. Its dark default for links (#3e3e3e) is all but invisible on our canvas.
-         * Links are muted ink, darker for per-parent, accent on hover and when focused (edges are not selectable here). The arrowheads are drawn once for
-         * the whole page and share one colour. The grid is a measuring surface (see DESIGN.md) and stays faint.
+         * Links are muted ink, darker for per-parent, accent on hover and on keyboard focus (`selected` is never set:
+         * the edges are controlled without onEdgesChange). The arrowheads are drawn once for the whole page and share
+         * one colour. The grid is a measuring surface (see DESIGN.md) and stays faint.
          */
         --xy-edge-stroke: var(--muted);
         --xy-edge-stroke-width: 2;
@@ -328,11 +329,6 @@
         --xy-connectionline-stroke-width: 2;
         --xy-background-pattern-color: var(--grid);
         --xy-background-color: var(--bg);
-
-        /* React Flow sets color-scheme itself; left alone its light-dark() defaults would follow the OS instead of our theme. */
-        & .react-flow {
-            color-scheme: inherit;
-        }
 
         & .react-flow__edge.edge-per-parent {
             --xy-edge-stroke: var(--ink);
@@ -349,9 +345,9 @@
         }
 
         & .react-flow__edge-text {
-            fill: var(--ink);
+            fill: var(--muted);
             font-family: var(--font-mono);
-            font-size: 12px;
+            font-size: 11px;
         }
 
         & .react-flow__edge-textbg {
