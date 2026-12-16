@@ -54,6 +54,15 @@ export interface FileStore {
     openText(): Promise<string | null>;
 }
 
+/**
+ * Small preferences that should outlive the window, e.g. the size of the work areas. Values are plain JSON.
+ * Never for secrets or tokens. A missing or unreadable value reads as undefined; a failed write rejects.
+ */
+export interface Preferences {
+    get(key: string): Promise<unknown>;
+    set(key: string, value: unknown): Promise<void>;
+}
+
 /** The system clipboard, e.g. for the cleanup FetchXML. */
 export interface Clipboard {
     copyText(text: string): Promise<void>;
