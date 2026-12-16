@@ -4,7 +4,19 @@
  * preview shows is what gets created.
  */
 import { isRequired, type TableDetail } from "../metadata";
-import { buildPlan, editableKind, fitsColumn, PATTERN_NUMBER, prefixColumn, PREFIX_LENGTH, recordTotals, type PlanNode, type Scenario } from "../plan";
+import {
+    buildPlan,
+    editableKind,
+    fitsColumn,
+    PATTERN_NUMBER,
+    prefixColumn,
+    PREFIX_LENGTH,
+    recordTotals,
+    RUN_ID_LENGTH,
+    runPrefix,
+    type PlanNode,
+    type Scenario,
+} from "../plan";
 import { createFaker, generateValue, type GeneratedValue } from "./values";
 import { deriveSeed, integerIn, seededRandom } from "./random";
 
@@ -14,7 +26,7 @@ const RUN_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 /** The run id for a seed. Callers must use a fresh seed per run, or two runs share a cleanup prefix. */
 export function createRunId(seed: number): string {
     const random = seededRandom(deriveSeed(seed, "run-id"));
-    return Array.from({ length: PREFIX_LENGTH - "TDG--".length }, () => RUN_ID_ALPHABET[integerIn(random, 0, RUN_ID_ALPHABET.length - 1)]).join("");
+    return Array.from({ length: RUN_ID_LENGTH }, () => RUN_ID_ALPHABET[integerIn(random, 0, RUN_ID_ALPHABET.length - 1)]).join("");
 }
 
 interface RecordRef {
@@ -71,7 +83,7 @@ function cardRecords(
                         : setting.value
                     : generateValue(column, random, faker, options.now, room);
             if (value === undefined) continue;
-            values[name] = name === prefix ? `TDG-${runId}-${String(value)}` : value;
+            values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
         }
         const links = Object.fromEntries(
             edges.map((e) => {

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 
@@ -17,7 +18,7 @@ const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
 async function setup(openWith: string | null = null) {
     const user = userEvent.setup();
     const { files, saved } = memoryFiles(openWith);
-    render(<App client={createFakeDataverseClient()} hostMode="light" files={files} />);
+    render(<App client={createFakeDataverseClient()} writer={createFakeDataverseWriter()} hostMode="light" files={files} />);
     await screen.findByRole("list", { name: "Tabellen" });
     const canvas = () => screen.getByRole("main", { name: "Plan" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));

@@ -4,7 +4,7 @@
  * which is exactly what the core builds. Works in the PPTB desktop app and the PPTB
  * VS Code extension alike.
  */
-import type { DataverseClient, EnvironmentInfo } from "../../core/ports";
+import type { DataverseClient, DataverseWriter, EnvironmentInfo } from "../../core/ports";
 
 type DataverseHost = Pick<DataverseAPI.API, "queryData">;
 type ToolboxHost = { connections: Pick<ToolBoxAPI.ConnectionsAPI, "getActiveConnection"> };
@@ -18,6 +18,18 @@ export function createPptbDataverseClient(dataverse: DataverseHost, toolbox: Too
         },
         async getJson(relativeUrl: string): Promise<unknown> {
             return dataverse.queryData(relativeUrl);
+        },
+    };
+}
+
+/** DataverseWriter on the host's create and update, which both PPTB hosts offer. */
+export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "create" | "update">): DataverseWriter {
+    return {
+        async create(table, record) {
+            return (await dataverse.create(table, record)).id;
+        },
+        async update(table, id, record) {
+            await dataverse.update(table, id, record);
         },
     };
 }

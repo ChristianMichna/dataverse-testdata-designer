@@ -226,7 +226,12 @@ const attributes: Record<string, Raw[]> = {
     ],
     systemuser: [...minimal("systemuserid", null, "Benutzer"), A.text("fullname", "Vollständiger Name", 200, { primaryName: true, create: false })],
     team: minimal("teamid", "name", "Team"),
-    opportunity: [...minimal("opportunityid", "name", "Verkaufschance"), A.customer("customerid", "Potenzieller Kunde"), ...ownerColumns()],
+    opportunity: [
+        ...minimal("opportunityid", "name", "Verkaufschance"),
+        A.customer("customerid", "Potenzieller Kunde"),
+        A.date("estimatedclosedate", "Voraussichtlicher Abschluss", true, {}, "UserLocal"),
+        ...ownerColumns(),
+    ],
     lead: [
         ...minimal("leadid", null, "Lead"),
         A.text("fullname", "Name", 160, { primaryName: true, create: false }),
@@ -239,7 +244,11 @@ const attributes: Record<string, Raw[]> = {
     ],
     product: minimal("productid", "name", "Produkt"),
     quote: [...minimal("quoteid", "name", "Angebot"), A.customer("customerid", "Potenzieller Kunde"), A.lookup("pricelevelid", "Preisliste", ["pricelevel"])],
-    task: [A.id("activityid", "Aufgabe"), A.text("subject", "Betreff", 200, { primaryName: true, required: "ApplicationRequired" })],
+    task: [
+        A.id("activityid", "Aufgabe"),
+        A.text("subject", "Betreff", 200, { primaryName: true, required: "ApplicationRequired" }),
+        A.date("scheduledend", "Fälligkeitsdatum", false),
+    ],
     new_kampagnenkanal: minimal("new_kampagnenkanalid", "new_name", "Kampagnenkanal"),
     new_anfrage_product: [A.id("new_anfrage_productid", "Anfrage-Produkt"), A.guid("new_anfrageid", "Anfrage"), A.guid("productid", "Produkt")],
     msdyn_privateconfig: minimal("msdyn_privateconfigid", "name", "Interne Konfiguration"),

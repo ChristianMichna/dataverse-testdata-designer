@@ -7,7 +7,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import type { DataverseClient } from "../../src/core/ports";
+import type { DataverseClient, DataverseWriter } from "../../src/core/ports";
 
 const run = promisify(execFile);
 
@@ -102,6 +102,28 @@ function acquireToken(resource: string): Promise<string> {
 /** One sign-in per environment and test run, shared by every client the contract suite creates. */
 const tokens = new Map<string, Promise<string>>();
 
+/** A Web API request with the environment's token; rejects with the Dataverse error for anything but 2xx. */
+async function send(base: string, method: string, relativeUrl: string, body?: unknown): Promise<Response> {
+    let token = tokens.get(base);
+    if (!token) {
+        token = acquireToken(base);
+        tokens.set(base, token);
+    }
+    const response = await fetch(`${base}/api/data/v9.2/${relativeUrl}`, {
+        method,
+        headers: {
+            Authorization: `Bearer ${await token}`,
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "OData-Version": "4.0",
+            "OData-MaxVersion": "4.0",
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status} for ${method} ${relativeUrl}: ${await response.text()}`);
+    return response;
+}
+
 export function createLiveDataverseClient(environmentUrl: string): DataverseClient {
     const base = environmentUrl.replace(/\/$/, "");
     return {
@@ -109,17 +131,40 @@ export function createLiveDataverseClient(environmentUrl: string): DataverseClie
             return Promise.resolve({ name: new URL(base).hostname, url: base });
         },
         async getJson(relativeUrl) {
-            let token = tokens.get(base);
-            if (!token) {
-                token = acquireToken(base);
-                tokens.set(base, token);
-            }
-            const response = await fetch(`${base}/api/data/v9.2/${relativeUrl}`, {
-                headers: { Authorization: `Bearer ${await token}`, Accept: "application/json", "OData-Version": "4.0", "OData-MaxVersion": "4.0" },
-            });
-            const body = (await response.json()) as unknown;
-            if (!response.ok) throw new Error(`HTTP ${response.status} for ${relativeUrl}: ${JSON.stringify(body)}`);
-            return body;
+            return (await send(base, "GET", relativeUrl).then((r) => r.json())) as unknown;
+        },
+    };
+}
+
+/** Writes through the Web API for the write contract, plus a delete so the contract can clean up after itself. */
+export function createLiveDataverseWriter(environmentUrl: string): { writer: DataverseWriter; remove(table: string, id: string): Promise<void> } {
+    const base = environmentUrl.replace(/\/$/, "");
+    const entitySets = new Map<string, Promise<string>>();
+    const entitySet = (table: string) => {
+        let set = entitySets.get(table);
+        if (!set) {
+            set = send(base, "GET", `EntityDefinitions(LogicalName='${table}')?$select=EntitySetName`)
+                .then((r) => r.json())
+                .then((body) => (body as { EntitySetName: string }).EntitySetName);
+            entitySets.set(table, set);
+        }
+        return set;
+    };
+    return {
+        writer: {
+            async create(table, record) {
+                const response = await send(base, "POST", await entitySet(table), record);
+                // 204 No Content; the new record's URL is in OData-EntityId: …/accounts(<id>)
+                const id = /\(([0-9a-f-]{36})\)$/i.exec(response.headers.get("OData-EntityId") ?? "")?.[1];
+                if (!id) throw new Error("Create returned no OData-EntityId.");
+                return id;
+            },
+            async update(table, id, record) {
+                await send(base, "PATCH", `${await entitySet(table)}(${id})`, record);
+            },
+        },
+        async remove(table, id) {
+            await send(base, "DELETE", `${await entitySet(table)}(${id})`);
         },
     };
 }

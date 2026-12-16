@@ -26,6 +26,7 @@ export const THEME_ROLES = [
     "radius-card",
     "shadow-card",
     "shadow-selected",
+    "scrim",
 ] as const;
 
 export type ThemeRole = (typeof THEME_ROLES)[number];

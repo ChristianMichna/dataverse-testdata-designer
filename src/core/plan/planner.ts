@@ -28,6 +28,11 @@ export function recordTotals(scenario: Scenario): Map<string, number> {
     return totals;
 }
 
+/** Records the whole run creates. */
+export function totalRecords(scenario: Scenario): number {
+    return [...recordTotals(scenario).values()].reduce((sum, n) => sum + n, 0);
+}
+
 /** Levels of cards; every card's lookups point to cards of earlier levels, so levels have no gaps. */
 export function buildPlan(scenario: Scenario): PlanStep[][] {
     const level = new Map<string, number>();

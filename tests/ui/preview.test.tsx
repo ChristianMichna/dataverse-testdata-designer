@@ -6,12 +6,13 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 
 async function setup() {
     const user = userEvent.setup();
-    render(<App client={createFakeDataverseClient()} hostMode="light" files={memoryFiles().files} />);
+    render(<App client={createFakeDataverseClient()} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} />);
     await screen.findByRole("list", { name: "Tabellen" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
     const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });

@@ -1,0 +1,110 @@
+/**
+ * Starting a run: the confirmation names the environment and what gets created, the "Lauf" tab
+ * shows the progress and every failed record. Writes go to the fake writer.
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
+import { App } from "../../src/ui/App";
+import { memoryFiles } from "../support/memoryFiles";
+
+async function setup() {
+    const user = userEvent.setup();
+    const writer = createFakeDataverseWriter();
+    render(<App client={createFakeDataverseClient()} writer={writer} hostMode="light" files={memoryFiles().files} />);
+    await screen.findByRole("list", { name: "Tabellen" });
+    const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
+    const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
+    const startButton = () => screen.getByRole("button", { name: "Lauf starten" });
+    /** Adds a contact card with `count` records and waits until its metadata is there. */
+    const addContacts = async (count = 3) => {
+        await add("Kontakt");
+        const input = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        await user.clear(input);
+        await user.type(input, `${String(count)}{Enter}`);
+        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+    };
+    return { user, writer, add, card, startButton, addContacts };
+}
+
+describe("run", () => {
+    it("cannot start without records", async () => {
+        const { startButton } = await setup();
+        expect(startButton()).toHaveProperty("disabled", true);
+    });
+
+    it("cannot start while the plan has problems", async () => {
+        const { add, card, startButton } = await setup();
+        await add("Anfrage");
+        await within(await card("Anfrage")).findByRole("combobox", { name: "Status" });
+        expect(startButton()).toHaveProperty("disabled", true);
+    });
+
+    it("asks before writing, naming the environment and the records per card", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(dialog.textContent).toContain("Contoso DEV (Demo)");
+        expect(within(dialog).getByRole("listitem").textContent).toBe("Kontakt3");
+        await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+        expect(writer.records.size).toBe(0);
+    });
+
+    it("creates the records and shows the run in the Lauf tab", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+
+        expect(screen.getByRole("tab", { name: /^Lauf/ }).getAttribute("aria-selected")).toBe("true");
+        expect(await screen.findByText("3 von 3 angelegt")).toBeTruthy();
+        const runId = /Lauf-ID ([2-9A-HJ-NP-Z]{5})/.exec(screen.getByText(/^Lauf-ID/).textContent)?.[1];
+        expect(writer.records.size).toBe(3);
+        for (const record of writer.records.values()) expect(record.values.lastname).toMatch(new RegExp(`^TDG-${runId ?? "?"}-`));
+    });
+
+    it("rolls a new run id for the next run once a run has started", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(screen.getByRole("tab", { name: /^Datenvorschau/ }));
+        const before = screen.getByText(/^Lauf-ID/).textContent;
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await screen.findByText("3 von 3 angelegt");
+        const ran = screen.getByText(/^Lauf-ID/).textContent;
+        await user.click(screen.getByRole("tab", { name: /^Datenvorschau/ }));
+        expect(ran).toBe(before);
+        expect(screen.getByText(/^Lauf-ID/).textContent).not.toBe(before);
+    });
+
+    it("lists a failed record with the message from Dataverse", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        writer.failNext("contact", "Der Datensatz ist gesperrt.");
+        await addContacts();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+
+        expect(await screen.findByText("2 von 3 angelegt")).toBeTruthy();
+        const failures = screen.getByRole("list", { name: "Fehler" });
+        expect(within(failures).getByRole("listitem").textContent).toContain("Der Datensatz ist gesperrt.");
+    });
+
+    it("aborts a running run: the requests in flight finish, no new ones start", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        await addContacts(8);
+        const release = writer.hold();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await user.click(await screen.findByRole("button", { name: "Lauf abbrechen" }));
+        release();
+
+        expect(await screen.findByText("Abgebrochen")).toBeTruthy();
+        expect(writer.records.size).toBeGreaterThan(0);
+        expect(writer.records.size).toBeLessThan(8);
+        expect(screen.getByRole("status").textContent).toBe(`${String(writer.records.size)} von 8 angelegt`);
+    });
+});

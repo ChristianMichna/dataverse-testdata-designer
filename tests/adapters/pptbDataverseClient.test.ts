@@ -3,7 +3,7 @@
  * and that metadata URLs reach the host unchanged.
  */
 import { describe, expect, it } from "vitest";
-import { createPptbDataverseClient } from "../../src/adapters/pptb/pptbDataverseClient";
+import { createPptbDataverseClient, createPptbDataverseWriter } from "../../src/adapters/pptb/pptbDataverseClient";
 
 type Connection = Awaited<ReturnType<ToolBoxAPI.ConnectionsAPI["getActiveConnection"]>>;
 
@@ -34,5 +34,25 @@ describe("PPTB Dataverse client", () => {
         const { client, urls } = host(null);
         await client.getJson("EntityDefinitions?$select=LogicalName");
         expect(urls).toEqual(["EntityDefinitions?$select=LogicalName"]);
+    });
+
+    it("creates and updates through the host and returns the id the host reports", async () => {
+        const calls: unknown[][] = [];
+        const writer = createPptbDataverseWriter({
+            create: (...args: unknown[]) => {
+                calls.push(["create", ...args]);
+                return Promise.resolve({ id: "c0ffee00-0000-0000-0000-000000000001" });
+            },
+            update: (...args: unknown[]) => {
+                calls.push(["update", ...args]);
+                return Promise.resolve();
+            },
+        });
+        const id = await writer.create("account", { name: "TDG-ABCDE-Firma" });
+        await writer.update("account", id, { statecode: 1, statuscode: 2 });
+        expect(calls).toEqual([
+            ["create", "account", { name: "TDG-ABCDE-Firma" }],
+            ["update", "account", "c0ffee00-0000-0000-0000-000000000001", { statecode: 1, statuscode: 2 }],
+        ]);
     });
 });

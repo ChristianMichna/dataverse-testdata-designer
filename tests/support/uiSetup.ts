@@ -39,3 +39,13 @@ Object.defineProperties(HTMLElement.prototype, {
     },
 });
 (SVGElement.prototype as unknown as { getBBox: () => DOMRect }).getBBox = () => ({ x: 0, y: 0, width: 0, height: 0 }) as DOMRect;
+
+// jsdom has <dialog> but neither showModal nor close (jsdom issue #3294); the browser provides both.
+HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+};
+HTMLDialogElement.prototype.close = function (this: HTMLDialogElement, returnValue?: string) {
+    if (returnValue !== undefined) this.returnValue = returnValue;
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+};
