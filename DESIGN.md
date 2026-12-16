@@ -124,6 +124,8 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
   target; the others step back to 0.75 opacity (never lower: text stays AA). The selected card keeps the accent
   border and hard shadow, which nothing else uses.
 - **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
+- **Links on the canvas:** 2px in `muted`, `ink` for per-parent links, `accent` and 3px on hover and keyboard focus,
+  an arrowhead (always `muted`, unaffected by hover, scales with the cards) at the card the lookup points to. They must keep 3:1 against the canvas in every theme (theme test).
 - **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
   chevron, the list uses `surface`, the hard card shadow, an accent tint on the active entry and a bar on the chosen one.
 - **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right.

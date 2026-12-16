@@ -338,22 +338,33 @@
         min-height: 0;
         background-color: var(--bg);
 
-        /* The canvas grid is a real measuring surface (see DESIGN.md), drawn by React Flow so it pans and zooms. */
-        & .react-flow__background path {
-            stroke: var(--grid);
+        /*
+         * React Flow's stylesheet sits in its own, later layer and wins over rules of ours on its classes, so its look is
+         * set through the variables it documents. Its dark default for links (#3e3e3e) is all but invisible on our canvas.
+         * Links are muted ink, darker for per-parent, accent on hover and on keyboard focus (`selected` is never set:
+         * the edges are controlled without onEdgesChange). The arrowheads are drawn once for the whole page and share
+         * one colour. The grid is a measuring surface (see DESIGN.md) and stays faint.
+         */
+        --xy-edge-stroke: var(--muted);
+        --xy-edge-stroke-width: 2;
+        --xy-edge-stroke-selected: var(--accent);
+        --xy-connectionline-stroke: var(--accent);
+        --xy-connectionline-stroke-width: 2;
+        --xy-background-pattern-color: var(--grid);
+        --xy-background-color: var(--bg);
+
+        & .react-flow__edge.edge-per-parent {
+            --xy-edge-stroke: var(--ink);
         }
 
-        & .react-flow__edge-path {
-            stroke: var(--line);
-            stroke-width: 1.5;
+        & .react-flow__edge:hover {
+            --xy-edge-stroke: var(--accent);
+            --xy-edge-stroke-width: 3;
         }
 
-        & .edge-per-parent .react-flow__edge-path {
-            stroke: var(--ink);
-        }
-
-        & .react-flow__edge.selected .react-flow__edge-path {
-            stroke: var(--accent);
+        & .react-flow__edge:focus,
+        & .react-flow__edge:focus-visible {
+            --xy-edge-stroke-width: 3;
         }
 
         & .react-flow__edge-text {
@@ -364,11 +375,6 @@
 
         & .react-flow__edge-textbg {
             fill: var(--bg);
-        }
-
-        & .react-flow__connection-path {
-            stroke: var(--accent);
-            stroke-width: 1.5;
         }
     }
 

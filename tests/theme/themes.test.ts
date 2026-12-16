@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONTRAST_PAIRS, THEME_ROLES } from "../../src/ui/theme/roles";
+import { CONTRAST_PAIRS, GRAPHIC_PAIRS, THEME_ROLES } from "../../src/ui/theme/roles";
 import { THEMES, resolveTheme } from "../../src/ui/theme/themes";
 
 function readTheme(id: string): Map<string, string> {
@@ -35,6 +35,10 @@ describe.each(THEMES.map((t) => [t.id]))("theme %s", (id) => {
 
     it.each(CONTRAST_PAIRS)("keeps %s readable on %s", (text, background) => {
         expect(contrast(roles.get(text)!, roles.get(background)!)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it.each(GRAPHIC_PAIRS)("draws %s lines visibly on %s", (graphic, background) => {
+        expect(contrast(roles.get(graphic)!, roles.get(background)!)).toBeGreaterThanOrEqual(3);
     });
 });
 
