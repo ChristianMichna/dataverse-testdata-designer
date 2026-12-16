@@ -74,6 +74,9 @@ export const en = {
         export: "Export",
         save: "Save",
         unsaved: "Unsaved changes",
+        importTitle: "Replace the plan?",
+        importBody: "The plan on the canvas has unsaved changes. Importing a file replaces it.",
+        importDiscard: "Discard and import",
     },
     layout: { explorerEdge: "Width of the table explorer", dockEdge: "Height of the bottom area" },
     dock: {
