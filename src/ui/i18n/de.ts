@@ -4,6 +4,7 @@ import { MAX_RECORDS_PER_CARD } from "../../core/plan";
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
 export const de: Messages = {
+    languageCode: 1031,
     notConnected: "Nicht verbunden",
     defaults: { collection: "Neue Collection", scenario: "Szenario 1" },
     fileDialogs: { collectionType: "Testdata-Collection", importTitle: "Collection importieren" },

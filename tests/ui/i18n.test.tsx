@@ -24,8 +24,8 @@ async function setup(locale: Locale) {
             clipboard={memoryClipboard().clipboard}
         />,
     );
-    // The fake environment's table names are environment data and stay German in both languages.
-    await screen.findByText("Kontakt");
+    // Names of tables and columns come from Dataverse in the tool's language, where the environment has them.
+    await screen.findByText(locale === "en" ? "Contact" : "Kontakt");
     return { user, saved };
 }
 
@@ -38,8 +38,8 @@ describe("English", () => {
         expect(screen.getByRole("tab", { name: "Data preview" })).toBeTruthy();
         expect(screen.getByText("0 cards · 0 links · 0 records")).toBeTruthy();
 
-        await user.click(await screen.findByRole("button", { name: "Add Kontakt to the canvas" }));
-        const card = await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Card Kontakt" });
+        await user.click(await screen.findByRole("button", { name: "Add Contact to the canvas" }));
+        const card = await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Card Contact" });
         expect(within(card).getByRole("spinbutton", { name: "Count" })).toBeTruthy();
         expect(screen.getByText("1 card · 0 links · 1 record")).toBeTruthy();
 
@@ -53,7 +53,7 @@ describe("English", () => {
 
     it("explains plan problems in English", async () => {
         const { user } = await setup("en");
-        await user.click(await screen.findByRole("button", { name: "Add Kontakt to the canvas" }));
+        await user.click(await screen.findByRole("button", { name: "Add Contact to the canvas" }));
         await user.click(await screen.findByRole("button", { name: "Add Anfrage to the canvas" }));
         await within(await screen.findByRole("group", { name: "Card Anfrage" })).findByRole("combobox", { name: "Add lookup" });
         await user.click(screen.getByRole("tab", { name: /^Problems/ }));

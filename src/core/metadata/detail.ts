@@ -2,7 +2,7 @@ import type { DataverseClient } from "../ports";
 import { TABLE_SELECT, toTableSummary } from "./catalog";
 import type { ChoiceOption, ColumnInfo, LookupInfo, ReferencingLookup, RequiredLevel, StateOption, StatusOption, TableDetail } from "./model";
 import { isLogicalName } from "./names";
-import { bool, collection, entity, enumValue, num, numOrNull, readLabel, str, strOrNull, type Raw } from "./raw";
+import { bool, collection, entity, enumValue, num, numOrNull, labelReader, str, strOrNull, type LabelReader, type Raw } from "./raw";
 
 const BASE_PROPERTIES = [
     "LogicalName",
@@ -74,10 +74,10 @@ function tableUrl(table: string): string {
     return `EntityDefinitions(LogicalName='${table}')`;
 }
 
-function readOptions(raw: Raw | undefined): ChoiceOption[] {
+function readOptions(read: LabelReader, raw: Raw | undefined): ChoiceOption[] {
     const fromSet = (set: unknown) => (set as { Options?: Raw[] } | null)?.Options ?? [];
     const list = fromSet(raw?.OptionSet).length ? fromSet(raw?.OptionSet) : fromSet(raw?.GlobalOptionSet);
-    return list.map((o) => ({ value: num(o, "Value", 0), label: readLabel(o.Label, String(o.Value)) }));
+    return list.map((o) => ({ value: num(o, "Value", 0), label: read(o.Label, String(o.Value)) }));
 }
 
 /** TransitionData is an XML list: <allowedtransition sourcestatusid="1" tostatusid="2" />. */
@@ -86,34 +86,34 @@ function readTransitions(data: unknown): number[] | null {
     return [...data.matchAll(/tostatusid="(\d+)"/g)].map((m) => Number(m[1]));
 }
 
-function readStatusOptions(raw: Raw | undefined): StatusOption[] {
+function readStatusOptions(read: LabelReader, raw: Raw | undefined): StatusOption[] {
     const list = (raw?.OptionSet as { Options?: Raw[] } | null)?.Options ?? [];
     return list.map((o) => ({
         value: num(o, "Value", 0),
-        label: readLabel(o.Label, String(o.Value)),
+        label: read(o.Label, String(o.Value)),
         state: num(o, "State", 0),
         transitions: readTransitions(o.TransitionData),
     }));
 }
 
-function readStateOptions(raw: Raw | undefined): StateOption[] {
+function readStateOptions(read: LabelReader, raw: Raw | undefined): StateOption[] {
     const list = (raw?.OptionSet as { Options?: Raw[] } | null)?.Options ?? [];
-    return list.map((o) => ({ value: num(o, "Value", 0), label: readLabel(o.Label, String(o.Value)), defaultReason: numOrNull(o, "DefaultStatus") }));
+    return list.map((o) => ({ value: num(o, "Value", 0), label: read(o.Label, String(o.Value)), defaultReason: numOrNull(o, "DefaultStatus") }));
 }
 
-function readBooleanOption(raw: Raw | undefined, key: "TrueOption" | "FalseOption"): ChoiceOption {
+function readBooleanOption(read: LabelReader, raw: Raw | undefined, key: "TrueOption" | "FalseOption"): ChoiceOption {
     const option = ((raw?.OptionSet as Raw | null)?.[key] ?? {}) as Raw;
     const value = num(option, "Value", key === "TrueOption" ? 1 : 0);
-    return { value, label: readLabel(option.Label, String(value)) };
+    return { value, label: read(option.Label, String(value)) };
 }
 
-function toColumn(base: Raw, typed: Raw | undefined): ColumnInfo {
+function toColumn(read: LabelReader, base: Raw, typed: Raw | undefined): ColumnInfo {
     const logicalName = str(base, "LogicalName");
     const rawType = enumValue(base, "AttributeTypeName");
     const common = {
         logicalName,
         schemaName: str(base, "SchemaName") || logicalName,
-        displayName: readLabel(base.DisplayName, logicalName),
+        displayName: read(base.DisplayName, logicalName),
         rawType,
         requiredLevel: REQUIRED[enumValue(base, "RequiredLevel")] ?? "none",
         isValidForCreate: bool(base, "IsValidForCreate"),
@@ -137,16 +137,16 @@ function toColumn(base: Raw, typed: Raw | undefined): ColumnInfo {
         case "money":
             return { ...common, type, min: numOrNull(t, "MinValue"), max: numOrNull(t, "MaxValue"), precision: numOrNull(t, "Precision") };
         case "boolean":
-            return { ...common, type, trueOption: readBooleanOption(typed, "TrueOption"), falseOption: readBooleanOption(typed, "FalseOption") };
+            return { ...common, type, trueOption: readBooleanOption(read, typed, "TrueOption"), falseOption: readBooleanOption(read, typed, "FalseOption") };
         case "datetime":
             return { ...common, type, dateOnly: str(t, "Format") === "DateOnly", behavior: enumValue(t, "DateTimeBehavior") || "UserLocal" };
         case "choice":
         case "choices":
-            return { ...common, type, options: readOptions(typed) };
+            return { ...common, type, options: readOptions(read, typed) };
         case "state":
-            return { ...common, type, options: readStateOptions(typed) };
+            return { ...common, type, options: readStateOptions(read, typed) };
         case "status":
-            return { ...common, type, options: readStatusOptions(typed) };
+            return { ...common, type, options: readStatusOptions(read, typed) };
         case "lookup":
         case "customer":
         case "owner":
@@ -192,9 +192,11 @@ async function get(client: DataverseClient, table: string, url: string): Promise
 /**
  * Everything the designer needs to know about one table: columns with their generator
  * constraints, lookups with every target and navigation property, and the lookups on
- * other tables that point here. About 18 metadata requests, sent in parallel.
+ * other tables that point here. About 18 metadata requests, sent in parallel. Names are in
+ * `languageCode` (see labelReader) when given.
  */
-export async function loadTableDetail(client: DataverseClient, table: string): Promise<TableDetail> {
+export async function loadTableDetail(client: DataverseClient, table: string, languageCode?: number): Promise<TableDetail> {
+    const read = labelReader(languageCode);
     const root = tableUrl(table);
     const tableUrlWithSelect = `${root}?${TABLE_SELECT}`;
     const baseUrl = `${root}/Attributes?$select=${BASE_PROPERTIES.join(",")}`;
@@ -217,9 +219,9 @@ export async function loadTableDetail(client: DataverseClient, table: string): P
 
     // Dataverse flags more than the key as primary id (contact: address1_addressid and its siblings), so the
     // table's own PrimaryIdAttribute decides which column leads the list.
-    const summary = toTableSummary(entity(tableRes, tableUrlWithSelect));
+    const summary = toTableSummary(entity(tableRes, tableUrlWithSelect), read);
     const columns = collection(baseRes, baseUrl)
-        .map((raw) => toColumn(raw, typedByColumn.get(str(raw, "LogicalName"))))
+        .map((raw) => toColumn(read, raw, typedByColumn.get(str(raw, "LogicalName"))))
         .sort(
             (a, b) =>
                 Number(b.logicalName === summary.primaryIdColumn) - Number(a.logicalName === summary.primaryIdColumn) ||

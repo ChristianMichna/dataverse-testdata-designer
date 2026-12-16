@@ -32,6 +32,20 @@ describe("table catalog", () => {
         expect(catalog.find((t) => t.logicalName === "pricelevel")?.displayName).toBe("Price List");
     });
 
+    it("shows display names in the requested language, not the one of the Dataverse user", async () => {
+        const german = await loadTableCatalog(createFakeDataverseClient(), 1031);
+        const english = await loadTableCatalog(createFakeDataverseClient(), 1033);
+        expect(german.find((t) => t.logicalName === "contact")?.displayName).toBe("Kontakt");
+        expect(english.find((t) => t.logicalName === "contact")?.displayName).toBe("Contact");
+        expect(english.map((t) => t.displayName)).toEqual([...english.map((t) => t.displayName)].sort((a, b) => a.localeCompare(b, "de")));
+    });
+
+    it("falls back to the user's label when the requested language has none", async () => {
+        const catalog = await loadTableCatalog(createFakeDataverseClient(), 1036);
+        expect(catalog.find((t) => t.logicalName === "contact")?.displayName).toBe("Kontakt");
+        expect(catalog.find((t) => t.logicalName === "pricelevel")?.displayName).toBe("Price List");
+    });
+
     it("flags custom, activity and intersect tables", async () => {
         const catalog = await loadTableCatalog(createFakeDataverseClient());
         const byName = new Map(catalog.map((t) => [t.logicalName, t]));
@@ -78,6 +92,13 @@ describe("table search", () => {
 });
 
 describe("table detail", () => {
+    it("shows column names in the requested language", async () => {
+        const german = await loadTableDetail(createFakeDataverseClient(), "contact", 1031);
+        const english = await loadTableDetail(createFakeDataverseClient(), "contact", 1033);
+        expect(german.columns.find((c) => c.logicalName === "lastname")?.displayName).toBe("Nachname");
+        expect(english.columns.find((c) => c.logicalName === "lastname")?.displayName).toBe("Last Name");
+    });
+
     it("keeps several lookups to the same table apart, each with its own navigation property", async () => {
         const detail = await loadTableDetail(createFakeDataverseClient(), "new_anfrage");
         const toContact = detail.lookups.filter((l) => l.targets.some((t) => t.table === "contact"));
