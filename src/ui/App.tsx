@@ -95,8 +95,9 @@ export function App({
         const code = CATALOGS[locale].languageCode;
         if (details.languageCode === code) return;
         details.setLanguage(code);
-        void plan.getState().refreshTables();
+        // The explorer starts over first: it clears the shared cache, which the refresh then fills.
         void explorer.getState().load();
+        void plan.getState().refreshTables();
     }, [locale, details, plan, explorer]);
 
     useEffect(() => {
