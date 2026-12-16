@@ -54,6 +54,15 @@ export interface FileStore {
     openText(): Promise<string | null>;
 }
 
+/**
+ * The tool's own settings, kept by the host between sessions (PPTB: per tool and user). Values are JSON.
+ * `get` answers undefined for a key that was never set.
+ */
+export interface SettingsStore {
+    get(key: string): Promise<unknown>;
+    set(key: string, value: unknown): Promise<void>;
+}
+
 /** The system clipboard, e.g. for the cleanup FetchXML. */
 export interface Clipboard {
     copyText(text: string): Promise<void>;
@@ -70,4 +79,4 @@ export interface InvocationHost {
     returnData(answer: Record<string, unknown>): Promise<void>;
 }
 
-// SettingsStore, Random and Clock join this file with the increments that need them (see the architecture doc).
+// Random and Clock join this file with the increments that need them (see the architecture doc).

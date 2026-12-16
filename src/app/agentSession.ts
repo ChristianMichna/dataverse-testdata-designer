@@ -7,6 +7,7 @@ import { createStore } from "zustand/vanilla";
 import { errorAnswer, readAgentPlan, runAgentTool, runAnswer, type AgentToolResult } from "../core/agent";
 import type { DataverseClient, InvocationHost } from "../core/ports";
 import type { PlanStore } from "./planStore";
+import type { RunLogStore } from "./runLogStore";
 import type { RunStore } from "./runStore";
 
 export interface AgentSessionState {
@@ -29,6 +30,8 @@ interface AgentSessionDeps {
     host: InvocationHost;
     plan: PlanStore;
     run: RunStore;
+    /** The run is in the log before the AI gets its answer, because the answer closes the window. */
+    log: RunLogStore;
     client: DataverseClient;
     now: () => Date;
 }
@@ -36,7 +39,7 @@ interface AgentSessionDeps {
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The props of App must stay the same for the life of the tool window: a second session would launch again. */
-export function createAgentSession({ host, plan, run, client, now }: AgentSessionDeps) {
+export function createAgentSession({ host, plan, run, log, client, now }: AgentSessionDeps) {
     let opened = false;
 
     return createStore<AgentSessionState>()((set, get) => {
@@ -63,7 +66,11 @@ export function createAgentSession({ host, plan, run, client, now }: AgentSessio
                     void answer(errorAnswer(new Error(error ?? "The run did not start.")));
                     return;
                 }
-                void answer(runAnswer({ scenario: ran.scenario, tables: ran.tables, runId, result, created: records, failures, error }));
+                const finished = runAnswer({ scenario: ran.scenario, tables: ran.tables, runId, result, created: records, failures, error });
+                void log
+                    .getState()
+                    .flush()
+                    .then(() => answer(finished));
             });
         }
 

@@ -54,7 +54,7 @@ export const de: Messages = {
     dock: {
         label: "Dock",
         tabsLabel: "Dock-Reiter",
-        tabs: { fields: "Felder", problems: "Probleme", preview: "Datenvorschau", run: "Lauf", cleanup: "Aufräumen" },
+        tabs: { fields: "Felder", problems: "Probleme", preview: "Datenvorschau", run: "Lauf", runLog: "Letzte Läufe", cleanup: "Aufräumen" },
     },
     fields: {
         pickTable: "Wähle links eine Tabelle, um ihre Felder zu sehen.",
@@ -158,6 +158,22 @@ export const de: Messages = {
         recentLabel: "Zuletzt angelegt",
         skipped: "übersprungen, weil ein verknüpfter Datensatz fehlt.",
         statusNotSet: (reason) => `angelegt, aber Status nicht gesetzt: ${reason}`,
+    },
+    runLog: {
+        empty: "Noch kein Lauf. Nach dem ersten Lauf findest du hier, was er angelegt hat.",
+        listLabel: "Letzte Läufe",
+        title: (id) => `Lauf ${id}`,
+        time: (at) => at.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }),
+        outcomes: { done: "Fertig", aborted: "Abgebrochen", error: "Unterbrochen" },
+        unknownEnvironment: "Umgebung unbekannt",
+        created: (n) => `${n} angelegt`,
+        failed: (n) => `${n} fehlgeschlagen`,
+        skipped: (n) => `${n} übersprungen`,
+        interrupted: (reason) => `Der Lauf wurde unterbrochen: ${reason}`,
+        status: (status) => `Status: ${status}`,
+        openRecord: (name) => `${name} in Dynamics öffnen`,
+        more: (n) => `und ${n} weitere`,
+        saveFailed: (reason) => `Das Laufprotokoll konnte nicht gespeichert werden und ist nach einem Neustart weg: ${reason}`,
     },
     agent: {
         label: "Hinweis der KI",

@@ -10,6 +10,7 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
+import { memorySettings } from "../support/memorySettings";
 import { memoryClipboard } from "../support/memoryClipboard";
 
 async function setup() {
@@ -24,6 +25,7 @@ async function setup() {
             locale="de"
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
+            settings={memorySettings().settings}
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });

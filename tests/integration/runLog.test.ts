@@ -1,0 +1,153 @@
+/**
+ * The run log ("Letzte Läufe"): every run of the tool, started by the user or confirmed for an AI,
+ * leaves an entry in the tool settings that says which records it created in which environment.
+ */
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
+import { createPlanStore } from "../../src/app/planStore";
+import { createRunLogStore } from "../../src/app/runLogStore";
+import { createRunStore } from "../../src/app/runStore";
+import { createTableDetails } from "../../src/app/tableDetails";
+import { recordLink, RUN_LOG_LIMIT } from "../../src/core/run";
+import { en } from "../../src/ui/i18n/en";
+import { memoryFiles } from "../support/memoryFiles";
+import { memorySettings } from "../support/memorySettings";
+
+const now = new Date("2026-12-16T09:00:00Z");
+
+async function setup(initial: Record<string, unknown> = {}) {
+    const client = createFakeDataverseClient();
+    const writer = createFakeDataverseWriter();
+    const { settings, values } = memorySettings(initial);
+    const plan = createPlanStore(createTableDetails(client), memoryFiles().files, en.defaults);
+    const run = createRunStore(writer, plan, () => now);
+    const log = createRunLogStore({ settings, client, run });
+    await log.getState().load();
+    /** Runs the plan and waits until the run is in the log. */
+    const runPlan = async () => {
+        const before = log.getState().entries.length;
+        await run.getState().start();
+        await expect.poll(() => log.getState().entries[0]?.runId).toBe(run.getState().runId);
+        return { added: log.getState().entries.length - before };
+    };
+    return { client, writer, settings, values, plan, run, log, runPlan };
+}
+
+describe("run log", () => {
+    it("is empty before the first run", async () => {
+        const { log } = await setup();
+        expect(log.getState()).toMatchObject({ status: "ready", entries: [] });
+    });
+
+    it("records a run: when, where and the records of each card with their names and links", async () => {
+        const { plan, writer, log, runPlan } = await setup();
+        await plan.getState().addTable("contact");
+        plan.getState().setCount("n1", 2);
+        await plan.getState().addTable("new_anfrage");
+        plan.getState().setCount("n2", 1);
+        plan.getState().connect("n2", "new_kundeid", "n1");
+        await runPlan();
+
+        const [entry] = log.getState().entries;
+        expect(entry).toMatchObject({
+            at: now.toISOString(),
+            environment: { name: "Contoso DEV (Demo)", url: "https://contoso-dev.crm4.dynamics.com" },
+            outcome: "done",
+            created: 4,
+            failed: 0,
+            skipped: 0,
+        });
+        expect(entry?.cards.map((c) => [c.nodeId, c.table, c.created.length])).toEqual([
+            ["n1", "contact", 2],
+            ["n2", "new_anfrage", 2],
+        ]);
+        const contact = entry?.cards[0]?.created[0];
+        expect(writer.records.get(contact?.id ?? "")?.table).toBe("contact");
+        expect(contact?.name).toBe(writer.records.get(contact?.id ?? "")?.values.lastname);
+        expect(contact?.name).toMatch(new RegExp(`^TDG-${entry?.runId ?? "?"}-`));
+    });
+
+    it("notes the status the records ended in, with the wording of the environment", async () => {
+        const { plan, log, runPlan } = await setup();
+        await plan.getState().addTable("salesorder");
+        plan.getState().setStatus("n1", { state: 3, reason: 100001 });
+        await runPlan();
+        expect(log.getState().entries[0]?.cards[0]?.status).toBe("Erfüllt: Vollständig");
+    });
+
+    it("keeps failed records with their error and counts skipped ones", async () => {
+        const { plan, writer, log, runPlan } = await setup();
+        await plan.getState().addTable("contact");
+        await plan.getState().addTable("new_anfrage");
+        plan.getState().connect("n2", "new_kundeid", "n1");
+        writer.failNext("contact", "Plug-in said no.");
+        await runPlan();
+        const entry = log.getState().entries[0];
+        expect(entry).toMatchObject({ outcome: "done", created: 0, failed: 1, skipped: 1 });
+        expect(entry?.cards[0]?.failed).toEqual([{ number: 1, message: "Plug-in said no.", id: null }]);
+        expect(entry?.cards[1]?.skipped).toBe(1);
+    });
+
+    it("marks an aborted run", async () => {
+        const { plan, run, writer, log } = await setup();
+        await plan.getState().addTable("contact");
+        plan.getState().setCount("n1", 5);
+        const release = writer.hold();
+        const running = run.getState().start();
+        run.getState().abort();
+        release();
+        await running;
+        await expect.poll(() => log.getState().entries[0]?.outcome).toBe("aborted");
+    });
+
+    it("lists the newest run first, keeps the last runs only and survives a restart", async () => {
+        const first = await setup();
+        await first.plan.getState().addTable("contact");
+        for (let i = 0; i < RUN_LOG_LIMIT + 2; i++) await first.runPlan();
+        const ids = first.log.getState().entries.map((e) => e.runId);
+        expect(ids).toHaveLength(RUN_LOG_LIMIT);
+        expect(new Set(ids).size).toBe(RUN_LOG_LIMIT);
+        expect(ids[0]).toBe(first.run.getState().runId);
+
+        const restarted = await setup(Object.fromEntries(first.values));
+        expect(restarted.log.getState().entries.map((e) => e.runId)).toEqual(ids);
+    });
+
+    it("limits the records it stores per card but still counts all of them", async () => {
+        const { plan, log, runPlan } = await setup();
+        await plan.getState().addTable("contact");
+        plan.getState().setCount("n1", 120);
+        await runPlan();
+        const card = log.getState().entries[0]?.cards[0];
+        expect(card?.created).toHaveLength(100);
+        expect(card?.createdCount).toBe(120);
+    });
+
+    it("ignores settings it cannot read and does not stop the next run from being logged", async () => {
+        const { plan, log, runPlan } = await setup({ runLog: [{ runId: 42 }, "x", null] });
+        expect(log.getState().entries).toEqual([]);
+        await plan.getState().addTable("contact");
+        expect((await runPlan()).added).toBe(1);
+    });
+
+    it("still logs the run when the settings cannot be saved", async () => {
+        const { plan, run, log } = await setup();
+        const failing = createRunLogStore({
+            settings: { get: () => Promise.resolve(undefined), set: () => Promise.reject(new Error("disk full")) },
+            client: createFakeDataverseClient(),
+            run,
+        });
+        await plan.getState().addTable("contact");
+        await run.getState().start();
+        await expect.poll(() => failing.getState().entries).toHaveLength(1);
+        expect(failing.getState().saveError).toBe("disk full");
+        expect(log.getState().entries).toHaveLength(1);
+    });
+
+    it("links a record to its form in the environment", () => {
+        expect(recordLink("https://contoso-dev.crm4.dynamics.com/", "contact", "0000-1")).toBe(
+            "https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=0000-1",
+        );
+    });
+});

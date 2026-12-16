@@ -804,6 +804,109 @@
         }
     }
 
+    .runlog {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        & > li {
+            border-bottom: 1px solid var(--line-2);
+        }
+    }
+
+    .runlog-head {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        width: 100%;
+        padding: 8px 14px;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+
+        &::before {
+            content: "";
+            flex: none;
+            align-self: center;
+            width: 6px;
+            height: 6px;
+            border-right: 1.5px solid var(--muted);
+            border-bottom: 1.5px solid var(--muted);
+            transform: rotate(-45deg);
+        }
+
+        &[aria-expanded="true"]::before {
+            transform: rotate(45deg);
+        }
+
+        &:hover {
+            background: var(--surface-2);
+        }
+    }
+
+    .runlog-id {
+        font-family: var(--font-mono);
+        font-weight: 600;
+    }
+
+    .runlog-outcome {
+        margin-left: auto;
+        color: var(--muted);
+    }
+
+    .runlog-body {
+        padding-bottom: 8px;
+    }
+
+    .runlog-note {
+        margin: 0;
+        padding: 4px 14px;
+        color: var(--muted);
+    }
+
+    .runlog-card {
+        padding: 6px 14px 0;
+
+        & h3 {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            margin: 0 0 4px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        & ul {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        & li {
+            display: flex;
+            gap: 12px;
+            padding: 2px 0;
+        }
+
+        & a {
+            color: var(--ink);
+        }
+
+        & code {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--muted);
+        }
+    }
+
+    .runlog-status,
+    .runlog-more {
+        color: var(--muted);
+        font-weight: 400;
+    }
+
     .confirm:modal {
         width: min(440px, calc(100vw - 32px));
         padding: 20px;

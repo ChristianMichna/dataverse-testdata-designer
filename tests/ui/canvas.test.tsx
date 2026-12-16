@@ -13,6 +13,7 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
+import { memorySettings } from "../support/memorySettings";
 import { memoryClipboard } from "../support/memoryClipboard";
 
 const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
@@ -29,6 +30,7 @@ async function setup(openWith: string | null = null) {
             locale="de"
             files={files}
             clipboard={memoryClipboard().clipboard}
+            settings={memorySettings().settings}
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });

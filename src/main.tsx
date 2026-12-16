@@ -11,12 +11,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserClipboard } from "./adapters/browser/browserClipboard";
 import { createNoInvocation } from "./adapters/browser/noInvocation";
+import { createBrowserSettings } from "./adapters/browser/browserSettings";
 import { createBrowserFileStore } from "./adapters/browser/browserFileStore";
 import { createFakeDataverseClient } from "./adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "./adapters/fake/fakeDataverseWriter";
 import { createPptbDataverseClient, createPptbDataverseWriter, hasPptbHost, pptbThemeMode } from "./adapters/pptb/pptbDataverseClient";
 import { createPptbInvocation } from "./adapters/pptb/pptbInvocation";
 import { createPptbClipboard } from "./adapters/pptb/pptbClipboard";
+import { createPptbSettings } from "./adapters/pptb/pptbSettings";
 import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
 import { App } from "./ui/App";
 import { CATALOGS, resolveLocale } from "./ui/i18n";
@@ -31,13 +33,23 @@ async function start() {
     const writer = inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter();
     const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem, CATALOGS[locale].fileDialogs) : createBrowserFileStore();
     const clipboard = inPptb ? createPptbClipboard(window.toolboxAPI.utils) : createBrowserClipboard();
+    const settings = inPptb ? createPptbSettings(window.toolboxAPI.settings) : createBrowserSettings();
     const invocation = inPptb ? createPptbInvocation(window.toolboxAPI.invocation) : createNoInvocation();
     const hostMode = await pptbThemeMode();
     const root = document.getElementById("root");
     if (!root) throw new Error("#root missing in index.html");
     createRoot(root).render(
         <StrictMode>
-            <App client={client} writer={writer} invocation={invocation} files={files} clipboard={clipboard} hostMode={hostMode} locale={locale} />
+            <App
+                client={client}
+                writer={writer}
+                invocation={invocation}
+                files={files}
+                clipboard={clipboard}
+                settings={settings}
+                hostMode={hostMode}
+                locale={locale}
+            />
         </StrictMode>,
     );
 }

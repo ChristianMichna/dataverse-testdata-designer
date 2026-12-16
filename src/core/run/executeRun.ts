@@ -14,6 +14,8 @@ interface RecordRef {
     nodeId: string;
     /** 1-based number of the record within its card. */
     number: number;
+    /** The record's name with the run prefix, as written to its prefix column; null when the table has none. */
+    name: string | null;
 }
 
 export type CreatedEvent = RecordRef & { outcome: "created"; id: string };
@@ -109,10 +111,11 @@ export async function executeRun(
     }
 
     async function createRecord(record: PreviewRecord): Promise<RunEvent> {
-        const ref = { nodeId: record.nodeId, number: record.number };
         // previewRun only returns records of cards whose node and metadata exist.
         const node = nodes.get(record.nodeId) as PlanNode;
         const detail = tables[node.table] as TableDetail;
+        const prefix = prefixColumn(detail);
+        const ref = { nodeId: record.nodeId, number: record.number, name: prefix ? String(record.values[prefix]) : null };
         let id: string | undefined;
         try {
             const links = bindings(node, record);
@@ -122,7 +125,6 @@ export async function executeRun(
             id = await writer.create(node.table, { ...webApiValues(record.values, detail), ...links, ...statusOnCreate });
             ids.set(keyOf(ref), id);
             if (status && status.state !== INITIAL_STATE) {
-                const prefix = prefixColumn(detail);
                 const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
                 for (const step of statusSteps({ detail, id, status, subject })) {
                     if (step.kind === "update") await writer.update(node.table, id, step.values);
