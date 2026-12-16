@@ -13,6 +13,7 @@ import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { pick } from "../support/pick";
 
 async function setup() {
     const user = userEvent.setup();
@@ -52,10 +53,9 @@ describe("card configuration", () => {
         const { user, add, card, exported } = await setup();
         await add("Auftrag");
         const status = within(await card("Auftrag")).getByRole("combobox", { name: "Status" });
-        await within(status).findByRole("option", { name: "Erfüllt: Vollständig" });
-        await user.selectOptions(status, "Erfüllt: Vollständig");
+        await pick(user, status, "Erfüllt: Vollständig");
         expect((await exported())?.status).toEqual({ state: 3, reason: 100001 });
-        await user.selectOptions(status, "Standard");
+        await pick(user, status, "Standard");
         expect((await exported())?.status).toBeNull();
     });
 
@@ -64,7 +64,7 @@ describe("card configuration", () => {
         await add("Kontakt");
         const fields = await screen.findByRole("table", { name: "Felder von Kontakt" });
         await user.type(within(fields).getByRole("textbox", { name: "Wert für Nachname" }), "Müller {{n}{Enter}");
-        await user.selectOptions(within(fields).getByRole("combobox", { name: "Wert für Geschlecht" }), "Weiblich");
+        await pick(user, within(fields).getByRole("combobox", { name: "Wert für Geschlecht" }), "Weiblich");
         expect((await exported())?.fields).toEqual({
             lastname: { kind: "pattern", pattern: "Müller {n}" },
             gendercode: { kind: "fixed", value: 2 },

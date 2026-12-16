@@ -49,3 +49,6 @@ HTMLDialogElement.prototype.close = function (this: HTMLDialogElement, returnVal
     this.open = false;
     this.dispatchEvent(new Event("close"));
 };
+
+// jsdom has no layout, so it does not scroll anything into view; the dropdown asks for it for the active option.
+Element.prototype.scrollIntoView = () => undefined;

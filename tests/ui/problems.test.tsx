@@ -12,6 +12,7 @@ import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { pick } from "../support/pick";
 
 async function setup(client: DataverseClient = createFakeDataverseClient()) {
     const user = userEvent.setup();
@@ -46,7 +47,7 @@ describe("problems tab", () => {
         const list = screen.getByRole("list", { name: "Probleme" });
         expect(within(list).getByRole("listitem").textContent).toContain("Anfrage: Der Pflicht-Verweis „Kunde“ ist nicht belegt.");
 
-        await user.selectOptions(within(await card("Anfrage")).getByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
+        await pick(user, within(await card("Anfrage")).getByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
         expect(problemsTab().textContent).toBe("Probleme0");
         expect(screen.getByText("Keine Probleme. Der Plan kann laufen.")).toBeTruthy();
     });
@@ -87,7 +88,7 @@ describe("problems tab", () => {
         await add("Kontakt");
         await add("Anfrage");
         const anfrage = await card("Anfrage");
-        await user.selectOptions(await within(anfrage).findByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
+        await pick(user, await within(anfrage).findByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
         const count = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(count);
         await user.type(count, "2{Enter}");
