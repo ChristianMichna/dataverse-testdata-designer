@@ -19,6 +19,10 @@ interface SelectProps {
 
 /** Longest pause between two key presses that still count as one search word. */
 const TYPE_AHEAD_MS = 700;
+/** Space kept free between the list and the window edge. */
+const MARGIN = 8;
+/** Entries PageUp and PageDown move by. */
+const PAGE = 10;
 
 interface Placement {
     left: number;
@@ -48,6 +52,8 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
         0,
         options.findIndex((o) => o.value === value),
     );
+    /** The highlighted entry, kept inside the list should the options change while it is open. */
+    const current = Math.min(active, options.length - 1);
     const optionId = (index: number) => `${id}-option-${index}`;
 
     const show = (index: number) => {
@@ -62,23 +68,27 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
         if (option && option.value !== value) onChange(option.value);
     };
 
-    // Below the button when there is room, else above it; as wide as the button at least, as tall as fits.
+    // Below the button when there is room, else above it; as wide as the button at least, as tall as fits,
+    // and never past the window's right edge (a card can sit anywhere on the canvas).
     useLayoutEffect(() => {
         if (!open || !button.current) return;
         const rect = button.current.getBoundingClientRect();
-        const room = { below: window.innerHeight - rect.bottom - 8, above: rect.top - 8 };
+        const width = Math.max(rect.width, list.current?.getBoundingClientRect().width ?? 0);
+        const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - MARGIN - width));
+        const room = { below: window.innerHeight - rect.bottom - MARGIN, above: rect.top - MARGIN };
         const below = room.below >= Math.min(220, room.above) || room.below >= room.above;
         setPlacement(
             below
-                ? { left: rect.left, minWidth: rect.width, top: rect.bottom + 2, maxHeight: Math.min(320, room.below) }
-                : { left: rect.left, minWidth: rect.width, bottom: window.innerHeight - rect.top + 2, maxHeight: Math.min(320, room.above) },
+                ? { left, minWidth: rect.width, top: rect.bottom + 2, maxHeight: Math.min(320, room.below) }
+                : { left, minWidth: rect.width, bottom: window.innerHeight - rect.top + 2, maxHeight: Math.min(320, room.above) },
         );
     }, [open]);
 
     useEffect(() => {
-        if (!open) return;
-        list.current?.querySelector(`[id="${optionId(active)}"]`)?.scrollIntoView({ block: "nearest" });
-    });
+        if (open) document.getElementById(optionId(current))?.scrollIntoView({ block: "nearest" });
+        // optionId only depends on the stable id.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, current]);
 
     // The list is placed once; anything that moves the page under it (zoom, resize, scrolling) closes it instead.
     useEffect(() => {
@@ -104,20 +114,26 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
         // The same letter again steps through the entries that start with it; a longer word narrows the current one.
         const repeated = text.replaceAll(text.slice(0, 1), "") === "";
         const word = repeated ? text.slice(0, 1) : text;
-        const from = (open ? active : selectedIndex) + (repeated ? 1 : 0);
+        const from = (open ? current : selectedIndex) + (repeated ? 1 : 0);
         const hit = options.map((_, i) => (from + i) % options.length).find((i) => options[i]?.label.toLowerCase().startsWith(word));
         if (hit !== undefined) show(hit);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.ctrlKey || event.metaKey || (event.altKey && !event.key.startsWith("Arrow"))) return;
         const last = options.length - 1;
         switch (event.key) {
             case "ArrowDown":
-                show(open ? Math.min(last, active + 1) : selectedIndex);
+                show(open ? Math.min(last, current + 1) : selectedIndex);
                 break;
             case "ArrowUp":
-                show(open ? Math.max(0, active - 1) : selectedIndex);
+                show(open ? Math.max(0, current - 1) : selectedIndex);
+                break;
+            case "PageDown":
+                show(open ? Math.min(last, current + PAGE) : selectedIndex);
+                break;
+            case "PageUp":
+                show(open ? Math.max(0, current - PAGE) : selectedIndex);
                 break;
             case "Home":
                 show(0);
@@ -125,9 +141,14 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
             case "End":
                 show(last);
                 break;
-            case "Enter":
             case " ":
-                if (open) choose(active);
+                // Inside a word being typed the space belongs to the search.
+                if (open && search.current.text !== "" && Date.now() - search.current.at <= TYPE_AHEAD_MS) typeAhead(" ");
+                else if (open) choose(current);
+                else show(selectedIndex);
+                break;
+            case "Enter":
+                if (open) choose(current);
                 else show(selectedIndex);
                 break;
             case "Escape":
@@ -152,12 +173,13 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
                 ref={button}
                 type="button"
                 role="combobox"
-                className={`select-trigger ${className}`}
+                // "nokey": React Flow ignores keys typed into inputs and selects; without it Backspace here would delete the card.
+                className={`select-trigger nokey ${className}`}
                 aria-label={label}
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 aria-controls={open ? `${id}-list` : undefined}
-                aria-activedescendant={open ? optionId(active) : undefined}
+                aria-activedescendant={open ? optionId(current) : undefined}
                 onClick={() => (open ? close() : show(selectedIndex))}
                 onKeyDown={onKeyDown}
                 onBlur={close}
@@ -186,9 +208,9 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
                                 id={optionId(index)}
                                 role="option"
                                 aria-selected={index === selectedIndex}
-                                data-active={index === active}
+                                data-active={index === current}
                                 className="select-option"
-                                onMouseMove={() => index !== active && setActive(index)}
+                                onMouseMove={() => index !== current && setActive(index)}
                                 onClick={() => choose(index)}
                             >
                                 {option.label}

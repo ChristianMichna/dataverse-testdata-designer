@@ -2,9 +2,9 @@
  * The tool's own dropdown, as the card's status and lookup menus and the field values use it: mouse, keyboard,
  * what a screen reader gets, and that the menu carries the theme (a native menu opens in the system colours).
  */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
@@ -97,7 +97,8 @@ describe("dropdown", () => {
         status.focus();
         await user.keyboard("{ArrowDown}Er");
         const active = document.getElementById(status.getAttribute("aria-activedescendant") ?? "");
-        expect(active?.textContent.startsWith("Er")).toBe(true);
+        const firstWithEr = screen.getAllByRole("option").find((o) => o.textContent.startsWith("Er"));
+        expect(active).toBe(firstWithEr);
     });
 
     it("closes when the user clicks elsewhere", async () => {
@@ -112,5 +113,81 @@ describe("dropdown", () => {
         await user.click(status);
         const themed = screen.getByRole("listbox").closest("[data-theme]");
         expect(themed?.getAttribute("data-theme")).toBe(status.closest("[data-theme]")?.getAttribute("data-theme"));
+    });
+
+    it("treats a space inside a word as part of the search, not as a choice", async () => {
+        const { user, status, savedStatus } = await setup();
+        status.focus();
+        await user.keyboard("{ArrowDown}Erfüllt: V");
+        expect(screen.getByRole("listbox")).toBeTruthy();
+        const active = document.getElementById(status.getAttribute("aria-activedescendant") ?? "");
+        expect(active?.textContent).toBe("Erfüllt: Vollständig");
+        expect(await savedStatus()).toBeNull();
+    });
+
+    it("jumps to the first and last option with Home and End, and leaves with Tab without a change", async () => {
+        const { user, status, savedStatus } = await setup();
+        status.focus();
+        await user.keyboard("{ArrowDown}");
+        const options = screen.getAllByRole("option");
+        await user.keyboard("{End}");
+        expect(status.getAttribute("aria-activedescendant")).toBe(options.at(-1)?.id);
+        await user.keyboard("{Home}");
+        expect(status.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
+        await user.keyboard("{End}{Tab}");
+        expect(screen.queryByRole("listbox")).toBeNull();
+        expect(await savedStatus()).toBeNull();
+    });
+
+    it("does not let Backspace reach the canvas, which would delete the selected card", async () => {
+        const { user, status } = await setup();
+        await user.click(within(status.closest("[role=group]") as HTMLElement).getByRole("textbox", { name: "Name der Karte" }));
+        status.focus();
+        await user.keyboard("{Backspace}");
+        await user.click(status);
+        await user.keyboard("{Backspace}");
+        expect(screen.getByRole("group", { name: "Karte Auftrag" })).toBeTruthy();
+    });
+
+    it("keeps the list inside the window when its button sits near the right edge", async () => {
+        const { user, status } = await setup();
+        const rect = (left: number, width: number) => ({ left, width, right: left + width, top: 200, bottom: 224, height: 24, x: left, y: 200 }) as DOMRect;
+        const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return this.getAttribute("role") === "listbox" ? rect(0, 250) : rect(960, 100);
+        });
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+        try {
+            await user.click(status);
+            const list = screen.getByRole("listbox");
+            expect(Number.parseFloat(list.style.left)).toBe(1000 - 8 - 250);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    it("closes when the page moves under it, but not when the list itself scrolls", async () => {
+        const { user, status } = await setup();
+        await user.click(status);
+        fireEvent.scroll(screen.getByRole("listbox"));
+        expect(screen.getByRole("listbox")).toBeTruthy();
+        fireEvent.wheel(document.body);
+        expect(screen.queryByRole("listbox")).toBeNull();
+        await user.click(status);
+        fireEvent(window, new Event("resize"));
+        expect(screen.queryByRole("listbox")).toBeNull();
+    });
+
+    it("keeps Escape inside the dropdown", async () => {
+        const { user, status } = await setup();
+        let reached = false;
+        const spy = (e: KeyboardEvent) => void (reached = e.key === "Escape");
+        document.addEventListener("keydown", spy);
+        try {
+            await user.click(status);
+            await user.keyboard("{Escape}");
+            expect(reached).toBe(false);
+        } finally {
+            document.removeEventListener("keydown", spy);
+        }
     });
 });

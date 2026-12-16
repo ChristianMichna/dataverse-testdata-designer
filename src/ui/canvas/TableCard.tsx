@@ -74,7 +74,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 />
             </label>
             {statuses.length > 0 && (
-                <label className="card-row">
+                <div className="card-row">
                     <span>{m.status}</span>
                     <Select
                         className="nodrag card-input"
@@ -89,7 +89,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                             state.setStatus(id, next ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
                         }}
                     />
-                </label>
+                </div>
             )}
             {failed && <p className="card-note">{m.lookupsFailed}</p>}
             {bound.length > 0 && (
