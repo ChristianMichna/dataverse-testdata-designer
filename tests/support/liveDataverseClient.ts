@@ -20,28 +20,77 @@ async function clientCredentialsToken(resource: string, tenant: string, clientId
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret, scope: `${resource}/.default` }),
     });
-    const body = (await response.json()) as { access_token?: string; error?: string; error_description?: string };
+    const body = (await response.json()) as TokenResponse;
     if (!response.ok || !body.access_token)
         throw new Error(`Token request failed: ${body.error ?? response.status} ${body.error_description?.split("\r\n")[0] ?? ""}`);
     return body.access_token;
 }
 
-/** Uses DATAVERSE_TENANT_ID, DATAVERSE_CLIENT_ID and DATAVERSE_CLIENT_SECRET when all are set, otherwise the Azure CLI login. */
+/** Public client id of the Azure CLI, which every tenant trusts for interactive Dataverse sign-in. */
+const AZURE_CLI_CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46";
+
+interface TokenResponse {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+}
+
+/**
+ * Interactive device-code sign-in: prints a code, the developer confirms it in any browser (MFA works),
+ * the token stays in memory for this test run only.
+ */
+async function deviceCodeToken(resource: string, tenant: string): Promise<string> {
+    const authority = `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0`;
+    const scope = `${resource}/.default`;
+    const start = (await (
+        await fetch(`${authority}/devicecode`, { method: "POST", body: new URLSearchParams({ client_id: AZURE_CLI_CLIENT_ID, scope }) })
+    ).json()) as { device_code: string; message: string; interval: number; expires_in: number };
+    console.warn(`\n${start.message}\n`);
+    const deadline = Date.now() + start.expires_in * 1000;
+    while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, start.interval * 1000));
+        const response = await fetch(`${authority}/token`, {
+            method: "POST",
+            body: new URLSearchParams({
+                grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+                client_id: AZURE_CLI_CLIENT_ID,
+                device_code: start.device_code,
+            }),
+        });
+        const body = (await response.json()) as TokenResponse;
+        if (body.access_token) return body.access_token;
+        if (body.error !== "authorization_pending" && body.error !== "slow_down") throw new Error(`Device sign-in failed: ${body.error ?? response.status}`);
+    }
+    throw new Error("Device sign-in timed out.");
+}
+
+/**
+ * DATAVERSE_AUTH=devicecode: interactive device-code sign-in (DATAVERSE_TENANT_ID optional, default "organizations").
+ * DATAVERSE_TENANT_ID + DATAVERSE_CLIENT_ID + DATAVERSE_CLIENT_SECRET: test-only app registration.
+ * Otherwise: the Azure CLI login.
+ */
 function acquireToken(resource: string): Promise<string> {
-    const { DATAVERSE_TENANT_ID: tenant, DATAVERSE_CLIENT_ID: clientId, DATAVERSE_CLIENT_SECRET: secret } = process.env;
+    const { DATAVERSE_AUTH: mode, DATAVERSE_TENANT_ID: tenant, DATAVERSE_CLIENT_ID: clientId, DATAVERSE_CLIENT_SECRET: secret } = process.env;
+    if (mode === "devicecode") return deviceCodeToken(resource, tenant || "organizations");
     if (tenant && clientId && secret) return clientCredentialsToken(resource, tenant, clientId, secret);
     return azureCliToken(resource);
 }
 
+/** One sign-in per environment and test run, shared by every client the contract suite creates. */
+const tokens = new Map<string, Promise<string>>();
+
 export function createLiveDataverseClient(environmentUrl: string): DataverseClient {
     const base = environmentUrl.replace(/\/$/, "");
-    let token: Promise<string> | null = null;
     return {
         getEnvironment() {
             return Promise.resolve({ name: new URL(base).hostname, url: base });
         },
         async getJson(relativeUrl) {
-            token ??= acquireToken(base);
+            let token = tokens.get(base);
+            if (!token) {
+                token = acquireToken(base);
+                tokens.set(base, token);
+            }
             const response = await fetch(`${base}/api/data/v9.2/${relativeUrl}`, {
                 headers: { Authorization: `Bearer ${await token}`, Accept: "application/json", "OData-Version": "4.0", "OData-MaxVersion": "4.0" },
             });

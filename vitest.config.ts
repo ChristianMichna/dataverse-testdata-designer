@@ -20,7 +20,7 @@ export default defineConfig({
                 test: { name: "ui", include: ["tests/ui/**/*.test.tsx"], environment: "jsdom", setupFiles: ["tests/support/uiSetup.ts"] },
             },
             {
-                test: { name: "live", include: ["tests/contract/live.contract.test.ts"], environment: "node", testTimeout: 30000 },
+                test: { name: "live", include: ["tests/contract/live.contract.test.ts"], environment: "node", testTimeout: 900000 },
             },
         ],
     },
