@@ -22,6 +22,14 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
     const entries = useStore(log, (s) => s.entries);
     const saveError = useStore(log, (s) => s.saveError);
     const loadError = useStore(log, (s) => s.loadError);
+    /** Why the host could not open the last record the user clicked, or null. */
+    const [openError, setOpenError] = useState<string | null>(null);
+    const open = (url: string) => {
+        links.open(url).then(
+            () => setOpenError(null),
+            (reason: unknown) => setOpenError(reason instanceof Error ? reason.message : String(reason)),
+        );
+    };
     /** Runs the user opened or closed; every other run follows the default (only the newest is open). */
     const [toggled, setToggled] = useState<Record<string, boolean>>({});
     if (entries.length === 0 && !saveError && !loadError) return <p className="dock-note">{m.runLog.empty}</p>;
@@ -33,6 +41,11 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
                     {m.runLog.loadFailed(loadError)}
                 </p>
             )}
+            {openError && (
+                <p className="dock-note" role="alert">
+                    {m.runLog.openFailed(openError)}
+                </p>
+            )}
             {saveError && (
                 <p className="dock-note" role="alert">
                     {m.runLog.saveFailed(saveError)}
@@ -40,11 +53,11 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
             )}
             <ul className="runlog" role="list" aria-label={m.runLog.listLabel}>
                 {entries.map((entry, index) => {
-                    const open = toggled[entry.runId] ?? index === 0;
+                    const expanded = toggled[entry.runId] ?? index === 0;
                     return (
                         <li key={entry.runId}>
-                            <RunLogHead entry={entry} open={open} onToggle={() => setToggled({ ...toggled, [entry.runId]: !open })} />
-                            {open && <RunLogBody entry={entry} links={links} tableName={tableName} />}
+                            <RunLogHead entry={entry} open={expanded} onToggle={() => setToggled({ ...toggled, [entry.runId]: !expanded })} />
+                            {expanded && <RunLogBody entry={entry} onOpen={open} tableName={tableName} />}
                         </li>
                     );
                 })}
@@ -72,7 +85,7 @@ function RunLogHead({ entry, open, onToggle }: { entry: RunLogEntry; open: boole
     );
 }
 
-function RunLogBody({ entry, links, tableName }: { entry: RunLogEntry; links: LinkOpener; tableName: (table: string) => string }) {
+function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: (url: string) => void; tableName: (table: string) => string }) {
     const messages = useMessages();
     const m = messages.runLog;
     const labels = cardLabels({ nodes: entry.cards.map((c) => ({ id: c.nodeId, table: c.table, alias: c.alias })) }, tableName);
@@ -112,19 +125,17 @@ function RunLogBody({ entry, links, tableName }: { entry: RunLogEntry; links: Li
                             {card.created.map((record) => {
                                 const name = record.name ?? `${labels[card.nodeId] ?? card.table} ${String(record.number)}`;
                                 return (
-                                    <li key={record.id}>
+                                    <li key={`${String(record.number)}-${record.id}`}>
                                         {entry.environment ? (
-                                            <a
-                                                href={recordLink(entry.environment.url, card.table, record.id)}
-                                                onClick={(event) => {
-                                                    // The host opens it in the browser profile of the connection; a bare link would not.
-                                                    event.preventDefault();
-                                                    if (entry.environment) void links.open(recordLink(entry.environment.url, card.table, record.id));
-                                                }}
+                                            // The host opens it in the browser profile of the connection; a bare link would not.
+                                            <button
+                                                type="button"
+                                                className="linklike"
                                                 aria-label={m.openRecord(name)}
+                                                onClick={() => onOpen(recordLink(entry.environment?.url ?? "", card.table, record.id))}
                                             >
                                                 {name}
-                                            </a>
+                                            </button>
                                         ) : (
                                             <span>{name}</span>
                                         )}

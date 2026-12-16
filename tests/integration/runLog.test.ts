@@ -222,6 +222,11 @@ describe("run log", () => {
         ];
         expect(parseRunLog(stored).map((e) => e.runId)).toEqual([good.runId]);
         expect(parseRunLog("nope")).toEqual([]);
+        const huge = {
+            ...good,
+            cards: [{ ...(good.cards[0] as object), created: Array.from({ length: 150 }, (_, i) => ({ number: i + 1, id: `id-${String(i)}`, name: null })) }],
+        };
+        expect(parseRunLog([huge])[0]?.cards[0]?.created).toHaveLength(100);
     });
 
     it("logs a run that broke off with an error as interrupted, with what it had created", async () => {

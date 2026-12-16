@@ -1,7 +1,8 @@
 /**
  * The run log: what each run of the tool created, kept in the tool settings so the user can look it up
- * later ("Letzte Läufe"). An entry holds names and ids, never column values, and is capped so a run of
- * thousands of records stays small. Entries come back from the settings as untyped JSON, so parseRunLog
+ * later ("Letzte Läufe"). An entry holds ids, the generated run-prefixed names and error messages (which can
+ * quote values), never other column values. It is capped, so a run of thousands of records stays small: at most
+ * RUN_LOG_LIMIT runs with RECORDS_PER_CARD records per card. Entries come back from the settings as untyped JSON, so parseRunLog
  * checks every one and drops what it cannot read.
  */
 import type { TableDetail } from "../metadata";
@@ -13,6 +14,8 @@ import type { CreatedEvent, FailureEvent, RunResult } from "./executeRun";
 export const RUN_LOG_LIMIT = 20;
 /** Records listed per card and run; the counts stay exact. */
 const RECORDS_PER_CARD = 100;
+/** Cards of a plan shown per run; a plan has a handful. */
+const MAX_CARDS = 50;
 
 interface RunLogRecord {
     number: number;
@@ -142,6 +145,16 @@ const isEntry = (value: unknown): value is RunLogEntry =>
         ),
     });
 
+/** Settings could hold more than the tool writes; show no more than it would have written. */
+const capEntry = (entry: RunLogEntry): RunLogEntry => ({
+    ...entry,
+    cards: entry.cards.slice(0, MAX_CARDS).map((card) => ({
+        ...card,
+        created: card.created.slice(0, RECORDS_PER_CARD),
+        failed: card.failed.slice(0, RECORDS_PER_CARD),
+    })),
+});
+
 /** The entries of a stored log that are readable and not repeated, at most RUN_LOG_LIMIT. Anything else, including a missing value, is an empty log. */
 export function parseRunLog(stored: unknown): RunLogEntry[] {
     return Array.isArray(stored)
@@ -149,6 +162,7 @@ export function parseRunLog(stored: unknown): RunLogEntry[] {
               .filter(isEntry)
               .reduce<RunLogEntry[]>((log, entry) => (log.some((e) => e.runId === entry.runId) ? log : [...log, entry]), [])
               .slice(0, RUN_LOG_LIMIT)
+              .map(capEntry)
         : [];
 }
 

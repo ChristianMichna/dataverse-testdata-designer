@@ -13,9 +13,9 @@ import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
 import { memorySettings } from "../support/memorySettings";
 
-async function setup(settings = memorySettings().settings, writer = createFakeDataverseWriter()) {
+async function setup(settings = memorySettings().settings, writer = createFakeDataverseWriter(), host = memoryLinks()) {
     const user = userEvent.setup();
-    const { links, opened } = memoryLinks();
+    const { links, opened } = host;
     const view = render(
         <App
             invocation={createNoInvocation()}
@@ -64,7 +64,7 @@ describe("run log tab", () => {
     });
 
     it("shows what a run created, with a link to each record in the environment", async () => {
-        const { writer, addContacts, run, entries, openLog } = await setup();
+        const { user, writer, addContacts, run, entries, openLog, opened } = await setup();
         await addContacts(2);
         const runId = await run();
         await openLog();
@@ -82,18 +82,20 @@ describe("run log tab", () => {
         const records = within(within(entry).getByRole("list", { name: "Kontakt" })).getAllByRole("listitem");
         expect(records).toHaveLength(2);
         const [id, record] = [...writer.records][0] ?? ["", undefined];
-        const link = within(entry).getByRole("link", { name: `${String(record?.values.lastname)} in Dynamics öffnen` });
-        expect(link.getAttribute("href")).toBe(`https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=${id}`);
+        const link = within(entry).getByRole("button", { name: `${String(record?.values.lastname)} in Dynamics öffnen` });
+        await user.click(link);
+        expect(opened).toEqual([`https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=${id}`]);
     });
 
-    it("opens a record through the host, not by following the link itself", async () => {
-        const { user, addContacts, run, openLog, opened } = await setup();
+    it("tells when the host cannot open a record", async () => {
+        const host = memoryLinks();
+        host.links.open = () => Promise.reject(new Error("Keine Verbindung."));
+        const { user, addContacts, run, openLog } = await setup(memorySettings().settings, createFakeDataverseWriter(), host);
         await addContacts(1);
         await run();
         await openLog();
-        await user.click(await screen.findByRole("link", { name: /in Dynamics öffnen$/ }));
-        expect(opened).toHaveLength(1);
-        expect(opened[0]).toMatch(/^https:\/\/contoso-dev\.crm4\.dynamics\.com\/main\.aspx\?pagetype=entityrecord&etn=contact&id=/);
+        await user.click(await screen.findByRole("button", { name: /in Dynamics öffnen$/ }));
+        expect((await screen.findByRole("alert")).textContent).toBe("Der Datensatz konnte nicht geöffnet werden: Keine Verbindung.");
     });
 
     it("marks an aborted run", async () => {
@@ -140,7 +142,7 @@ describe("run log tab", () => {
         expect(head.textContent).toContain("Unterbrochen");
         expect(screen.getByText("Der Lauf wurde unterbrochen: Out of memory")).toBeTruthy();
         expect(screen.getByText("TDG-ABCDE-Test")).toBeTruthy();
-        expect(screen.queryByRole("link")).toBeNull();
+        expect(screen.queryByRole("button", { name: /in Dynamics öffnen$/ })).toBeNull();
         expect(screen.getByText("und 2 weitere")).toBeTruthy();
     });
 
