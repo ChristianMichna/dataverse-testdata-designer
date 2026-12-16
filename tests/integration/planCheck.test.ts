@@ -47,20 +47,21 @@ describe("validation", () => {
     it("finds nothing wrong in a complete plan", () => {
         let s = build(["contact", 1], ["new_anfrage", 1]);
         s = link(s, "n2", "new_kundeid", "n1");
-        expect(validateScenario(s, tables)).toEqual([]);
+        expect(validateScenario(s, tables, [])).toEqual([]);
     });
 
     it("reports required lookups that are not bound, but not the owner", () => {
         const s = build(["new_anfrage", 1], ["salesorder", 1]);
-        expect(validateScenario(s, tables)).toEqual([
+        expect(validateScenario(s, tables, [])).toEqual([
             { nodeId: "n1", code: "required-lookup", column: "new_kundeid" },
             { nodeId: "n2", code: "required-lookup", column: "customerid" },
             { nodeId: "n2", code: "required-lookup", column: "pricelevelid" },
         ]);
     });
 
-    it("reports tables without metadata and imported settings the environment does not accept", () => {
-        const base = build(["contact", 1], ["new_kampagne", 1]);
+    it("reports failed metadata, skips loading tables and reports imported settings the environment does not accept", () => {
+        let base = build(["contact", 1], ["new_kampagne", 1], ["new_entwurf", 1], ["new_anfrage", 1]);
+        base = link(base, "n4", "new_kundeid", "n1");
         const s: Scenario = {
             ...base,
             nodes: base.nodes.map((n) =>
@@ -72,23 +73,43 @@ describe("validation", () => {
                       }
                     : n,
             ),
-            edges: [{ id: "e1", from: "n1", to: "n2", column: "new_altkontaktid", targetTable: "contact", mode: "perParent" }],
+            edges: [
+                ...base.edges,
+                { id: "e2", from: "n1", to: "n2", column: "new_altkontaktid", targetTable: "contact", mode: "perParent" },
+                // The demo's parentcustomerid points to account or contact, never to a campaign.
+                { id: "e3", from: "n1", to: "n2", column: "parentcustomerid", targetTable: "new_kampagne", mode: "assign" },
+            ],
         };
-        expect(validateScenario(s, tables)).toEqual([
+        expect(validateScenario(s, tables, ["new_kampagne"])).toEqual([
             { nodeId: "n1", code: "invalid-value", column: "lastname" },
             { nodeId: "n1", code: "unknown-column", column: "new_spitzname" },
             { nodeId: "n1", code: "invalid-status", column: null },
             { nodeId: "n1", code: "unknown-lookup", column: "new_altkontaktid" },
-            { nodeId: "n2", code: "table-unavailable", column: null },
+            { nodeId: "n1", code: "lookup-target", column: "parentcustomerid" },
+            { nodeId: "n2", code: "metadata-failed", column: null },
         ]);
     });
 
-    it("reports a fixed value that leaves no room for the run prefix", () => {
+    it("reports a pattern that leaves no room for the run prefix at the highest record number", () => {
         let s = build(["contact", 1], ["new_anfrage", 100]);
         s = link(s, "n2", "new_kundeid", "n1");
         const pattern = "x".repeat(188) + " {n}"; // 188 + space + 3 digits = 192; with "TDG-XXXXX-" 202 > 200
         s = { ...s, nodes: s.nodes.map((n) => (n.id === "n2" ? { ...n, fields: { new_name: { kind: "pattern", pattern } } } : n)) };
-        expect(validateScenario(s, tables)).toEqual([{ nodeId: "n2", code: "prefix-too-long", column: "new_name" }]);
+        expect(validateScenario(s, tables, [])).toEqual([{ nodeId: "n2", code: "prefix-too-long", column: "new_name" }]);
+    });
+});
+
+describe("text length", () => {
+    it("checks patterns of every text column with the highest record number", () => {
+        let s = build(["contact", 1], ["new_anfrage", 100]);
+        s = link(s, "n2", "new_kundeid", "n1");
+        // new_beschreibung holds 2000 characters: 1997 + "100" = 2000 fits, 1998 + "100" does not.
+        const withPattern = (length: number): Scenario => ({
+            ...s,
+            nodes: s.nodes.map((n) => (n.id === "n2" ? { ...n, fields: { new_beschreibung: { kind: "pattern", pattern: `${"x".repeat(length)}{n}` } } } : n)),
+        });
+        expect(validateScenario(withPattern(1997), tables, [])).toEqual([]);
+        expect(validateScenario(withPattern(1998), tables, [])).toEqual([{ nodeId: "n2", code: "too-long", column: "new_beschreibung" }]);
     });
 });
 

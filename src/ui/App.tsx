@@ -37,7 +37,8 @@ export function App({ client, files, hostMode }: AppProps) {
 
     const scenario = useStore(plan, (s) => s.scenario);
     const tables = useStore(plan, (s) => s.tables);
-    const issues = useMemo(() => validateScenario(scenario, tables), [scenario, tables]);
+    const failedTables = useStore(plan, (s) => s.failedTables);
+    const issues = useMemo(() => validateScenario(scenario, tables, failedTables), [scenario, tables, failedTables]);
 
     return (
         <div className="app" data-theme={resolveTheme(hostMode)}>

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useStore } from "zustand";
-import { buildPlan } from "../../core/plan";
+import { recordTotals } from "../../core/plan";
 import type { PlanStore } from "../../app/planStore";
 import { PLAN_PROBLEM_TEXT } from "../planErrors";
 import { DraftInput } from "./DraftInput";
@@ -11,13 +11,7 @@ export function PlanBar({ store }: { store: PlanStore }) {
     const scenario = useStore(store, (s) => s.scenario);
     const cards = scenario.nodes.length;
     const links = scenario.edges.length;
-    const records = useMemo(
-        () =>
-            buildPlan(scenario)
-                .flat()
-                .reduce((sum, step) => sum + step.total, 0),
-        [scenario],
-    );
+    const records = useMemo(() => [...recordTotals(scenario).values()].reduce((sum, total) => sum + total, 0), [scenario]);
     const problem = useStore(store, (s) => s.problem);
     const actions = store.getState();
 

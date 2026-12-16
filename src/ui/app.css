@@ -649,6 +649,11 @@
             font-weight: 400;
             color: var(--muted);
         }
+
+        & .count.alert {
+            color: var(--accent-text);
+            font-weight: 600;
+        }
     }
 
     .dock-context {
@@ -680,7 +685,9 @@
     }
 
     .problem {
-        display: block;
+        display: flex;
+        align-items: center;
+        gap: 8px;
         width: 100%;
         padding: 6px 14px;
         border: 0;
@@ -697,6 +704,11 @@
 
     .problem-card {
         font-weight: 600;
+    }
+
+    .problem svg {
+        flex: none;
+        color: var(--accent);
     }
 
     .dock-filters {

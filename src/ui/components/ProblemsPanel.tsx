@@ -1,5 +1,6 @@
 import type { Issue } from "../../core/plan";
 import { issueText } from "../issueText";
+import { Icon } from "./Icon";
 
 interface ProblemsPanelProps {
     issues: Issue[];
@@ -18,6 +19,7 @@ export function ProblemsPanel({ issues, labels, columnName, onSelect }: Problems
             {issues.map((issue) => (
                 <li key={`${issue.nodeId}|${issue.code}|${issue.column ?? ""}`}>
                     <button type="button" className="problem" onClick={() => onSelect(issue.nodeId)}>
+                        <Icon name="alert" size={14} />
                         <span className="problem-card">{labels[issue.nodeId]}:</span>{" "}
                         {issueText(issue, issue.column ? columnName(issue.nodeId, issue.column) : "")}
                     </button>

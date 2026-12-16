@@ -51,13 +51,13 @@ export function Dock({ store, plan, issues }: DockProps) {
                             type="button"
                             role="tab"
                             id={`dock-tab-${t.id}`}
-                            aria-controls={`dock-panel-${t.id}`}
+                            aria-controls={tab === t.id ? `dock-panel-${t.id}` : undefined}
                             aria-selected={tab === t.id}
                             className="dock-tab"
                             onClick={() => setTab(t.id)}
                         >
                             {t.label}
-                            {t.count !== null && <span className="count">{t.count}</span>}
+                            {t.count !== null && <span className={t.id === "problems" && t.count > 0 ? "count alert" : "count"}>{t.count}</span>}
                         </button>
                     ))}
                 </div>

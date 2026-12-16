@@ -18,8 +18,8 @@ environment fast, repeatably, and remove them again without leaving traces.
 The Dataverse Testdata Designer reads live table metadata of any Dataverse environment and lets developers design
 chains of records linked by lookups (for example contact, then request, then order, to any depth) by drag and drop.
 One click creates the records in dependency order, including any statecode/statuscode and special state
-transitions. Every record carries a run prefix (`TDG-<RunID>-`) in its primary name so a D365 bulk-delete job can
-clean it up. Success: a developer builds a reusable plan in minutes and never writes a creation script again.
+transitions. Every record carries a run prefix (`TDG-<RunID>-`) in its primary name (or, when the primary name is
+computed, in the first writable required text column) so a D365 bulk-delete job can clean it up. Success: a developer builds a reusable plan in minutes and never writes a creation script again.
 
 ## Positioning
 

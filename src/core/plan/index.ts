@@ -18,5 +18,5 @@ export {
 export { editableKind, PATTERN_NUMBER, statusChoices } from "./fields";
 export type * from "./model";
 export { prefixColumn } from "./identifier";
-export { buildPlan } from "./planner";
+export { buildPlan, recordTotals } from "./planner";
 export { validateScenario, type Issue, type IssueCode } from "./validation";

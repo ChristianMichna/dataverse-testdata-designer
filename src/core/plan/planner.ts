@@ -12,10 +12,25 @@ export interface PlanStep {
     total: number;
 }
 
-/** Levels of cards; every card's lookups point to cards of earlier levels. */
+/** Records per card in the whole run: its count, times the parent's total for a per-parent lookup. */
+export function recordTotals(scenario: Scenario): Map<string, number> {
+    const totals = new Map<string, number>();
+    const totalOf = (nodeId: string): number => {
+        const known = totals.get(nodeId);
+        if (known !== undefined) return known;
+        const count = scenario.nodes.find((n) => n.id === nodeId)?.count ?? 0;
+        const perParent = scenario.edges.find((e) => e.from === nodeId && e.mode === "perParent");
+        const result = perParent ? count * totalOf(perParent.to) : count;
+        totals.set(nodeId, result);
+        return result;
+    };
+    for (const node of scenario.nodes) totalOf(node.id);
+    return totals;
+}
+
+/** Levels of cards; every card's lookups point to cards of earlier levels, so levels have no gaps. */
 export function buildPlan(scenario: Scenario): PlanStep[][] {
     const level = new Map<string, number>();
-    const total = new Map<string, number>();
     const levelOf = (nodeId: string): number => {
         const known = level.get(nodeId);
         if (known !== undefined) return known;
@@ -24,20 +39,11 @@ export function buildPlan(scenario: Scenario): PlanStep[][] {
         level.set(nodeId, result);
         return result;
     };
-    const totalOf = (nodeId: string): number => {
-        const known = total.get(nodeId);
-        if (known !== undefined) return known;
-        const count = scenario.nodes.find((n) => n.id === nodeId)?.count ?? 0;
-        const perParent = scenario.edges.find((e) => e.from === nodeId && e.mode === "perParent");
-        const result = perParent ? count * totalOf(perParent.to) : count;
-        total.set(nodeId, result);
-        return result;
-    };
-
+    const totals = recordTotals(scenario);
     const levels: PlanStep[][] = [];
     for (const node of scenario.nodes) {
         const steps = (levels[levelOf(node.id)] ??= []);
-        steps.push({ nodeId: node.id, table: node.table, total: totalOf(node.id) });
+        steps.push({ nodeId: node.id, table: node.table, total: totals.get(node.id) ?? 0 });
     }
-    return levels.filter(Boolean);
+    return levels;
 }

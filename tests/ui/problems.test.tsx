@@ -5,12 +5,13 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 
-async function setup() {
+async function setup(client: DataverseClient = createFakeDataverseClient()) {
     const user = userEvent.setup();
-    render(<App client={createFakeDataverseClient()} hostMode="light" files={memoryFiles().files} />);
+    render(<App client={client} hostMode="light" files={memoryFiles().files} />);
     await screen.findByRole("list", { name: "Tabellen" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
     const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
@@ -33,6 +34,26 @@ describe("problems tab", () => {
         await user.selectOptions(within(await card("Anfrage")).getByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
         expect(problemsTab().textContent).toBe("Probleme0");
         expect(screen.getByText("Keine Probleme. Der Plan kann laufen.")).toBeTruthy();
+    });
+
+    it("reports nothing for a card whose metadata is still loading", async () => {
+        const fake = createFakeDataverseClient();
+        let release = () => {};
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const slow: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                if (url.includes("'new_anfrage'")) await gate;
+                return fake.getJson(url);
+            },
+        };
+        const { add, card, problemsTab } = await setup(slow);
+        await add("Anfrage");
+        await card("Anfrage");
+        expect(problemsTab().textContent).toBe("Probleme0");
+        release();
+        await within(await card("Anfrage")).findByRole("combobox", { name: "Status" });
+        expect(problemsTab().textContent).toBe("Probleme1");
     });
 
     it("selects the card of a problem", async () => {
