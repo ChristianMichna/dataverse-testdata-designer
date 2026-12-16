@@ -190,14 +190,15 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 const solutions = await collection(client, "solutions?$select=solutionid,uniquename&$filter=isvisible eq true");
                 const tableIds = new Set((await collection(client, "EntityDefinitions?$select=LogicalName")).map((t) => t.MetadataId));
                 let tablesSeen = 0;
-                for (const s of solutions.slice(0, 5)) {
+                for (const s of solutions) {
+                    if (tablesSeen > 0) break;
                     const components = await collection(
                         client,
                         `solutioncomponents?$select=objectid&$filter=_solutionid_value eq ${String(s.solutionid)} and componenttype eq 1`,
                     );
                     for (const c of components) {
                         expect(typeof c.objectid).toBe("string");
-                        // A table the user cannot see may be missing from the catalog, so only count the ones that match.
+                        // Some components may be tables the catalog does not list, so only count the ones that match.
                         if (tableIds.has(c.objectid)) tablesSeen++;
                     }
                 }

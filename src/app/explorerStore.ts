@@ -60,6 +60,8 @@ export interface ExplorerState {
     setColumnFilter(filter: ColumnFilter): void;
 }
 
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 export type ExplorerStore = ReturnType<typeof createExplorerStore>;
 
 export function createExplorerStore(client: DataverseClient, languageCode?: number, details: TableDetails = createTableDetails(client, languageCode)) {
@@ -68,7 +70,7 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
     let latestPick = 0;
     let latestSolutionPick = 0;
     let solutionTables = new Map<string, ReadonlySet<string>>();
-    const store = createStore<ExplorerState>()((set) => ({
+    return createStore<ExplorerState>()((set, get) => ({
         status: "idle",
         environment: null,
         catalog: [],
@@ -100,14 +102,14 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
                     loadTableCatalog(client, languageCode),
                     loadSolutions(client).then(
                         (items) => ({ items, error: null }),
-                        (error: unknown) => ({ items: [] as SolutionSummary[], error: error instanceof Error ? error.message : String(error) }),
+                        (error: unknown) => ({ items: [] as SolutionSummary[], error: messageOf(error) }),
                     ),
                 ]);
                 if (isStale()) return;
                 set({ status: "ready", environment, catalog, solutions: solutions.items, solutionsError: solutions.error });
             } catch (error) {
                 if (isStale()) return;
-                set({ status: "error", error: error instanceof Error ? error.message : String(error) });
+                set({ status: "error", error: messageOf(error) });
             }
         },
         setQuery(query) {
@@ -129,12 +131,12 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
             }
             set({ solution: { id, status: "loading" } });
             try {
-                const tables = await loadSolutionTables(client, id, store.getState().catalog);
+                const tables = await loadSolutionTables(client, id, get().catalog);
                 if (thisPick !== latestSolutionPick) return;
                 solutionTables.set(id, tables);
                 set({ solution: { id, status: "ready", tables } });
             } catch (error) {
-                if (thisPick === latestSolutionPick) set({ solution: { id, status: "error", error: error instanceof Error ? error.message : String(error) } });
+                if (thisPick === latestSolutionPick) set({ solution: { id, status: "error", error: messageOf(error) } });
             }
         },
         async select(table) {
@@ -153,7 +155,7 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
                 const data = await details.get(table);
                 if (isCurrent()) set({ detail: { status: "ready", table, data } });
             } catch (error) {
-                if (isCurrent()) set({ detail: { status: "error", table, error: error instanceof Error ? error.message : String(error) } });
+                if (isCurrent()) set({ detail: { status: "error", table, error: messageOf(error) } });
             }
         },
         setColumnQuery(columnQuery) {
@@ -163,18 +165,16 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
             set({ columnFilter });
         },
     }));
-    return store;
 }
 
-/** The tables of the picked solution once they are known; null while the list is not narrowed (or cannot be yet). */
-function inSolution(state: Pick<ExplorerState, "solution">): ReadonlySet<string> | null {
-    return state.solution?.status === "ready" ? state.solution.tables : null;
-}
-
-/** Tables of the environment the explorer works with: intersect tables hidden, narrowed to the picked solution. */
+/**
+ * Tables of the environment the explorer works with: intersect tables hidden, narrowed to the picked solution.
+ * While the tables of the solution are loading or could not be read there are none, so counts never show the unfiltered numbers.
+ */
 function usableTables(state: Pick<ExplorerState, "catalog" | "solution">): TableSummary[] {
-    const members = inSolution(state);
-    return state.catalog.filter((t) => !t.isIntersect && (!members || members.has(t.logicalName)));
+    const { solution } = state;
+    if (solution && solution.status !== "ready") return [];
+    return state.catalog.filter((t) => !t.isIntersect && (!solution || solution.tables.has(t.logicalName)));
 }
 
 /** Tables shown in the explorer: intersect tables hidden, solution, filter and search applied. */

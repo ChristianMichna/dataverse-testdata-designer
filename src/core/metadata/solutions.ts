@@ -18,7 +18,10 @@ export async function loadSolutions(client: DataverseClient): Promise<SolutionSu
         .map(toSolution)
         .filter((s) => s.uniqueName !== "Default")
         .sort(
-            (a, b) => Number(a.isManaged) - Number(b.isManaged) || a.displayName.localeCompare(b.displayName, "de") || a.uniqueName.localeCompare(b.uniqueName),
+            (a, b) =>
+                Number(a.isManaged) - Number(b.isManaged) ||
+                a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base" }) ||
+                a.uniqueName.localeCompare(b.uniqueName),
         );
 }
 

@@ -89,7 +89,11 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                     </button>
                 </div>
             )}
-            {state.status === "ready" && solution?.status === "loading" && <p className="explorer-note">{m.solutionLoading}</p>}
+            {state.status === "ready" && solution?.status === "loading" && (
+                <p className="explorer-note" role="status">
+                    {m.solutionLoading}
+                </p>
+            )}
             {state.status === "ready" && solution?.status === "error" && (
                 <div className="explorer-note" role="alert">
                     <p>{m.solutionFailed}</p>

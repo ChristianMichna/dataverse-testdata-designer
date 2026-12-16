@@ -232,4 +232,60 @@ describe("solution filter", () => {
         await store.getState().load();
         expect(store.getState().solution).toBeNull();
     });
+
+    /** A client that holds back the components of one solution until released. */
+    function gatedClient() {
+        const fake = createFakeDataverseClient();
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        let gatedId = "";
+        const client: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                if (gatedId && url.startsWith("solutioncomponents") && url.includes(gatedId)) await gate;
+                return fake.getJson(url);
+            },
+        };
+        return { client, release, gate: (id: string) => (gatedId = id) };
+    }
+
+    it("drops a solution that answers after the environment was reloaded", async () => {
+        const { client, release, gate } = gatedClient();
+        const store = createExplorerStore(client);
+        await store.getState().load();
+        const a = solutionId(store, "new_anfragen");
+        gate(a);
+        const slow = store.getState().setSolution(a);
+        await store.getState().load();
+        release();
+        await slow;
+        expect(store.getState().solution).toBeNull();
+        expect(listed(store)).toContain("contact");
+    });
+
+    it("drops a solution that answers after the user went back to all tables", async () => {
+        const { client, release, gate } = gatedClient();
+        const store = createExplorerStore(client);
+        await store.getState().load();
+        const a = solutionId(store, "new_anfragen");
+        gate(a);
+        const slow = store.getState().setSolution(a);
+        await store.getState().setSolution(null);
+        release();
+        await slow;
+        expect(store.getState().solution).toBeNull();
+    });
+
+    it("counts no tables while a solution loads or failed, instead of the unfiltered numbers", async () => {
+        const { client, release, gate } = gatedClient();
+        const store = createExplorerStore(client);
+        await store.getState().load();
+        const a = solutionId(store, "new_anfragen");
+        gate(a);
+        const pending = store.getState().setSolution(a);
+        expect(tableCounts(store.getState())).toEqual({ all: 0, custom: 0 });
+        release();
+        await pending;
+        expect(tableCounts(store.getState())).toEqual({ all: 3, custom: 2 });
+    });
 });
