@@ -61,7 +61,10 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
         setHost(button.current?.closest(".app") ?? document.body);
         setOpen(true);
     };
-    const close = () => setOpen(false);
+    const close = () => {
+        search.current = { text: "", at: 0 };
+        setOpen(false);
+    };
     const choose = (index: number) => {
         const option = options[index];
         close();
@@ -85,22 +88,23 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     }, [open]);
 
     useEffect(() => {
-        if (open) document.getElementById(optionId(current))?.scrollIntoView({ block: "nearest" });
-        // optionId only depends on the stable id.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        if (open) list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
     }, [open, current]);
 
     // The list is placed once; anything that moves the page under it (zoom, resize, scrolling) closes it instead.
     useEffect(() => {
         if (!open) return;
         const away = (event: Event) => {
-            if (event.target instanceof Node && list.current?.contains(event.target)) return;
+            if (event.target instanceof Node && (list.current?.contains(event.target) || button.current?.contains(event.target))) return;
             close();
         };
+        // A press on something that keeps the focus (a splitter, say) gives no blur, and may move the button.
+        document.addEventListener("pointerdown", away, true);
         window.addEventListener("resize", away);
         document.addEventListener("wheel", away, { capture: true, passive: true });
         document.addEventListener("scroll", away, true);
         return () => {
+            document.removeEventListener("pointerdown", away, true);
             window.removeEventListener("resize", away);
             document.removeEventListener("wheel", away, true);
             document.removeEventListener("scroll", away, true);
@@ -122,6 +126,7 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     const onKeyDown = (event: KeyboardEvent) => {
         if (event.ctrlKey || event.metaKey || (event.altKey && !event.key.startsWith("Arrow"))) return;
         const last = options.length - 1;
+        if (event.key.length !== 1) search.current = { text: "", at: 0 };
         switch (event.key) {
             case "ArrowDown":
                 show(open ? Math.min(last, current + 1) : selectedIndex);

@@ -190,4 +190,22 @@ describe("dropdown", () => {
             document.removeEventListener("keydown", spy);
         }
     });
+
+    it("does not take a space for part of a word after the user moved on with the arrow keys", async () => {
+        const { user, status } = await setup();
+        status.focus();
+        await user.keyboard("{ArrowDown}E{ArrowDown}{ArrowUp} ");
+        expect(screen.queryByRole("listbox")).toBeNull();
+    });
+
+    it("closes when something else is pressed, also something that keeps the focus", async () => {
+        const { user, status } = await setup();
+        await user.click(status);
+        const splitter = screen.getByRole("separator", { name: "Breite des Tabellen-Explorers" });
+        fireEvent.pointerDown(splitter, { button: 0, pointerId: 1 });
+        expect(screen.queryByRole("listbox")).toBeNull();
+        await user.click(status);
+        fireEvent.pointerDown(screen.getAllByRole("option")[0] as HTMLElement, { button: 0, pointerId: 2 });
+        expect(screen.getByRole("listbox")).toBeTruthy();
+    });
 });
