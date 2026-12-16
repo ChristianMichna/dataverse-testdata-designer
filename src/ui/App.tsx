@@ -5,10 +5,11 @@ import { createExplorerStore } from "../app/explorerStore";
 import { DOCK_HEIGHT, EXPLORER_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
+import { createRunLogStore } from "../app/runLogStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, Preferences } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, LinkOpener, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
@@ -27,8 +28,10 @@ export interface AppProps {
     writer: DataverseWriter;
     files: FileStore;
     clipboard: Clipboard;
-    /** Where the sizes of the work areas are remembered; without it they start at the defaults every time. */
+    /** Where the sizes of the work areas and the run log are remembered; without it they start empty every time. */
     preferences?: Preferences;
+    /** Opens the records of the run log in the environment; without it they are listed as plain names. */
+    links?: LinkOpener;
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
@@ -40,17 +43,20 @@ export interface AppProps {
 const MAIN_COLUMN_MIN_WIDTH = 320;
 const MAIN_COLUMN_RESERVE = 200;
 
-export function App({ client, writer, files, clipboard, preferences, invocation, hostMode, locale }: AppProps) {
-    const { explorer, plan, run, agent, layout } = useMemo(() => {
+export function App({ client, writer, files, clipboard, preferences, links, invocation, hostMode, locale }: AppProps) {
+    const { explorer, plan, run, log, agent, layout } = useMemo(() => {
         const details = createTableDetails(client, CATALOGS[locale].languageCode);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
+        // The log follows the run store from here on, so it is created before the agent session that waits for it.
+        const log = createRunLogStore({ preferences, client, run });
         return {
             explorer: createExplorerStore(client, CATALOGS[locale].languageCode, details),
             layout: createLayoutStore(preferences),
             plan,
             run,
-            agent: createAgentSession({ host: invocation, plan, run, client, now: () => new Date() }),
+            log,
+            agent: createAgentSession({ host: invocation, plan, run, log, client, now: () => new Date() }),
         };
     }, [client, writer, files, invocation, locale, preferences]);
     const explorerWidth = useStore(layout, (s) => s.explorerWidth);
@@ -69,6 +75,10 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
         void layout.getState().restore();
         return () => layout.getState().flush();
     }, [layout]);
+
+    useEffect(() => {
+        void log.getState().load();
+    }, [log]);
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);
 
@@ -128,7 +138,7 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
                             onChange={(h) => layout.getState().setDockHeight(h)}
                             onReset={() => layout.getState().resetDockHeight()}
                         />
-                        <Dock store={explorer} plan={plan} run={run} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
+                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} links={links} issues={issues} tab={tab} onTab={setTab} />
                     </div>
                 </div>
             </div>

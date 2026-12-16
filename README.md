@@ -42,7 +42,9 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 
 - **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
   solution, changes no schema and writes no configuration.
-- **On your machine:** nothing, except the plan files you save yourself.
+- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas and the log of your last 20 runs
+  (run id, time, environment, the ids and names of the records each run created and error messages, which can quote values; never other column values or tokens).
+  The tab "Recent runs" shows it.
 - **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
 - **Network and data:** all requests go through the ToolBox host's Dataverse connection. The tool has no backend,
   sends no telemetry, calls no external endpoints and never reads or stores access tokens. Fonts are bundled.

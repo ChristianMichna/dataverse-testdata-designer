@@ -7,6 +7,7 @@ import { createStore } from "zustand/vanilla";
 import { errorAnswer, readAgentPlan, runAgentTool, runAnswer, type AgentToolResult } from "../core/agent";
 import type { DataverseClient, InvocationHost } from "../core/ports";
 import type { PlanStore } from "./planStore";
+import type { RunLogStore } from "./runLogStore";
 import type { RunStore } from "./runStore";
 
 export interface AgentSessionState {
@@ -29,14 +30,32 @@ interface AgentSessionDeps {
     host: InvocationHost;
     plan: PlanStore;
     run: RunStore;
+    /** The run is in the log before the AI gets its answer, because the answer closes the window. */
+    log: RunLogStore;
+    /** Longest wait for the log before the AI is answered anyway; the answer matters more than the log. */
+    logWaitMs?: number;
     client: DataverseClient;
     now: () => Date;
+}
+
+/** Resolves when `work` does or after `ms`, whichever comes first, and leaves no timer behind. */
+async function atMost(work: Promise<void>, ms: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+    });
+    try {
+        // The AI's answer must not depend on the log: whatever the log does, the race ends.
+        await Promise.race([work.catch(() => undefined), timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The props of App must stay the same for the life of the tool window: a second session would launch again. */
-export function createAgentSession({ host, plan, run, client, now }: AgentSessionDeps) {
+export function createAgentSession({ host, plan, run, log, logWaitMs = 5000, client, now }: AgentSessionDeps) {
     let opened = false;
 
     return createStore<AgentSessionState>()((set, get) => {
@@ -63,7 +82,8 @@ export function createAgentSession({ host, plan, run, client, now }: AgentSessio
                     void answer(errorAnswer(new Error(error ?? "The run did not start.")));
                     return;
                 }
-                void answer(runAnswer({ scenario: ran.scenario, tables: ran.tables, runId, result, created: records, failures, error }));
+                const finished = runAnswer({ scenario: ran.scenario, tables: ran.tables, runId, result, created: records, failures, error });
+                void atMost(log.getState().flush(), logWaitMs).then(() => answer(finished));
             });
         }
 

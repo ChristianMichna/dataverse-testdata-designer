@@ -7,10 +7,12 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { createAgentSession } from "../../src/app/agentSession";
 import { createPlanStore } from "../../src/app/planStore";
+import { createRunLogStore } from "../../src/app/runLogStore";
 import { createRunStore } from "../../src/app/runStore";
 import { createTableDetails } from "../../src/app/tableDetails";
-import type { InvocationHost } from "../../src/core/ports";
+import type { InvocationHost, Preferences } from "../../src/core/ports";
 import { memoryFiles } from "../support/memoryFiles";
+import { memoryPreferences } from "../support/memoryPreferences";
 
 const now = new Date("2026-12-16T09:00:00Z");
 
@@ -23,7 +25,7 @@ const plan = {
     edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
 };
 
-function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false) {
+function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false, saving: Preferences | null = null) {
     const client = createFakeDataverseClient();
     const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
     const runStore = createRunStore(writer, planStore, () => now);
@@ -36,8 +38,12 @@ function setup(launch: Record<string, unknown> | null, writer = createFakeDatave
             return Promise.resolve();
         },
     };
-    const session = createAgentSession({ host, plan: planStore, run: runStore, client, now: () => now });
-    return { session, planStore, runStore, writer, answers };
+    const { preferences, saved: values } = memoryPreferences();
+    const log = createRunLogStore({ preferences: saving ?? preferences, client, run: runStore });
+    const session = createAgentSession({ host, plan: planStore, run: runStore, log, logWaitMs: 50, client, now: () => now });
+    /** The answer goes back once the run is in the log, so it arrives a moment after the run ends. */
+    const answered = () => expect.poll(() => answers.length).toBeGreaterThan(0);
+    return { session, planStore, runStore, writer, answers, log, values, answered };
 }
 
 describe("an AI launches the tool", () => {
@@ -61,9 +67,10 @@ describe("an AI launches the tool", () => {
     });
 
     it("hands the result of the run back: counts, ids per card, and the cleanup queries of the run", async () => {
-        const { session, runStore, writer, answers } = setup({ action: "run", plan });
+        const { session, runStore, writer, answers, answered } = setup({ action: "run", plan });
         await session.getState().open();
         await runStore.getState().start();
+        await answered();
         expect(answers).toHaveLength(1);
         const [answer] = answers as [{ status: string; result: Record<string, unknown> }];
         const runId = runStore.getState().runId ?? "";
@@ -86,9 +93,10 @@ describe("an AI launches the tool", () => {
             create: (table: string, record: Record<string, unknown>) =>
                 table === "new_anfrage" ? Promise.reject(new Error("Business rule failed")) : writer.create(table, record),
         };
-        const { session, runStore, answers } = setup({ action: "run", plan }, failing);
+        const { session, runStore, answers, answered } = setup({ action: "run", plan }, failing);
         await session.getState().open();
         await runStore.getState().start();
+        await answered();
         const result = (answers[0] as { result: { created: number; failed: number; failures: Array<{ node: string; message: string }> } }).result;
         expect([result.created, result.failed]).toEqual([2, 4]);
         expect(result.failures.map((f) => [f.node, f.message])).toEqual(Array(4).fill(["n2", "Business rule failed"]));
@@ -118,6 +126,30 @@ describe("an AI launches the tool", () => {
         expect(planStore.getState().scenario.nodes).toEqual([]);
     });
 
+    it("saves the run in the run log before the AI is answered, because the answer closes the window", async () => {
+        const { session, runStore, values, answers, log } = setup({ action: "run", plan });
+        const answeredWith: unknown[] = [];
+        runStore.subscribe((state) => {
+            if (state.status === "finished") answeredWith.push(values.get("runLog"));
+        });
+        await session.getState().open();
+        await runStore.getState().start();
+        await expect.poll(() => answers.length).toBe(1);
+        expect(log.getState().entries).toHaveLength(1);
+        expect(values.get("runLog")).toEqual([expect.objectContaining({ runId: runStore.getState().runId, created: 6 })]);
+        // Nothing was saved yet when the run finished: the answer really waited for the save.
+        expect(answeredWith).toEqual([undefined]);
+    });
+
+    it("answers the AI even when the run log cannot be saved in time", async () => {
+        const stuck: Preferences = { get: () => Promise.resolve(undefined), set: () => new Promise(() => undefined) };
+        const { session, runStore, answers } = setup({ action: "run", plan }, createFakeDataverseWriter(), false, stuck);
+        await session.getState().open();
+        await runStore.getState().start();
+        await expect.poll(() => answers.length).toBe(1);
+        expect(answers[0]).toMatchObject({ status: "success" });
+    });
+
     it("answers describe and check in the window as well, in case the agent asked for a windowed run", async () => {
         const { session, answers } = setup({ action: "describe", search: "kontakt" });
         await session.getState().open();
@@ -128,19 +160,20 @@ describe("an AI launches the tool", () => {
     it("cannot be discarded once the user started the run: the AI still gets the result", async () => {
         const writer = createFakeDataverseWriter();
         const release = writer.hold();
-        const { session, runStore, answers } = setup({ action: "run", plan }, writer);
+        const { session, runStore, answers, answered } = setup({ action: "run", plan }, writer);
         await session.getState().open();
         const running = runStore.getState().start();
         await session.getState().decline();
         expect(session.getState().status).toBe("running");
         release();
         await running;
+        await answered();
         expect(answers).toHaveLength(1);
         expect(answers[0]).toMatchObject({ status: "success", result: { created: 6 } });
     });
 
     it("tells what exists when the run breaks off with an error, so the AI can point to the cleanup", async () => {
-        const { session, planStore, runStore, answers } = setup({ action: "run", plan });
+        const { session, planStore, runStore, answers, answered } = setup({ action: "run", plan });
         await session.getState().open();
         const { scenario, tables } = planStore.getState();
         // The executor itself fails after one record was created (not a record failing, which the run reports).
@@ -149,9 +182,10 @@ describe("an AI launches the tool", () => {
             status: "running",
             runId: "ABCDE",
             ran: { scenario, tables },
-            records: [{ nodeId: "n1", number: 1, outcome: "created", id: "id-1" }],
+            records: [{ nodeId: "n1", number: 1, name: null, outcome: "created", id: "id-1" }],
         });
         runStore.setState({ status: "finished", error: "Out of memory", result: null });
+        await answered();
         expect(answers).toEqual([
             {
                 status: "error",
@@ -175,10 +209,12 @@ describe("an AI launches the tool", () => {
     it("shows a launch that cannot be read instead of failing silently", async () => {
         const client = createFakeDataverseClient();
         const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
+        const run = createRunStore(createFakeDataverseWriter(), planStore, () => now);
         const session = createAgentSession({
             host: { getLaunch: () => Promise.reject(new Error("No launch context.")), returnData: () => Promise.resolve() },
             plan: planStore,
-            run: createRunStore(createFakeDataverseWriter(), planStore, () => now),
+            run,
+            log: createRunLogStore({ preferences: memoryPreferences().preferences, client, run }),
             client,
             now: () => now,
         });

@@ -11,6 +11,7 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import type { Collection } from "../../src/core/plan";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
+import { memoryLinks } from "../support/memoryLinks";
 import { memoryClipboard } from "../support/memoryClipboard";
 
 async function setup() {
@@ -25,6 +26,7 @@ async function setup() {
             locale="de"
             files={files}
             clipboard={memoryClipboard().clipboard}
+            links={memoryLinks().links}
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });

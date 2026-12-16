@@ -64,7 +64,7 @@ export const en = {
     dock: {
         label: "Dock",
         tabsLabel: "Dock tabs",
-        tabs: { fields: "Fields", problems: "Problems", preview: "Data preview", run: "Run", cleanup: "Cleanup" },
+        tabs: { fields: "Fields", problems: "Problems", preview: "Data preview", run: "Run", runLog: "Recent runs", cleanup: "Cleanup" },
     },
     fields: {
         pickTable: "Pick a table on the left to see its fields.",
@@ -173,6 +173,24 @@ export const en = {
         recentLabel: "Created last",
         skipped: "skipped because a linked record is missing.",
         statusNotSet: (reason: string) => `created, but status not set: ${reason}`,
+    },
+    runLog: {
+        empty: "No run yet. After the first run you find here what it created.",
+        listLabel: "Recent runs",
+        title: (id: string) => `Run ${id}`,
+        time: (at: Date) => at.toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" }),
+        outcomes: { done: "Done", aborted: "Aborted", error: "Interrupted" },
+        unknownEnvironment: "Environment unknown",
+        created: (n: number) => `${n} created`,
+        failed: (n: number) => `${n} failed`,
+        skipped: (n: number) => `${n} skipped`,
+        interrupted: (reason: string) => `The run was interrupted: ${reason}`,
+        status: (status: string) => `Status: ${status}`,
+        openRecord: (name: string) => `Open ${name} in Dynamics`,
+        more: (n: number) => `and ${n} more`,
+        loadFailed: (reason: string) => `The saved runs could not be read; new runs are listed for this session only: ${reason}`,
+        openFailed: (reason: string) => `The record could not be opened: ${reason}`,
+        saveFailed: (reason: string) => `The run log could not be saved and will be gone after a restart: ${reason}`,
     },
     agent: {
         label: "Note from the AI",

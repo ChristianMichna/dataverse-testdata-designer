@@ -47,7 +47,7 @@ export function RunPanel({ run, labels }: RunPanelProps) {
                 {state.failures.length > 0 && (
                     <ul className="problems" aria-label={m.failuresLabel}>
                         {state.failures.map((event) => (
-                            <li key={`${event.nodeId}#${String(event.number)}`} className="problem">
+                            <li key={`${event.nodeId}#${String(event.number)}`} className="problem static">
                                 <Icon name="alert" size={14} />
                                 <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event, m)}
                             </li>

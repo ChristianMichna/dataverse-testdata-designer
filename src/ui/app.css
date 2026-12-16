@@ -857,6 +857,145 @@
         }
     }
 
+    .runlog {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        & > li {
+            border-bottom: 1px solid var(--line-2);
+        }
+    }
+
+    .runlog-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 14px;
+        width: 100%;
+        padding: 8px 14px;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+
+        &:focus-visible {
+            /* The dock scrolls, so an outside ring would be cut off at the edges. */
+            outline-offset: -2px;
+        }
+
+        &::before {
+            content: "";
+            flex: none;
+            align-self: center;
+            width: 6px;
+            height: 6px;
+            border-right: 1.5px solid var(--muted);
+            border-bottom: 1.5px solid var(--muted);
+            transform: rotate(-45deg);
+        }
+
+        &[aria-expanded="true"]::before {
+            transform: rotate(45deg);
+        }
+
+        &:hover {
+            background: var(--surface-2);
+
+            &::before {
+                border-color: var(--ink);
+            }
+        }
+    }
+
+    .runlog-id {
+        font-family: var(--font-mono);
+        font-weight: 600;
+    }
+
+    .runlog-trouble {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--accent);
+    }
+
+    .runlog-body {
+        padding-bottom: 8px;
+    }
+
+    .runlog-note {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        padding: 4px 14px;
+        color: var(--accent);
+    }
+
+    .runlog-card {
+        padding: 6px 14px 0;
+
+        & h3 {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            margin: 0 0 4px;
+            font-family: var(--font-head);
+            font-size: 14px;
+            font-weight: 600;
+
+            & .count {
+                color: var(--muted);
+                font-weight: 400;
+            }
+        }
+
+        & ul {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        & li {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-height: 28px;
+        }
+
+        /* One name column, so the ids line up across rows. */
+        & li > :first-child {
+            flex: 0 1 36ch;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        & .linklike {
+            padding: 0;
+            border: 0;
+            background: transparent;
+            color: var(--ink);
+            font: inherit;
+            text-align: left;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        & code {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--muted);
+        }
+    }
+
+    .runlog-status,
+    .runlog-more {
+        color: var(--muted);
+        font-weight: 400;
+    }
+
     .confirm:modal {
         width: min(440px, calc(100vw - 32px));
         padding: 20px;
@@ -978,6 +1117,14 @@
 
         &:hover {
             background: var(--surface-2);
+        }
+    }
+
+    .problem.static {
+        cursor: default;
+
+        &:hover {
+            background: transparent;
         }
     }
 

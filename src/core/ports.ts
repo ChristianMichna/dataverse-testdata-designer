@@ -63,6 +63,14 @@ export interface Preferences {
     set(key: string, value: unknown): Promise<void>;
 }
 
+/**
+ * Opens a web address for the user, in the browser the host uses for the active connection. After the user
+ * switches connections, a link into another environment opens in the wrong browser profile and may ask for a sign-in.
+ */
+export interface LinkOpener {
+    open(url: string): Promise<void>;
+}
+
 /** The system clipboard, e.g. for the cleanup FetchXML. */
 export interface Clipboard {
     copyText(text: string): Promise<void>;
