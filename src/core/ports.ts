@@ -38,6 +38,14 @@ export interface DataverseWriter {
     /** Creates a record and returns its id. */
     create(table: string, record: Record<string, unknown>): Promise<string>;
     update(table: string, id: string, record: Record<string, unknown>): Promise<void>;
+    /** Runs a Dataverse action such as WinOpportunity; bound actions name their record. */
+    execute(action: ActionRequest): Promise<void>;
+}
+
+export interface ActionRequest {
+    name: string;
+    bound?: { table: string; id: string };
+    parameters: Record<string, unknown>;
 }
 
 /** Collections are exported and imported through file dialogs. Both return null when the user cancels. */

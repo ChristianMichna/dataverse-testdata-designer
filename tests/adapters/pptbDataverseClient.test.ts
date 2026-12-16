@@ -36,7 +36,7 @@ describe("PPTB Dataverse client", () => {
         expect(urls).toEqual(["EntityDefinitions?$select=LogicalName"]);
     });
 
-    it("creates and updates through the host and returns the id the host reports", async () => {
+    it("creates, updates and runs actions through the host and returns the id the host reports", async () => {
         const calls: unknown[][] = [];
         const writer = createPptbDataverseWriter({
             create: (...args: unknown[]) => {
@@ -47,12 +47,27 @@ describe("PPTB Dataverse client", () => {
                 calls.push(["update", ...args]);
                 return Promise.resolve();
             },
+            execute: (...args: unknown[]) => {
+                calls.push(["execute", ...args]);
+                return Promise.resolve({});
+            },
         });
         const id = await writer.create("account", { name: "TDG-ABCDE-Firma" });
         await writer.update("account", id, { statecode: 1, statuscode: 2 });
+        await writer.execute({ name: "QualifyLead", bound: { table: "lead", id }, parameters: { CreateAccount: false } });
         expect(calls).toEqual([
             ["create", "account", { name: "TDG-ABCDE-Firma" }],
             ["update", "account", "c0ffee00-0000-0000-0000-000000000001", { statecode: 1, statuscode: 2 }],
+            [
+                "execute",
+                {
+                    operationName: "QualifyLead",
+                    operationType: "action",
+                    entityName: "lead",
+                    entityId: "c0ffee00-0000-0000-0000-000000000001",
+                    parameters: { CreateAccount: false },
+                },
+            ],
         ]);
     });
 });

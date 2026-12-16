@@ -5,7 +5,7 @@
  * and status reasons that belong to their state. The write contract (tests/contract) runs
  * the same assertions against this fake and a live environment.
  */
-import type { DataverseWriter } from "../../core/ports";
+import type { ActionRequest, DataverseWriter } from "../../core/ports";
 import { demoEnvironment, type RawEnvironment } from "./fixtures/demoEnvironment";
 
 type Json = Record<string, unknown>;
@@ -18,7 +18,9 @@ interface FakeRecord {
 }
 
 interface FakeRequest {
-    method: "create" | "update";
+    method: "create" | "update" | "execute";
+    /** For actions the message name, e.g. WinOpportunity. */
+    name?: string;
     table: string;
     values: Json;
 }
@@ -39,6 +41,20 @@ const EDM_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const EDM_DATE_TIME_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 /** The state a new record starts in. */
 const INITIAL_STATE = 0;
+
+/** Dataverse's close messages: the table they close, the parameter carrying the close activity, the state they set and the state they need. */
+const CLOSE_MESSAGES: Record<string, { table: string; parameter: string; state: number; from: number }> = {
+    CancelSalesOrder: { table: "salesorder", parameter: "OrderClose", state: 2, from: 0 },
+    FulfillSalesOrder: { table: "salesorder", parameter: "OrderClose", state: 3, from: 0 },
+    WinQuote: { table: "quote", parameter: "QuoteClose", state: 2, from: 1 },
+    CloseQuote: { table: "quote", parameter: "QuoteClose", state: 3, from: 1 },
+    WinOpportunity: { table: "opportunity", parameter: "OpportunityClose", state: 1, from: 0 },
+    LoseOpportunity: { table: "opportunity", parameter: "OpportunityClose", state: 2, from: 0 },
+    CloseIncident: { table: "incident", parameter: "IncidentResolution", state: 1, from: 0 },
+};
+
+/** States an update cannot set; only their message reaches them. */
+const MESSAGE_ONLY_STATES: Record<string, number[]> = { salesorder: [2, 3, 4], quote: [2, 3], opportunity: [1, 2], incident: [1] };
 
 export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment): FakeDataverseWriter {
     const records = new Map<string, FakeRecord>();
@@ -99,11 +115,53 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             throw new Error(`${String(reason)} is not a valid status code for state code ${String(state)} on ${table}.`);
     }
 
-    function receive(method: FakeRequest["method"], table: string, values: Json) {
-        requests.push({ method, table, values });
+    function takeFailure(method: FakeRequest["method"], table: string) {
         const failure = failures.findIndex((f) => f.table === table && f.method === method);
         if (failure >= 0) throw new Error(failures.splice(failure, 1)[0]?.message);
+    }
+
+    function receive(method: "create" | "update", table: string, values: Json) {
+        requests.push({ method, table, values });
+        takeFailure(method, table);
         checkValues(table, values);
+    }
+
+    function existing(table: string, id: unknown) {
+        const record = records.get(String(id));
+        if (record?.table !== table) throw new Error(`${table} With Id = ${String(id)} Does Not Exist`);
+        return record;
+    }
+
+    /** Moves a record into a state through a message: it must be in `from`, and the reason must belong to the state. */
+    function close(table: string, id: string, from: number, state: number, reason: unknown) {
+        const record = existing(table, id);
+        if (record.state !== from) throw new Error(`The ${table} must be in state ${String(from)} for this message.`);
+        checkStatus(table, state, reason);
+        const fallback = defaultReason(table, state);
+        records.set(id, { ...record, state, reason: typeof reason === "number" ? reason : fallback });
+    }
+
+    const defaultReason = (table: string, state: number) => {
+        const stateAttribute = attributes(table).find((a) => a.LogicalName === "statecode") as
+            { OptionSet?: { Options: Array<{ Value: number; DefaultStatus: number }> } } | undefined;
+        return stateAttribute?.OptionSet?.Options.find((o) => o.Value === state)?.DefaultStatus ?? null;
+    };
+
+    function runAction({ name, bound, parameters }: ActionRequest) {
+        const closing = CLOSE_MESSAGES[name];
+        if (closing) {
+            const activity = parameters[closing.parameter] as Json | undefined;
+            const bind = activity?.[`${closing.table}id${BIND}`];
+            const id = typeof bind === "string" ? /\(([0-9a-f-]{36})\)$/.exec(bind)?.[1] : undefined;
+            if (!activity?.["@odata.type"] || !id) throw new Error(`${name} needs ${closing.parameter} with @odata.type and the ${closing.table} it closes.`);
+            close(closing.table, id, closing.from, closing.state, parameters.Status);
+        } else if (name === "QualifyLead" && bound?.table === "lead") {
+            close("lead", bound.id, INITIAL_STATE, 1, parameters.Status);
+        } else if (name === "ConvertSalesOrderToInvoice") {
+            close("salesorder", String(parameters.SalesOrderId), INITIAL_STATE, 4, undefined);
+        } else {
+            throw new Error(`Resource not found for the segment '${name}'.`);
+        }
     }
 
     return {
@@ -126,12 +184,20 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             records.set(id, { table, values, state, reason: typeof values.statuscode === "number" ? values.statuscode : null });
             return id;
         },
+        async execute(action) {
+            await Promise.resolve();
+            const table = action.bound?.table ?? CLOSE_MESSAGES[action.name]?.table ?? (action.name === "ConvertSalesOrderToInvoice" ? "salesorder" : "");
+            requests.push({ method: "execute", name: action.name, table, values: action.parameters });
+            takeFailure("execute", table);
+            runAction(action);
+        },
         async update(table, id, values) {
             await Promise.resolve();
             receive("update", table, values);
-            const record = records.get(id);
-            if (record?.table !== table) throw new Error(`${table} With Id = ${id} Does Not Exist`);
+            const record = existing(table, id);
             const state = typeof values.statecode === "number" ? values.statecode : record.state;
+            if (state !== record.state && MESSAGE_ONLY_STATES[table]?.includes(state))
+                throw new Error(`The state ${String(state)} of ${table} can only be set by its message.`);
             checkStatus(table, state, values.statuscode);
             const reason = typeof values.statuscode === "number" ? values.statuscode : record.reason;
             records.set(id, { ...record, values: { ...record.values, ...values }, state, reason });

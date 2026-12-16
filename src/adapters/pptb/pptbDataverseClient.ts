@@ -22,14 +22,17 @@ export function createPptbDataverseClient(dataverse: DataverseHost, toolbox: Too
     };
 }
 
-/** DataverseWriter on the host's create and update, which both PPTB hosts offer. */
-export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "create" | "update">): DataverseWriter {
+/** DataverseWriter on the host's create, update and execute, which both PPTB hosts offer. */
+export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "create" | "update" | "execute">): DataverseWriter {
     return {
         async create(table, record) {
             return (await dataverse.create(table, record)).id;
         },
         async update(table, id, record) {
             await dataverse.update(table, id, record);
+        },
+        async execute({ name, bound, parameters }) {
+            await dataverse.execute({ operationName: name, operationType: "action", entityName: bound?.table, entityId: bound?.id, parameters });
         },
     };
 }

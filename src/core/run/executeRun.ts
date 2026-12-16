@@ -6,8 +6,9 @@
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
-import { buildPlan, type PlanNode, type Scenario } from "../plan";
+import { buildPlan, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
 import type { DataverseWriter } from "../ports";
+import { statusSteps } from "./statusSteps";
 
 interface RecordRef {
     nodeId: string;
@@ -42,7 +43,7 @@ export interface RunOptions {
 
 /** Requests in flight at once: fast enough for test data, gentle on the service protection limits. */
 const PARALLEL_REQUESTS = 4;
-/** The state every new record starts in (Active or Open). Other states need an update after the create. */
+/** The state every new record starts in (Active or Open). Other states need an update or an action after the create. */
 const INITIAL_STATE = 0;
 
 const keyOf = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
@@ -119,7 +120,15 @@ export async function executeRun(
             const statusOnCreate = status?.state === INITIAL_STATE ? { statuscode: status.reason } : {};
             id = await writer.create(node.table, { ...webApiValues(record.values, detail), ...links, ...statusOnCreate });
             ids.set(keyOf(ref), id);
-            if (status && status.state !== INITIAL_STATE) await writer.update(node.table, id, { statecode: status.state, statuscode: status.reason });
+            if (status && status.state !== INITIAL_STATE) {
+                const prefix = prefixColumn(detail);
+                const subject = prefix ? String(record.values[prefix]) : runPrefix(runId);
+                const entitySet = detail.table.entitySetName;
+                for (const step of statusSteps({ table: node.table, entitySet, id, status, subject })) {
+                    if (step.kind === "update") await writer.update(node.table, id, step.values);
+                    else await writer.execute(step.action);
+                }
+            }
             return { ...ref, outcome: "created", id };
         } catch (error) {
             return { ...ref, outcome: "failed", id, message: messageOf(error) };
