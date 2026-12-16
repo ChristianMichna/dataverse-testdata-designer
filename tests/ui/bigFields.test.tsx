@@ -82,4 +82,15 @@ describe("fields tab with hundreds of columns", () => {
         await user.tab();
         expect(within(grid).getByRole<HTMLInputElement>("textbox", { name: /Wert für Firmenname/ }).value).toBe("Acme");
     });
+
+    it("keeps a typed value when its row is scrolled out of the window before the field is left", async () => {
+        const { user, grid, list } = await renderWideAccount();
+        await user.click(within(list).getByRole("button", { name: /Firma zur Fläche hinzufügen/ }));
+        await user.type(await within(grid).findByRole("textbox", { name: /Wert für Firmenname/ }), "Acme");
+        scrollToEnd(grid);
+        expect(within(grid).queryByRole("textbox", { name: /Wert für Firmenname/ })).toBeNull();
+        scroller(grid).scrollTop = 0;
+        fireEvent.scroll(scroller(grid));
+        expect(within(grid).getByRole<HTMLInputElement>("textbox", { name: /Wert für Firmenname/ }).value).toBe("Acme");
+    });
 });
