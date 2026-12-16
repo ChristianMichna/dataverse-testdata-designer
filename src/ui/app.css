@@ -520,6 +520,65 @@
         color: var(--muted);
     }
 
+    /* The tool's own dropdown: the closed button is framed by the class of its place (card, fields tab), the list is shared. */
+    .select-trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        text-align: left;
+        cursor: pointer;
+
+        & .select-value {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        & .select-chevron {
+            display: grid;
+            flex: none;
+            color: var(--muted);
+            transform: rotate(90deg);
+        }
+
+        &[aria-expanded="true"] .select-chevron {
+            transform: rotate(-90deg);
+        }
+    }
+
+    .select-menu {
+        position: fixed;
+        z-index: 100;
+        overflow-y: auto;
+        width: max-content;
+        max-width: min(420px, calc(100vw - 16px));
+        padding: 2px 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: var(--shadow-card);
+        font-size: 12px;
+    }
+
+    .select-option {
+        padding: 5px 10px 5px 12px;
+        box-shadow: inset 2px 0 0 transparent;
+        cursor: pointer;
+
+        &[aria-selected="true"] {
+            font-weight: 600;
+            box-shadow: inset 2px 0 0 var(--accent);
+        }
+
+        &[data-active="true"] {
+            background: var(--accent-tint);
+            color: var(--accent-text);
+        }
+    }
+
     /* The compact input of cards and the fields tab; each use only sets its width. */
     .card-input,
     .card-count,
@@ -583,7 +642,7 @@
     }
 
     .card-add {
-        display: block;
+        display: flex;
         width: calc(100% - 16px);
         min-height: 26px;
         margin: 6px 8px 8px;
@@ -1186,6 +1245,32 @@
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--muted);
+    }
+
+    .settings-group {
+        display: grid;
+        gap: 6px;
+        margin: 14px 0;
+        padding: 0;
+        border: 0;
+
+        & legend {
+            margin-bottom: 6px;
+            padding: 0;
+            font-family: var(--font-head);
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        & label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        & input {
+            accent-color: var(--accent);
+        }
     }
 
     .confirm-actions {
