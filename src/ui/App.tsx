@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
+import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
 import { DOCK_HEIGHT, EXPLORER_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { followSelection } from "../app/followSelection";
@@ -57,14 +58,16 @@ export function App({
 }: AppProps) {
     const [locale, setLocale] = useState(initialLocale);
     const [appearance, setAppearance] = useState(initialAppearance);
-    const { details, explorer, plan, run, log, agent, layout } = useMemo(() => {
+    const { details, explorer, plan, run, log, library, agent, layout } = useMemo(() => {
         // Only the start language counts here: a later change moves the names over (see the effect below), the plan stays.
         const details = createTableDetails(client, CATALOGS[initialLocale].languageCode);
         const plan = createPlanStore(details, files, CATALOGS[initialLocale].defaults);
         const run = createRunStore(writer, plan);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
         const log = createRunLogStore({ preferences, client, run });
+        const library = createLibraryStore({ preferences, plan, files, defaults: CATALOGS[initialLocale].defaults });
         return {
+            library,
             details,
             explorer: createExplorerStore(client, details),
             layout: createLayoutStore(preferences),
@@ -105,6 +108,25 @@ export function App({
     useEffect(() => {
         void log.getState().load();
     }, [log]);
+
+    useEffect(() => {
+        void library.getState().load({ quiet: true });
+    }, [library]);
+
+    // Ctrl+S (Cmd+S on a Mac) saves the plan to the library.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+                event.preventDefault();
+                if (event.repeat) return;
+                // A name still being typed is committed when its field loses focus; save after that, not before.
+                if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+                void library.getState().saveCurrent();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [library]);
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);
 
@@ -168,7 +190,7 @@ export function App({
                     <div className="main-column" style={{ "--dock-height": `${dockHeight}px` } as CSSProperties}>
                         <div>
                             <AgentBanner session={agent} />
-                            <PlanBar store={plan} />
+                            <PlanBar store={plan} library={library} />
                         </div>
                         <Canvas store={plan} displayName={displayName} />
                         <Splitter
@@ -182,7 +204,17 @@ export function App({
                             onChange={(h) => layout.getState().setDockHeight(h)}
                             onReset={() => layout.getState().resetDockHeight()}
                         />
-                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
+                        <Dock
+                            store={explorer}
+                            plan={plan}
+                            run={run}
+                            log={log}
+                            library={library}
+                            clipboard={clipboard}
+                            issues={issues}
+                            tab={tab}
+                            onTab={setTab}
+                        />
                     </div>
                 </div>
             </div>
