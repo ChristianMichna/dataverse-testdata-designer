@@ -20,6 +20,7 @@ async function setup() {
             client={createFakeDataverseClient()}
             writer={createFakeDataverseWriter()}
             hostMode="light"
+            locale="de"
             files={files}
             clipboard={memoryClipboard().clipboard}
         />,

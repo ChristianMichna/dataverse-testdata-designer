@@ -1,6 +1,8 @@
 import { useStore } from "zustand";
 import type { RunStore } from "../../app/runStore";
 import type { FailureEvent, RunEvent } from "../../core/run";
+import type { Messages } from "../i18n";
+import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
 
 interface RunPanelProps {
@@ -11,48 +13,48 @@ interface RunPanelProps {
 
 const recordName = (event: RunEvent, labels: Record<string, string>) => `${labels[event.nodeId] ?? event.nodeId} ${String(event.number)}`;
 
-function failureText(event: FailureEvent): string {
-    if (event.outcome === "skipped") return "übersprungen, weil ein verknüpfter Datensatz fehlt.";
-    return event.id ? `angelegt, aber Status nicht gesetzt: ${event.message}` : event.message;
+function failureText(event: FailureEvent, m: Messages["run"]): string {
+    if (event.outcome === "skipped") return m.skipped;
+    return event.id ? m.statusNotSet(event.message) : event.message;
 }
 
-/** The Lauf tab: progress of the current run, every failed or skipped record and the records created last. */
+/** The run tab: progress of the current run, every failed or skipped record and the records created last. */
 export function RunPanel({ run, labels }: RunPanelProps) {
+    const messages = useMessages();
+    const m = messages.run;
     const state = useStore(run);
-    if (state.status === "idle") return <p className="dock-note">Noch kein Lauf. „Lauf starten“ legt die Datensätze der Vorschau an.</p>;
+    if (state.status === "idle") return <p className="dock-note">{m.idle}</p>;
 
-    const phase = state.status === "running" ? "Läuft" : state.error ? "Fehlgeschlagen" : state.result?.aborted ? "Abgebrochen" : "Fertig";
+    const phase = state.status === "running" ? m.phases.running : state.error ? m.phases.failed : state.result?.aborted ? m.phases.aborted : m.phases.done;
     return (
         <>
             <div className="dock-filters">
-                <span className="preview-run">Lauf-ID {state.runId}</span>
+                <span className="preview-run">{messages.preview.runId(state.runId ?? "")}</span>
                 <span className="run-phase">{phase}</span>
-                <span role="status">
-                    {state.created} von {state.total} angelegt
-                </span>
+                <span role="status">{m.progress(state.created, state.total)}</span>
                 {state.status === "running" && (
                     <button type="button" className="btn" onClick={() => state.abort()}>
-                        Lauf abbrechen
+                        {m.abort}
                     </button>
                 )}
             </div>
             <div className="fields-scroll">
                 {state.error && (
                     <p className="dock-note" role="alert">
-                        Der Lauf wurde unterbrochen: {state.error}
+                        {m.interrupted(state.error)}
                     </p>
                 )}
                 {state.failures.length > 0 && (
-                    <ul className="problems" aria-label="Fehler">
+                    <ul className="problems" aria-label={m.failuresLabel}>
                         {state.failures.map((event) => (
                             <li key={`${event.nodeId}#${String(event.number)}`} className="problem">
                                 <Icon name="alert" size={14} />
-                                <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event)}
+                                <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event, m)}
                             </li>
                         ))}
                     </ul>
                 )}
-                <ul className="run-log" aria-label="Zuletzt angelegt">
+                <ul className="run-log" aria-label={m.recentLabel}>
                     {state.recent.map((event) => (
                         <li key={event.id}>
                             <span>{recordName(event, labels)}</span>

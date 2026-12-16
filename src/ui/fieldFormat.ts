@@ -1,76 +1,73 @@
 /**
- * German wording for column metadata in the fields tab. Pure functions, so the
+ * Wording for column metadata in the fields tab. Pure functions, so the
  * table component stays a plain mapping from data to cells.
  */
 import { isRequired, type ColumnInfo, type TableDetail } from "../core/metadata";
+import type { Messages } from "./i18n";
 
 type NameOf = (logicalName: string) => string;
 
-const TEXT_FORMATS: Record<string, string> = { Email: "E-Mail", Phone: "Telefon", Url: "URL", TickerSymbol: "Tickersymbol" };
-const LOOKUP_KIND = { lookup: "Lookup", customer: "Kunde", owner: "Besitzer" } as const;
-const NUMBER_KIND = { integer: "Ganzzahl", bigint: "Große Ganzzahl", decimal: "Dezimalzahl", double: "Gleitkommazahl", money: "Währung" } as const;
-
 const withSize = (label: string, size: number | null) => (size === null ? label : `${label} (${size})`);
 
-/** Short type label, e.g. "Text (50)", "Auswahl (4)" or "Lookup → Kontakt". */
-export function typeLabel(column: ColumnInfo, tableName: NameOf): string {
+/** Short type label, e.g. "Text (50)", "Choice (4)" or "Lookup → Contact". */
+export function typeLabel(column: ColumnInfo, tableName: NameOf, m: Messages): string {
+    const t = m.columnInfo;
     switch (column.type) {
         case "text":
-            return withSize(TEXT_FORMATS[column.format ?? ""] ?? "Text", column.maxLength);
+            return withSize(t.textFormats[column.format ?? ""] ?? t.text, column.maxLength);
         case "memo":
-            return withSize("Mehrzeilig", column.maxLength);
+            return withSize(t.multiline, column.maxLength);
         case "integer":
         case "bigint":
         case "decimal":
         case "double":
         case "money":
-            return NUMBER_KIND[column.type];
+            return t.numberKinds[column.type];
         case "boolean":
-            return "Ja/Nein";
+            return t.boolean;
         case "datetime":
-            return column.dateOnly ? "Datum" : "Datum und Uhrzeit";
+            return column.dateOnly ? t.date : t.dateTime;
         case "choice":
-            return `Auswahl (${column.options.length})`;
+            return t.choice(column.options.length);
         case "choices":
-            return `Mehrfachauswahl (${column.options.length})`;
+            return t.choices(column.options.length);
         case "state":
-            return `Status (${column.options.length})`;
+            return t.state(column.options.length);
         case "status":
-            return `Statusgrund (${column.options.length})`;
+            return t.status(column.options.length);
         case "lookup":
         case "customer":
         case "owner":
-            return `${LOOKUP_KIND[column.type]} → ${column.targets.map(tableName).join(", ")}`;
+            return `${t.lookupKinds[column.type]} → ${column.targets.map(tableName).join(", ")}`;
         case "uniqueidentifier":
-            return "ID";
+            return t.id;
         case "other":
             return column.rawType;
     }
 }
 
-export function requiredLabel(column: ColumnInfo): string {
-    if (isRequired(column)) return "Pflicht";
-    if (column.requiredLevel === "recommended") return "Empfohlen";
+export function requiredLabel(column: ColumnInfo, m: Messages): string {
+    if (isRequired(column)) return m.columnInfo.required;
+    if (column.requiredLevel === "recommended") return m.columnInfo.recommended;
     return "";
 }
 
-const range = (min: number | null, max: number | null) =>
-    min === null || max === null ? "" : `${min.toLocaleString("de-DE")} bis ${max.toLocaleString("de-DE")}`;
+const range = (min: number | null, max: number | null, m: Messages) => (min === null || max === null ? "" : m.columnInfo.range(min, max));
 
 /** The constraints a generator has to respect, in one line. */
-export function detailsLabel(column: ColumnInfo, detail: TableDetail): string {
+export function detailsLabel(column: ColumnInfo, detail: TableDetail, m: Messages): string {
     const parts: string[] = [];
-    if (!column.isValidForCreate) parts.push("nicht beim Anlegen setzbar");
+    if (!column.isValidForCreate) parts.push(m.columnInfo.notSettable);
     switch (column.type) {
         case "integer":
         case "bigint":
-            parts.push(range(column.min, column.max));
+            parts.push(range(column.min, column.max, m));
             break;
         case "decimal":
         case "double":
         case "money":
-            parts.push(range(column.min, column.max));
-            if (column.precision !== null) parts.push(`${column.precision} Nachkommastellen`);
+            parts.push(range(column.min, column.max, m));
+            if (column.precision !== null) parts.push(m.columnInfo.decimals(column.precision));
             break;
         case "boolean":
             parts.push(`${column.trueOption.label} / ${column.falseOption.label}`);

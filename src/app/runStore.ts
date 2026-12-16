@@ -1,6 +1,6 @@
 /**
  * The run of the current plan: starts executeRun with the plan's seed and metadata, keeps the
- * progress for the Lauf tab and lets the user abort. Once a run has started the plan rolls a
+ * progress for the run tab and lets the user abort. Once a run has started the plan rolls a
  * new seed, so the next run gets a new run id and the preview shows the next run.
  */
 import { createStore } from "zustand/vanilla";

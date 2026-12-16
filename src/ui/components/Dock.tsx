@@ -5,6 +5,7 @@ import type { RunStore } from "../../app/runStore";
 import type { Issue } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
+import { useMessages } from "../i18n/useMessages";
 import { FieldsPanel } from "./FieldsPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { CleanupPanel } from "./CleanupPanel";
@@ -27,6 +28,7 @@ interface DockProps {
  * The bottom dock with its tabs. Counts are plain text, the name of the card or table sits on the right.
  */
 export function Dock({ store, plan, run, clipboard, issues, tab, onTab }: DockProps) {
+    const m = useMessages().dock;
     const detail = useStore(store, (s) => s.detail);
     const catalog = useStore(store, (s) => s.catalog);
     const scenario = useStore(plan, (s) => s.scenario);
@@ -43,17 +45,17 @@ export function Dock({ store, plan, run, clipboard, issues, tab, onTab }: DockPr
     const columnCount = detail.status === "ready" ? detail.data.columns.filter((c) => !c.attributeOf).length : null;
 
     const tabs: Array<{ id: DockTab; label: string; count: number | null }> = [
-        { id: "fields", label: "Felder", count: columnCount },
-        { id: "problems", label: "Probleme", count: issues.length },
-        { id: "preview", label: "Datenvorschau", count: null },
-        { id: "run", label: "Lauf", count: null },
-        { id: "cleanup", label: "Aufräumen", count: null },
+        { id: "fields", label: m.tabs.fields, count: columnCount },
+        { id: "problems", label: m.tabs.problems, count: issues.length },
+        { id: "preview", label: m.tabs.preview, count: null },
+        { id: "run", label: m.tabs.run, count: null },
+        { id: "cleanup", label: m.tabs.cleanup, count: null },
     ];
 
     return (
-        <section className="dock" aria-label="Dock">
+        <section className="dock" aria-label={m.label}>
             <div className="dock-bar">
-                <div role="tablist" aria-label="Dock-Reiter">
+                <div role="tablist" aria-label={m.tabsLabel}>
                     {tabs.map((t) => (
                         <button
                             key={t.id}

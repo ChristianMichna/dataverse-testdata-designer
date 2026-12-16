@@ -43,7 +43,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 - Plans are never stored in the repository; they are exported and imported as files.
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
 - Later phase: MCP access so an AI can create test data through tool calls, with changes visible live in the UI.
-- Terminology in the UI is German (Tabelle, Spalte, Verweis, Lauf, Aufräumen).
+- The UI speaks German and English and follows the system language (English as fallback). German terminology: Tabelle, Spalte, Verweis, Lauf, Aufräumen; English: table, column, lookup, run, cleanup.
 
 ## Brand Commitments
 
