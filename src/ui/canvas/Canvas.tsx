@@ -41,6 +41,7 @@ function Flow({ store, displayName }: CanvasProps) {
             stableNodes(
                 scenario.nodes.map((n) => ({
                     id: n.id,
+                    // Must list everything `make` reads; a value missing here would leave the card showing stale data.
                     inputs: [n, n.id === selected, labels, store, displayName, live[n.id]],
                     make: () => ({
                         id: n.id,
