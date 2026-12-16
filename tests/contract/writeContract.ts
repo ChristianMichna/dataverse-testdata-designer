@@ -5,15 +5,18 @@
  *
  * Live runs create a few records with the prefix TDG-CONTR- in standard tables (account, contact,
  * opportunity, task, salesorder, quote, incident, lead) and delete them again afterwards; close
- * activities go with the record they close.
+ * activities go with the record they close. Tests for tables the environment lacks (no Sales or Customer Service
+ * app installed) are skipped with a note and show as skipped, not as passed.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, type TestContext } from "vitest";
 import type { DataverseWriter } from "../../src/core/ports";
 
 export interface WriteTarget {
     writer: DataverseWriter;
     /** Deletes a record the test created. Test support only, the tool itself never deletes. */
     remove(table: string, id: string): Promise<void>;
+    /** Whether the environment has the table. Left out where every table is there (the fake). */
+    hasTable?(table: string): Promise<boolean>;
 }
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,6 +25,15 @@ const MISSING_ID = "00000000-0000-0000-0000-00000000c0de";
 export function describeWriteContract(name: string, createTarget: () => Promise<WriteTarget>): void {
     describe(`Dataverse write contract: ${name}`, () => {
         const created: Array<{ table: string; id: string; target: WriteTarget }> = [];
+
+        /** The target, or a skip with a note when the environment lacks a table the test needs (e.g. no Sales app installed). */
+        async function targetWith(context: TestContext, ...tables: string[]) {
+            const target = await createTarget();
+            for (const table of tables) {
+                if (target.hasTable && !(await target.hasTable(table))) context.skip(`table '${table}' is not installed in this environment`);
+            }
+            return target;
+        }
 
         async function create(target: WriteTarget, table: string, record: Record<string, unknown>) {
             const id = await target.writer.create(table, record);
@@ -61,8 +73,12 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
         it("takes a plain date for a date-only column and UTC date-times for user-local columns", async () => {
             const target = await createTarget();
             expect(await create(target, "contact", { lastname: "TDG-CONTR-Kontakt", birthdate: "1990-05-17" })).toMatch(GUID);
-            expect(await create(target, "opportunity", { name: "TDG-CONTR-Chance", estimatedclosedate: "2026-12-16T00:00:00Z" })).toMatch(GUID);
             expect(await create(target, "task", { subject: "TDG-CONTR-Aufgabe", scheduledend: "2026-12-16T10:30:00Z" })).toMatch(GUID);
+        });
+
+        it("takes a UTC date-time for a user-local date column of an opportunity", async (context) => {
+            const target = await targetWith(context, "opportunity");
+            expect(await create(target, "opportunity", { name: "TDG-CONTR-Chance", estimatedclosedate: "2026-12-16T00:00:00Z" })).toMatch(GUID);
         });
 
         it("rejects a time on a column with the date-only behaviour", async () => {
@@ -92,59 +108,63 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             [`${table}id@odata.bind`]: `/${entitySet}(${id})`,
         });
 
-        it.each([
+        for (const [message, reason] of [
             ["FulfillSalesOrder", 100001],
             ["CancelSalesOrder", 4],
-        ])("closes an order with %s and an order close activity", async (message, reason) => {
-            const target = await createTarget();
-            const order = await create(target, "salesorder", { name: "TDG-CONTR-Auftrag", "customerid_account@odata.bind": await customer(target) });
-            const parameters = { OrderClose: closeActivity("orderclose", "salesorder", "salesorders", order), Status: reason };
-            await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
-        });
+        ] as const)
+            it(`closes an order with ${message} and an order close activity`, async (context) => {
+                const target = await targetWith(context, "salesorder");
+                const order = await create(target, "salesorder", { name: "TDG-CONTR-Auftrag", "customerid_account@odata.bind": await customer(target) });
+                const parameters = { OrderClose: closeActivity("orderclose", "salesorder", "salesorders", order), Status: reason };
+                await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
+            });
 
-        it.each([
-            ["salesorder", "name", 3, 100001],
-            ["salesorder", "name", 2, 4],
-            ["opportunity", "name", 1, 3],
-            ["opportunity", "name", 2, 4],
-            ["incident", "title", 1, 5],
-        ])("rejects an update of %s to state %i, which only its message reaches", async (table, nameColumn, state, reason) => {
-            const target = await createTarget();
-            const customerBind = table === "opportunity" ? {} : { "customerid_account@odata.bind": await customer(target) };
-            const id = await create(target, table, { [nameColumn]: "TDG-CONTR-Sonderstatus", ...customerBind });
-            await expect(target.writer.update(table, id, { statecode: state, statuscode: reason })).rejects.toThrow();
-        });
+        for (const [table, state, reason, nameColumn] of [
+            ["salesorder", 3, 100001, "name"],
+            ["salesorder", 2, 4, "name"],
+            ["opportunity", 1, 3, "name"],
+            ["opportunity", 2, 4, "name"],
+            ["incident", 1, 5, "title"],
+        ] as const)
+            it(`rejects an update of ${table} to state ${state}, which only its message reaches`, async (context) => {
+                const target = await targetWith(context, table);
+                const customerBind = table === "opportunity" ? {} : { "customerid_account@odata.bind": await customer(target) };
+                const id = await create(target, table, { [nameColumn]: "TDG-CONTR-Sonderstatus", ...customerBind });
+                await expect(target.writer.update(table, id, { statecode: state, statuscode: reason })).rejects.toThrow();
+            });
 
-        it.each([
+        for (const [message, reason] of [
             ["WinQuote", 4],
             ["CloseQuote", 5],
-        ])("activates a quote and closes it with %s", async (message, reason) => {
-            const target = await createTarget();
-            const quote = await create(target, "quote", { name: "TDG-CONTR-Angebot", "customerid_account@odata.bind": await customer(target) });
-            await target.writer.update("quote", quote, { statecode: 1 });
-            const parameters = { QuoteClose: closeActivity("quoteclose", "quote", "quotes", quote), Status: reason };
-            await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
-        });
+        ] as const)
+            it(`activates a quote and closes it with ${message}`, async (context) => {
+                const target = await targetWith(context, "quote");
+                const quote = await create(target, "quote", { name: "TDG-CONTR-Angebot", "customerid_account@odata.bind": await customer(target) });
+                await target.writer.update("quote", quote, { statecode: 1 });
+                const parameters = { QuoteClose: closeActivity("quoteclose", "quote", "quotes", quote), Status: reason };
+                await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
+            });
 
-        it.each([
+        for (const [message, reason] of [
             ["WinOpportunity", 3],
             ["LoseOpportunity", 4],
-        ])("closes an opportunity with %s", async (message, reason) => {
-            const target = await createTarget();
-            const opportunity = await create(target, "opportunity", { name: "TDG-CONTR-Chance" });
-            const parameters = { OpportunityClose: closeActivity("opportunityclose", "opportunity", "opportunities", opportunity), Status: reason };
-            await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
-        });
+        ] as const)
+            it(`closes an opportunity with ${message}`, async (context) => {
+                const target = await targetWith(context, "opportunity");
+                const opportunity = await create(target, "opportunity", { name: "TDG-CONTR-Chance" });
+                const parameters = { OpportunityClose: closeActivity("opportunityclose", "opportunity", "opportunities", opportunity), Status: reason };
+                await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
+            });
 
-        it("resolves a case with CloseIncident and a case resolution", async () => {
-            const target = await createTarget();
+        it("resolves a case with CloseIncident and a case resolution", async (context) => {
+            const target = await targetWith(context, "incident");
             const incident = await create(target, "incident", { title: "TDG-CONTR-Fall", "customerid_account@odata.bind": await customer(target) });
             const parameters = { IncidentResolution: closeActivity("incidentresolution", "incident", "incidents", incident), Status: 5 };
             await expect(target.writer.execute({ name: "CloseIncident", parameters })).resolves.toBeUndefined();
         });
 
-        it("qualifies a lead without follow-up records", async () => {
-            const target = await createTarget();
+        it("qualifies a lead without follow-up records", async (context) => {
+            const target = await targetWith(context, "lead");
             const lead = await create(target, "lead", { lastname: "TDG-CONTR-Lead" });
             const parameters = { CreateAccount: false, CreateContact: false, CreateOpportunity: false, Status: 3 };
             await expect(target.writer.execute({ name: "QualifyLead", bound: { table: "lead", id: lead }, parameters })).resolves.toBeUndefined();
