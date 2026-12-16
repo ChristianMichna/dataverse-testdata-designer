@@ -909,15 +909,43 @@
 
     .confirm-card {
         display: flex;
-        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
         width: 100%;
-        padding: 6px 0;
+        padding: 6px 4px;
         border: 0;
         background: none;
         color: inherit;
         font: inherit;
         text-align: left;
+
+        & .count {
+            margin-left: auto;
+        }
+
+        & svg {
+            flex: none;
+            transition: transform 120ms;
+        }
+    }
+
+    button.confirm-card {
         cursor: pointer;
+
+        /* The list scrolls, so an outer focus ring would be clipped. */
+        outline-offset: -2px;
+
+        &:hover {
+            background: var(--surface-2);
+        }
+
+        &[aria-expanded="true"] svg {
+            transform: rotate(90deg);
+        }
+    }
+
+    div.confirm-card {
+        padding-left: 24px;
     }
 
     .confirm-records {

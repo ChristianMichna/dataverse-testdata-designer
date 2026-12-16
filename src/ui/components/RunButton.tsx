@@ -4,8 +4,8 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import type { EnvironmentInfo } from "../../core/ports";
-import { previewRun } from "../../core/generate";
-import { prefixColumn, recordTotals, totalRecords } from "../../core/plan";
+import { recordTotals, totalRecords } from "../../core/plan";
+import { recordNames } from "../recordNames";
 import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
 
@@ -43,19 +43,8 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
     const total = totalRecords(scenario);
     const [before, after] = m.run.confirmBody(total);
-    // The run builds its records with the same function and seed, so these are the names it creates.
-    const names = useMemo(() => {
-        if (!open) return new Map<string, string[]>();
-        const { records } = previewRun(scenario, tables, { seed, now: new Date(), maxPerCard: LISTED_RECORDS });
-        const byCard = new Map<string, string[]>();
-        for (const r of records) {
-            const table = scenario.nodes.find((n) => n.id === r.nodeId)?.table;
-            const detail = table ? tables[table] : undefined;
-            const column = detail && prefixColumn(detail);
-            byCard.set(r.nodeId, [...(byCard.get(r.nodeId) ?? []), column ? String(r.values[column] ?? "") : ""]);
-        }
-        return byCard;
-    }, [open, scenario, tables, seed]);
+    // Cheap (at most 100 records per card), so every card is computed when the dialog opens, not when it expands.
+    const names = useMemo(() => (open ? recordNames(scenario, tables, seed, LISTED_RECORDS) : new Map<string, string[]>()), [open, scenario, tables, seed]);
     const toggle = (id: string) =>
         setExpanded((current) => {
             const next = new Set(current);
@@ -99,16 +88,28 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
                         <ul className="confirm-cards">
                             {scenario.nodes.map((n) => {
                                 const count = totals.get(n.id) ?? 0;
+                                const listed = names.get(n.id);
                                 const isOpen = expanded.has(n.id);
+                                const label = n.alias ? `${labels[n.id]} (${displayName(n.table)})` : labels[n.id];
+                                const row = (
+                                    <>
+                                        <span>{label}</span>
+                                        <span className="count">{count}</span>
+                                    </>
+                                );
                                 return (
                                     <li key={n.id}>
-                                        <button type="button" className="confirm-card" aria-expanded={isOpen} onClick={() => toggle(n.id)}>
-                                            <span>{n.alias ? `${labels[n.id] ?? n.alias} (${displayName(n.table)})` : labels[n.id]}</span>
-                                            <span className="count">{count}</span>
-                                        </button>
-                                        {isOpen && (
+                                        {listed ? (
+                                            <button type="button" className="confirm-card" aria-expanded={isOpen} onClick={() => toggle(n.id)}>
+                                                <Icon name="chevron" size={12} />
+                                                {row}
+                                            </button>
+                                        ) : (
+                                            <div className="confirm-card">{row}</div>
+                                        )}
+                                        {listed && isOpen && (
                                             <ol className="confirm-records">
-                                                {(names.get(n.id) ?? []).map((name, index) => (
+                                                {listed.map((name, index) => (
                                                     <li key={index}>{name}</li>
                                                 ))}
                                                 {count > LISTED_RECORDS && <li className="more">{m.run.more(count - LISTED_RECORDS)}</li>}

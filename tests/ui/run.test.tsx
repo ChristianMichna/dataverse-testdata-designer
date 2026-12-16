@@ -87,6 +87,24 @@ describe("run", () => {
         expect(within(dialog).queryByText(names[0] ?? "")).toBeNull();
     });
 
+    it("lists exactly the names the run then creates", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        await addContacts(150);
+        await user.click(startButton());
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        await user.click(within(dialog).getByRole("button", { name: /Kontakt/ }));
+        const listed = within(dialog)
+            .getAllByRole("listitem")
+            .map((li) => li.textContent)
+            .filter((text) => text.startsWith("TDG-"));
+        await user.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+
+        expect(await screen.findByText("150 von 150 angelegt")).toBeTruthy();
+        const created = [...writer.records.values()].map((r) => String(r.values.lastname));
+        expect(listed).toHaveLength(100);
+        expect(created.slice(0, 100)).toEqual(listed);
+    });
+
     it("lists only the first records of a large card and says how many more there are", async () => {
         const { user, startButton, addContacts } = await setup();
         await addContacts(150);
