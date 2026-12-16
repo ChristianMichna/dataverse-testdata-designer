@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
+import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
 import { App } from "../../src/ui/App";
 import { withManyTables } from "../support/bigEnvironment";
 import { memoryClipboard } from "../support/memoryClipboard";
@@ -34,33 +35,55 @@ async function renderBigApp() {
 }
 
 const rows = (list: HTMLElement) => within(list).getAllByRole("listitem");
-const names = (list: HTMLElement) => rows(list).map((li) => within(li).getAllByRole("button")[0]?.title);
+/** The display names the user reads in the list. */
+const shown = (list: HTMLElement) => rows(list).map((li) => within(li).getAllByRole("button")[0]?.querySelector(".name")?.textContent);
+
+const scrollToEnd = (list: HTMLElement) => {
+    list.scrollTop = 1_000_000;
+    fireEvent.scroll(list);
+};
 
 describe("explorer with thousands of tables", () => {
     it("draws only the rows around the viewport, but counts every table", async () => {
         const { list } = await renderBigApp();
-        expect(rows(list).length).toBeLessThan(150);
-        expect(screen.getByRole("button", { name: /Alle/ }).textContent).toContain(String(TABLES + 14));
+        expect(rows(list).length).toBeLessThan(60);
+        expect(screen.getByRole("button", { name: /Alle/ }).textContent).toContain(String(TABLES + demoEnvironment.entityDefinitions.length - 2));
     });
 
     it("reveals the other tables while scrolling and drops the ones left behind", async () => {
         const { list } = await renderBigApp();
-        expect(names(list)).toContain("contact");
-        list.scrollTop = 1_000_000;
-        fireEvent.scroll(list);
-        expect(names(list)).toContain(`new_zeta${TABLES - 1}`);
-        expect(names(list)).not.toContain("contact");
-        expect(rows(list).length).toBeLessThan(150);
+        expect(shown(list)).toContain("Kontakt");
+        scrollToEnd(list);
+        expect(shown(list)).toContain(`Zeta Table ${TABLES - 1}`);
+        expect(shown(list)).not.toContain("Kontakt");
+        expect(rows(list).length).toBeLessThan(60);
+    });
+
+    it("tells assistive technology how long the list really is and where the drawn rows sit", async () => {
+        const { list } = await renderBigApp();
+        const total = Number(rows(list)[0]?.getAttribute("aria-setsize"));
+        expect(total).toBe(TABLES + demoEnvironment.entityDefinitions.length - 2);
+        scrollToEnd(list);
+        const last = rows(list).at(-1);
+        expect(last?.getAttribute("aria-posinset")).toBe(String(total));
+        expect(Number(rows(list)[0]?.getAttribute("aria-posinset"))).toBeGreaterThan(total - 60);
     });
 
     it("finds a table far outside the viewport by search and starts at the top again", async () => {
         const { user, list } = await renderBigApp();
-        list.scrollTop = 1_000_000;
-        fireEvent.scroll(list);
-        await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "Zeta Table 1234");
-        expect(names(list)).toEqual(["new_zeta1234"]);
-        await user.clear(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
-        expect(names(list)).toContain("account");
+        scrollToEnd(list);
+        const search = screen.getByRole("searchbox", { name: "Tabelle suchen" });
+        await user.type(search, "Zeta Table 1234");
+        expect(shown(list)).toEqual(["Zeta Table 1234"]);
+        await user.clear(search);
+        expect(shown(list)).toContain("Firma");
+    });
+
+    it("starts at the top again when the filter changes", async () => {
+        const { user, list } = await renderBigApp();
+        scrollToEnd(list);
+        await user.click(screen.getByRole("button", { name: /Eigene/ }));
+        expect(shown(list)).toContain("Anfrage");
     });
 
     it("keeps adding a table from the list to the canvas working for rows in the window", async () => {

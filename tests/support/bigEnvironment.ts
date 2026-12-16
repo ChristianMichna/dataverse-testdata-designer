@@ -23,20 +23,3 @@ export function withManyTables(count: number, env: RawEnvironment = demoEnvironm
     );
     return { ...env, entityDefinitions: [...env.entityDefinitions, ...extra], attributes: { ...env.attributes, ...attributes } };
 }
-
-/** The demo environment where `table` gets `count` more columns named "Wide column 0000" … (text, number, choice in turn). */
-export function withWideTable(table: string, count: number, env: RawEnvironment = demoEnvironment): RawEnvironment {
-    const pad = (i: number) => String(i).padStart(4, "0");
-    const wide = Array.from({ length: count }, (_, i) => {
-        const name = `new_wide${pad(i)}`;
-        const display = `Wide column ${pad(i)}`;
-        if (i % 3 === 0) return A.text(name, display, 100);
-        if (i % 3 === 1) return A.integer(name, display, 0, 100);
-        return A.choice(name, display, [
-            [1, "A"],
-            [2, "B"],
-            [3, "C"],
-        ]);
-    });
-    return { ...env, attributes: { ...env.attributes, [table]: [...(env.attributes[table] ?? []), ...wide] } };
-}

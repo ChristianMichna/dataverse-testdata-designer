@@ -109,7 +109,7 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                         ))}
                         <li aria-hidden="true" className="table-spacer" style={{ height: after }} />
                     </ul>
-                    {tables.length === 0 && <p className="explorer-note">{m.noMatch(state.query.trim())}</p>}
+                    {tables.length === 0 && <p className="explorer-note">{m.noMatch(query.trim())}</p>}
                 </>
             )}
         </aside>

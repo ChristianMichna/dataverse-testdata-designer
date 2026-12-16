@@ -7,11 +7,12 @@ function fold(text: string): string {
 
 /**
  * The folded names of each item, kept as long as the item lives. A catalog has thousands of tables and every
- * keystroke searches all of them; folding (Unicode normalising) is the costly part, and the names never change.
+ * keystroke searches all of them; folding (Unicode normalising) is the costly part. Invariant: an item is always
+ * searched with the same `namesOf`, and its names never change (catalog entries and columns are immutable).
  */
-const foldedNames = new WeakMap<object, string[]>();
+const foldedNames = new WeakMap<object, readonly string[]>();
 
-function foldedNamesOf<T extends object>(item: T, namesOf: (item: T) => readonly string[]): string[] {
+function foldedNamesOf<T extends object>(item: T, namesOf: (item: T) => readonly string[]): readonly string[] {
     let folded = foldedNames.get(item);
     if (!folded) {
         folded = namesOf(item).map(fold);

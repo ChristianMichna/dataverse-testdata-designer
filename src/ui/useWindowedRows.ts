@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 
 /** Rows drawn beyond the visible ones on each side, so fast scrolling and Tab never meet an empty edge. */
 const OVERSCAN = 8;
@@ -18,7 +18,8 @@ export interface WindowedRows {
 
 function jumpToTop(el: HTMLElement) {
     el.scrollTop = 0;
-    // Browsers announce the jump themselves; announcing it here too keeps environments without layout in step.
+    // A browser reports the jump with a scroll event a moment later. Reporting it right away moves the window in the
+    // same frame (no frame with the new list at the old position) and keeps environments without layout in step.
     el.dispatchEvent(new Event("scroll"));
 }
 
@@ -28,12 +29,15 @@ function jumpToTop(el: HTMLElement) {
  * visible row, not the scroll offset, so scrolling re-renders once per row and not once per pixel.
  *
  * `resetKey` scrolls back to the top when it changes, as a new search result starts at its first row.
+ * Limits of windowing: a focused row the mouse wheel scrolls far out of the window loses focus, and Shift+Tab
+ * from below lands on the last drawn row, not on the last row of the list.
  */
 export function useWindowedRows(count: number, rowHeight: number, resetKey: unknown): WindowedRows {
     const [container, setContainer] = useState<HTMLElement | null>(null);
     const [view, setView] = useState({ firstRow: 0, viewport: FALLBACK_VIEWPORT });
 
-    // Subscribes while the container is mounted; the callback ref is the one place that knows when that is.
+    // Subscribes while the container is mounted. The callback ref returns its cleanup (React 19), so it is the one
+    // place that knows when to subscribe and when to let go.
     const attach = useCallback(
         (el: HTMLElement | null) => {
             setContainer(el);
@@ -55,7 +59,7 @@ export function useWindowedRows(count: number, rowHeight: number, resetKey: unkn
         [rowHeight],
     );
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (container) jumpToTop(container);
     }, [container, resetKey]);
 
