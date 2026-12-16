@@ -45,6 +45,11 @@ export interface PlanState {
     /** Further scenarios of an imported collection; not shown yet, but written back on export. */
     otherScenarios: Scenario[];
     selected: string | null;
+    /**
+     * The lookups the user opened on each card, in the order they were opened (see lookupRows). Only the
+     * view of a card, not part of the plan: an opened lookup without a target creates nothing.
+     */
+    shownLookups: Record<string, string[]>;
     /** Metadata per table on the canvas, loaded when the table is added. */
     tables: Record<string, TableDetail>;
     /** Tables whose metadata could not be loaded; their cards cannot be connected. */
@@ -63,6 +68,12 @@ export interface PlanState {
     setCount(nodeId: string, count: number): void;
     setAlias(nodeId: string, alias: string): void;
     remove(nodeId: string): void;
+    /** Opens a lookup of a card as an empty row, ready to be bound by dragging or by choosing a target. */
+    showLookup(nodeId: string, column: string): void;
+    /** Closes a lookup row; a bound lookup is unbound with it. */
+    hideLookup(nodeId: string, column: string): void;
+    /** True when connect would accept this binding; changes nothing, so a drag can mark valid targets. */
+    canConnect(from: string, column: string, to: string): boolean;
     connect(from: string, column: string, to: string): boolean;
     /** Connects through the first free lookup that fits, as when an edge is drawn on the canvas. */
     connectAny(from: string, to: string): boolean;
@@ -152,6 +163,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             scenario: emptyScenario(defaults.scenario),
             otherScenarios: [],
             selected: null,
+            shownLookups: {},
             tables: {},
             failedTables: [],
             problem: null,
@@ -177,7 +189,34 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 change(setAlias(get().scenario, nodeId, alias));
             },
             remove(nodeId) {
-                set((s) => ({ scenario: removeNode(s.scenario, nodeId), selected: s.selected === nodeId ? null : s.selected, problem: null }));
+                set((s) => ({
+                    scenario: removeNode(s.scenario, nodeId),
+                    selected: s.selected === nodeId ? null : s.selected,
+                    shownLookups: Object.fromEntries(Object.entries(s.shownLookups).filter(([id]) => id !== nodeId)),
+                    problem: null,
+                }));
+            },
+            showLookup(nodeId, column) {
+                set((s) => {
+                    const shown = s.shownLookups[nodeId] ?? [];
+                    return shown.includes(column) ? s : { shownLookups: { ...s.shownLookups, [nodeId]: [...shown, column] } };
+                });
+            },
+            hideLookup(nodeId, column) {
+                const shown = (get().shownLookups[nodeId] ?? []).filter((c) => c !== column);
+                set((s) => ({
+                    scenario: disconnect(s.scenario, nodeId, column),
+                    shownLookups:
+                        shown.length > 0
+                            ? { ...s.shownLookups, [nodeId]: shown }
+                            : Object.fromEntries(Object.entries(s.shownLookups).filter(([id]) => id !== nodeId)),
+                    problem: null,
+                }));
+            },
+            canConnect(from, column, to) {
+                const { scenario, tables } = get();
+                const table = tables[scenario.nodes.find((n) => n.id === from)?.table ?? ""];
+                return table !== undefined && connect(scenario, { from, column, to }, table.lookups).ok;
             },
             connect(from, column, to) {
                 return applyWithTable(from, (scenario, table) => connect(scenario, { from, column, to }, table.lookups));
@@ -232,7 +271,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 );
             },
             async loadPlan(name, scenario, otherScenarios = []) {
-                set({ name, scenario, otherScenarios, selected: null, problem: null });
+                set({ name, scenario, otherScenarios, selected: null, shownLookups: {}, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
             },
         };

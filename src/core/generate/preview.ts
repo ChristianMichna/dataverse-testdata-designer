@@ -77,7 +77,7 @@ function cardRecords(
             const setting = node.fields[name];
             const room = name === prefix ? PREFIX_LENGTH : 0;
             const value =
-                setting && fitsColumn(column, setting)
+                setting && setting.kind !== "generated" && fitsColumn(column, setting)
                     ? setting.kind === "pattern"
                         ? setting.pattern.replaceAll(PATTERN_NUMBER, String(number))
                         : setting.value

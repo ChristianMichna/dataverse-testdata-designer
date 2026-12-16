@@ -42,7 +42,7 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
     const kind = editableKind(column);
     const label = m.valueFor(column.displayName);
     const placeholder = isRequired(column) ? m.automatic : m.empty;
-    const current = setting === undefined ? "" : setting.kind === "pattern" ? setting.pattern : String(setting.value);
+    const current = setting === undefined || setting.kind === "generated" ? "" : setting.kind === "pattern" ? setting.pattern : String(setting.value);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
 
     switch (kind) {

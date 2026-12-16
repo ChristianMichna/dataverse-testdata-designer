@@ -17,14 +17,18 @@ export interface PlanNode {
     /** Records to create: in total, or per parent record when the node has a perParent edge. */
     count: number;
     position: Position;
-    /** Values the user chose per column. Columns without an entry are generated when required, else left empty. */
+    /** Values the user chose per column. Columns without an entry are generated when required, else left out of the record. */
     fields: Record<string, FieldSetting>;
     /** The status the records end in; null keeps the status Dataverse gives a new record. */
     status: TargetStatus | null;
 }
 
-/** A fixed value, or a text pattern where {n} becomes the record's number within the card. */
-export type FieldSetting = { kind: "fixed"; value: string | number | boolean } | { kind: "pattern"; pattern: string };
+/**
+ * A fixed value, a text pattern where {n} becomes the record's number within the card, or "generated":
+ * the column is on the card and the generator picks the value. Only columns with a setting (and the
+ * required ones) are written to a record.
+ */
+export type FieldSetting = { kind: "fixed"; value: string | number | boolean } | { kind: "pattern"; pattern: string } | { kind: "generated" };
 
 /** statecode and statuscode; the reason must belong to the state. */
 export interface TargetStatus {

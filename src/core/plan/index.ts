@@ -6,6 +6,7 @@ export {
     disconnect,
     emptyScenario,
     lookupChoices,
+    lookupRows,
     MAX_COUNT,
     MIN_COUNT,
     moveNode,

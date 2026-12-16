@@ -184,3 +184,27 @@ export function lookupChoices(scenario: Scenario, nodeId: string, lookups: reado
         current: scenario.edges.find((e) => e.from === nodeId && e.column === lookup.column) ?? null,
     }));
 }
+
+export interface LookupRow extends Omit<LookupChoice, "lookup"> {
+    /** The lookup column; the metadata may not know it (an edge of a plan from another environment). */
+    column: string;
+    /** Null when the environment has no such lookup. */
+    lookup: LookupInfo | null;
+}
+
+/**
+ * The lookups a card shows, top to bottom: first the ones the user opened (bound or not, in the order they
+ * were opened), then edges the user never opened, such as those of an imported plan. Without metadata only
+ * edges have rows. Opened columns the environment does not know and that hold no edge are left out.
+ */
+export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly LookupInfo[] | undefined, shown: readonly string[]): LookupRow[] {
+    const choices = lookupChoices(scenario, nodeId, lookups ?? []);
+    const edges = scenario.edges.filter((e) => e.from === nodeId);
+    const columns = [...new Set([...shown, ...edges.map((e) => e.column)])];
+    return columns.flatMap((column): LookupRow[] => {
+        const choice = choices.find((c) => c.lookup.column === column);
+        if (choice) return [{ ...choice, column }];
+        const edge = edges.find((e) => e.column === column);
+        return edge ? [{ column, lookup: null, candidates: [], current: edge }] : [];
+    });
+}
