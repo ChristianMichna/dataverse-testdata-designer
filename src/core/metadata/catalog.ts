@@ -1,6 +1,6 @@
 import type { DataverseClient } from "../ports";
 import type { TableSummary } from "./model";
-import { bool, collection, readLabel, str, strOrNull, type Raw } from "./raw";
+import { bool, collection, labelReader, str, strOrNull, type LabelReader, type Raw } from "./raw";
 
 const TABLE_PROPERTIES = [
     "LogicalName",
@@ -21,12 +21,12 @@ export const TABLE_SELECT = `$select=${TABLE_PROPERTIES.join(",")}`;
 
 const catalogUrl = `EntityDefinitions?${TABLE_SELECT}`;
 
-export function toTableSummary(raw: Raw): TableSummary {
+export function toTableSummary(raw: Raw, read: LabelReader = labelReader()): TableSummary {
     const logicalName = str(raw, "LogicalName");
     return {
         logicalName,
         schemaName: str(raw, "SchemaName") || logicalName,
-        displayName: readLabel(raw.DisplayName, logicalName),
+        displayName: read(raw.DisplayName, logicalName),
         entitySetName: str(raw, "EntitySetName"),
         primaryIdColumn: str(raw, "PrimaryIdAttribute"),
         primaryNameColumn: strOrNull(raw, "PrimaryNameAttribute"),
@@ -37,11 +37,15 @@ export function toTableSummary(raw: Raw): TableSummary {
     };
 }
 
-/** All tables a user can work with, sorted by display name. Private tables are left out. */
-export async function loadTableCatalog(client: DataverseClient): Promise<TableSummary[]> {
+/**
+ * All tables a user can work with, sorted by display name. Private tables are left out.
+ * Display names are in `languageCode` (see labelReader) when given.
+ */
+export async function loadTableCatalog(client: DataverseClient, languageCode?: number): Promise<TableSummary[]> {
+    const read = labelReader(languageCode);
     const rows = collection(await client.getJson(catalogUrl), catalogUrl);
     return rows
         .filter((row) => !bool(row, "IsPrivate"))
-        .map(toTableSummary)
+        .map((row) => toTableSummary(row, read))
         .sort((a, b) => a.displayName.localeCompare(b.displayName, "de") || a.logicalName.localeCompare(b.logicalName));
 }

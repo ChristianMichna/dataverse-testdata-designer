@@ -30,8 +30,8 @@ export interface AppProps {
     clipboard: Clipboard;
     /** Where the sizes of the work areas and the run log are remembered; without it they start empty every time. */
     preferences?: Preferences;
-    /** Opens the records of the run log in the environment. */
-    links: LinkOpener;
+    /** Opens the records of the run log in the environment; without it they are listed as plain names. */
+    links?: LinkOpener;
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
@@ -45,13 +45,13 @@ const MAIN_COLUMN_RESERVE = 200;
 
 export function App({ client, writer, files, clipboard, preferences, links, invocation, hostMode, locale }: AppProps) {
     const { explorer, plan, run, log, agent, layout } = useMemo(() => {
-        const details = createTableDetails(client);
+        const details = createTableDetails(client, CATALOGS[locale].languageCode);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
         const log = createRunLogStore({ preferences, client, run });
         return {
-            explorer: createExplorerStore(client, details),
+            explorer: createExplorerStore(client, CATALOGS[locale].languageCode, details),
             layout: createLayoutStore(preferences),
             plan,
             run,

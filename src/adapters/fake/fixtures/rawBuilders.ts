@@ -11,11 +11,28 @@ function metadataId(): string {
     return `00000000-0000-4000-8000-${idCounter.toString(16).padStart(12, "0")}`;
 }
 
+/** English labels of some German ones. The Dataverse user of the demo speaks German; the others exist as a second language. */
+const ENGLISH: Record<string, string> = {
+    Firma: "Account",
+    Kontakt: "Contact",
+    Verkaufschance: "Opportunity",
+    Benutzer: "User",
+    Fall: "Case",
+    Produkt: "Product",
+    Angebot: "Quote",
+    Auftrag: "Order",
+    Aufgabe: "Task",
+    Vorname: "First Name",
+    Nachname: "Last Name",
+    Firmenname: "Account Name",
+};
+
 /** A Dataverse Label. `onlyOtherLanguage` mimics a label that has no translation in the user's language. */
 function label(text: string | null, onlyOtherLanguage = false): Raw {
     if (text === null) return { LocalizedLabels: [], UserLocalizedLabel: null };
     const l = { Label: text, LanguageCode: onlyOtherLanguage ? 1033 : 1031, IsManaged: true };
-    return { LocalizedLabels: [l], UserLocalizedLabel: onlyOtherLanguage ? null : l };
+    const english = !onlyOtherLanguage && ENGLISH[text] ? [{ Label: ENGLISH[text], LanguageCode: 1033, IsManaged: true }] : [];
+    return { LocalizedLabels: [l, ...english], UserLocalizedLabel: onlyOtherLanguage ? null : l };
 }
 
 export interface TableSpec {

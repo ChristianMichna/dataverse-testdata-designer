@@ -22,7 +22,7 @@ interface DockProps {
     run: RunStore;
     log: RunLogStore;
     clipboard: Clipboard;
-    links: LinkOpener;
+    links?: LinkOpener;
     issues: Issue[];
     tab: DockTab;
     onTab: (tab: DockTab) => void;

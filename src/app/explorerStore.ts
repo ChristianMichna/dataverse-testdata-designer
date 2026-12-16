@@ -40,7 +40,7 @@ export interface ExplorerState {
 
 export type ExplorerStore = ReturnType<typeof createExplorerStore>;
 
-export function createExplorerStore(client: DataverseClient, details: TableDetails = createTableDetails(client)) {
+export function createExplorerStore(client: DataverseClient, languageCode?: number, details: TableDetails = createTableDetails(client, languageCode)) {
     // Only the latest load and the latest pick may write their result; older, slower responses are dropped.
     let latestLoad = 0;
     let latestPick = 0;
@@ -66,7 +66,7 @@ export function createExplorerStore(client: DataverseClient, details: TableDetai
                     set({ status: "disconnected", environment: null, catalog: [] });
                     return;
                 }
-                const catalog = await loadTableCatalog(client);
+                const catalog = await loadTableCatalog(client, languageCode);
                 if (isStale()) return;
                 set({ status: "ready", environment, catalog });
             } catch (error) {

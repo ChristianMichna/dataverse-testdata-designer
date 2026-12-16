@@ -9,7 +9,7 @@ import { Icon } from "./Icon";
 
 interface RunLogPanelProps {
     log: RunLogStore;
-    links: LinkOpener;
+    links?: LinkOpener;
     tableName: (table: string) => string;
 }
 
@@ -25,7 +25,7 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
     /** Why the host could not open the last record the user clicked, or null. */
     const [openError, setOpenError] = useState<string | null>(null);
     const open = (url: string) => {
-        links.open(url).then(
+        (links?.open(url) ?? Promise.resolve()).then(
             () => setOpenError(null),
             (reason: unknown) => setOpenError(reason instanceof Error ? reason.message : String(reason)),
         );
@@ -57,7 +57,7 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
                     return (
                         <li key={entry.runId}>
                             <RunLogHead entry={entry} open={expanded} onToggle={() => setToggled((t) => ({ ...t, [entry.runId]: !expanded }))} />
-                            {expanded && <RunLogBody entry={entry} onOpen={open} tableName={tableName} />}
+                            {expanded && <RunLogBody entry={entry} onOpen={links ? open : null} tableName={tableName} />}
                         </li>
                     );
                 })}
@@ -85,7 +85,7 @@ function RunLogHead({ entry, open, onToggle }: { entry: RunLogEntry; open: boole
     );
 }
 
-function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: (url: string) => void; tableName: (table: string) => string }) {
+function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: ((url: string) => void) | null; tableName: (table: string) => string }) {
     const messages = useMessages();
     const m = messages.runLog;
     const environmentUrl = entry.environment?.url ?? null;
@@ -127,7 +127,7 @@ function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: 
                                 const name = record.name ?? `${labels[card.nodeId] ?? card.table} ${String(record.number)}`;
                                 return (
                                     <li key={`${String(record.number)}-${record.id}`}>
-                                        {environmentUrl !== null ? (
+                                        {environmentUrl !== null && onOpen ? (
                                             // The host opens it in the browser profile of the connection; a bare link would not.
                                             <button
                                                 type="button"
