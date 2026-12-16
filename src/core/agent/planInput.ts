@@ -15,7 +15,11 @@ const isObject = (value: unknown): value is Json => value !== null && typeof val
 const DEFAULT_NAME = "AI plan";
 const COLUMN_SPACING = 300;
 const CANVAS_MARGIN = 40;
-/** What a card on the canvas needs in height: the card itself, each bound lookup row, and some air below. */
+/**
+ * What a card on the canvas needs in height: the card itself, each bound lookup row, and some air below.
+ * Generous estimates of the card in src/ui/app.css (core cannot read it): a card with status and the
+ * add-lookup select is about 210 px, a bound lookup row 26 px.
+ */
 const CARD_HEIGHT = 200;
 const LOOKUP_ROW_HEIGHT = 40;
 const CARD_GAP = 40;
