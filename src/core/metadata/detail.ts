@@ -213,11 +213,14 @@ export async function loadTableDetail(client: DataverseClient, table: string): P
         for (const row of collection(res, typedNames[i] ?? "")) typedByColumn.set(str(row, "LogicalName"), row);
     });
 
+    // Dataverse flags more than the key as primary id (contact: address1_addressid and its siblings), so the
+    // table's own PrimaryIdAttribute decides which column leads the list.
+    const summary = toTableSummary(entity(tableRes, tableUrlWithSelect));
     const columns = collection(baseRes, baseUrl)
         .map((raw) => toColumn(raw, typedByColumn.get(str(raw, "LogicalName"))))
         .sort(
             (a, b) =>
-                Number(b.isPrimaryId) - Number(a.isPrimaryId) ||
+                Number(b.logicalName === summary.primaryIdColumn) - Number(a.logicalName === summary.primaryIdColumn) ||
                 Number(b.isPrimaryName) - Number(a.isPrimaryName) ||
                 a.logicalName.localeCompare(b.logicalName),
         );
@@ -226,5 +229,5 @@ export async function loadTableDetail(client: DataverseClient, table: string): P
         .map((r) => ({ table: str(r, "ReferencingEntity"), column: str(r, "ReferencingAttribute"), relationship: str(r, "SchemaName") }))
         .sort((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column));
 
-    return { table: toTableSummary(entity(tableRes, tableUrlWithSelect)), columns, lookups: buildLookups(columns, collection(m2oRes, m2oUrl)), referencedBy };
+    return { table: summary, columns, lookups: buildLookups(columns, collection(m2oRes, m2oUrl)), referencedBy };
 }

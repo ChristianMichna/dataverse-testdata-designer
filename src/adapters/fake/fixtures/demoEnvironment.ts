@@ -113,6 +113,8 @@ const attributes: Record<string, Raw[]> = {
     ],
     contact: [
         A.id("contactid", "Kontakt"),
+        // Like the live service: the embedded address ids are flagged as primary id columns, too.
+        A.id("address1_addressid", "Adresse 1: ID"),
         A.text("fullname", "Vollständiger Name", 160, { primaryName: true, create: false, update: false }),
         A.text("firstname", "Vorname", 50, { required: "Recommended" }),
         A.text("lastname", "Nachname", 50, { required: "ApplicationRequired" }),
