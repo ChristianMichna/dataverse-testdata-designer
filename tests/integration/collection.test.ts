@@ -91,7 +91,8 @@ describe("collection file", () => {
         const nodes = (c: Record<string, unknown>) => (c.scenarios as Array<{ nodes: Array<Record<string, unknown>> }>)[0]!.nodes;
         const edges = (c: Record<string, unknown>) => (c.scenarios as Array<{ edges: Array<Record<string, unknown>> }>)[0]!.edges;
         const invalid = (detail: string) => ({ ok: false, error: "invalid-content", detail });
-        expect(broken((c) => (nodes(c)[0]!.count = 0))).toEqual(invalid("collection.scenarios[0].nodes[0].count must be a whole number of at least 1"));
+        expect(broken((c) => (nodes(c)[0]!.count = 0))).toEqual(invalid("collection.scenarios[0].nodes[0].count must be a whole number from 1 to 1000"));
+        expect(broken((c) => (nodes(c)[1]!.count = 100000))).toEqual(invalid("collection.scenarios[0].nodes[1].count must be a whole number from 1 to 1000"));
         expect(broken((c) => (edges(c)[0]!.to = "n9"))).toEqual(invalid('collection.scenarios[0].edges[0] points to the unknown node "n9"'));
         expect(broken((c) => (edges(c)[1]!.column = "new_kundeid"))).toEqual(invalid("collection.scenarios[0].edges binds a lookup column twice"));
     });

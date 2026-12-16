@@ -54,6 +54,23 @@ describe("canvas", () => {
         expect(JSON.parse(saved[0]?.content ?? "")).toMatchObject({ scenarios: [{ nodes: [{ count: 12 }] }] });
     });
 
+    it("puts a refused count back to what the plan holds", async () => {
+        const { user, add, card } = await setup();
+        await add("Kontakt");
+        const count = within(await card("Kontakt")).getByRole<HTMLInputElement>("spinbutton", { name: "Anzahl" });
+        await user.clear(count);
+        await user.type(count, "0");
+        await user.tab();
+        expect(count.value).toBe("1");
+        await user.clear(count);
+        await user.type(count, "5000");
+        await user.tab();
+        await user.clear(count);
+        await user.type(count, "5000");
+        await user.tab();
+        expect(count.value).toBe("1000");
+    });
+
     it("binds several lookups of one card to different cards of the same table", async () => {
         const { user, add, card } = await setup();
         await add("Kontakt");

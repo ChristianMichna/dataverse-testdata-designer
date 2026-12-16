@@ -22,11 +22,24 @@ export function addNode(scenario: Scenario, table: string, position: Position): 
     return { scenario: { ...scenario, nodes: [...scenario.nodes, node] }, node };
 }
 
+/**
+ * After edges were removed: a node that lost its perParent edge but still has others lets the
+ * first remaining one take over, so "count per parent" never silently turns into "count in total".
+ */
+function keepPerParent(edges: readonly PlanEdge[]): PlanEdge[] {
+    return edges.map((e, i) => {
+        if (e.mode === "perParent") return e;
+        const fromEdges = edges.filter((o) => o.from === e.from);
+        const takesOver = !fromEdges.some((o) => o.mode === "perParent") && edges.findIndex((o) => o.from === e.from) === i;
+        return takesOver ? { ...e, mode: "perParent" } : e;
+    });
+}
+
 export function removeNode(scenario: Scenario, nodeId: string): Scenario {
     return {
         ...scenario,
         nodes: scenario.nodes.filter((n) => n.id !== nodeId),
-        edges: scenario.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
+        edges: keepPerParent(scenario.edges.filter((e) => e.from !== nodeId && e.to !== nodeId)),
     };
 }
 
@@ -88,7 +101,7 @@ export function brokenPlanRule(scenario: Scenario): string | null {
 /**
  * Binds the lookup `column` of node `from` to node `to`. Each lookup column holds at most one
  * edge, so binding it again replaces the old edge. The first edge of a node decides its count
- * per parent; further edges assign records. Cycles are refused because parents are created first.
+ * per parent; further edges assign records. When that edge goes, the next one takes over. Cycles are refused because parents are created first.
  */
 export function connect(scenario: Scenario, edge: { from: string; column: string; to: string }, lookupsOfFrom: readonly LookupInfo[]): CommandResult {
     const from = scenario.nodes.find((n) => n.id === edge.from);
@@ -129,7 +142,7 @@ export function connectFirstFree(scenario: Scenario, from: string, to: string, l
 }
 
 export function disconnect(scenario: Scenario, from: string, column: string): Scenario {
-    return { ...scenario, edges: scenario.edges.filter((e) => !(e.from === from && e.column === column)) };
+    return { ...scenario, edges: keepPerParent(scenario.edges.filter((e) => !(e.from === from && e.column === column))) };
 }
 
 export interface LookupChoice {

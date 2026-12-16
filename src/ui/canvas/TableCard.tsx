@@ -32,7 +32,11 @@ function CountInput({ value, onCommit }: { value: number; onCommit: (count: numb
             max={MAX_COUNT}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => onCommit(Number(draft))}
+            onBlur={() => {
+                onCommit(Number(draft));
+                // A refused or clamped value must not stay visible; a changed value arrives as a new `value`.
+                setDraft(String(value));
+            }}
             onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
             }}

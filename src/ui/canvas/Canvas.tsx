@@ -53,14 +53,15 @@ function Flow({ store, displayName }: CanvasProps) {
             })),
         [scenario, selected, labels, store, live],
     );
-    const onNodesChange = (changes: NodeChangeset<TableCardNode>) =>
+    const onNodesChange = (changes: NodeChangeset<TableCardNode>) => {
+        const next = changes.applyTo(nodes);
+        // Keyboard selection (Enter or Space on a focused card) arrives as a change, not as a click.
+        const picked = next.find((n) => n.selected && n.id !== selected);
+        if (picked) store.getState().select(picked.id);
         setLive(
-            Object.fromEntries(
-                changes
-                    .applyTo(nodes)
-                    .map((n) => [n.id, n.dragging ? { measured: n.measured, dragging: true, position: n.position } : { measured: n.measured }]),
-            ),
+            Object.fromEntries(next.map((n) => [n.id, n.dragging ? { measured: n.measured, dragging: true, position: n.position } : { measured: n.measured }])),
         );
+    };
 
     const tableOf = (nodeId: string) => scenario.nodes.find((n) => n.id === nodeId)?.table ?? "";
     const edges: Edge[] = scenario.edges.map((e) => ({

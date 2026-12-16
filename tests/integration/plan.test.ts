@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { loadTableDetail, type LookupInfo } from "../../src/core/metadata";
-import { addNode, connect, connectFirstFree, emptyScenario, lookupChoices, removeNode, setCount, type Scenario } from "../../src/core/plan";
+import { addNode, connect, connectFirstFree, disconnect, emptyScenario, lookupChoices, removeNode, setCount, type Scenario } from "../../src/core/plan";
 
 const lookups: Record<string, LookupInfo[]> = {};
 
@@ -75,6 +75,15 @@ describe("plan commands", () => {
         s = removeNode(s, "n1");
         expect(s.nodes.map((n) => n.id)).toEqual(["n2"]);
         expect(s.edges).toEqual([]);
+    });
+
+    it("lets the next lookup count per parent when the per-parent lookup goes", () => {
+        let s = build("contact", "contact", "new_anfrage");
+        s = must(connect(s, { from: "n3", column: "new_kundeid", to: "n1" }, lookups.new_anfrage ?? []));
+        s = must(connect(s, { from: "n3", column: "new_vermittlerid", to: "n2" }, lookups.new_anfrage ?? []));
+        const modes = (scenario: Scenario) => scenario.edges.map((e) => [e.column, e.mode]);
+        expect(modes(disconnect(s, "n3", "new_kundeid"))).toEqual([["new_vermittlerid", "perParent"]]);
+        expect(modes(removeNode(s, "n1"))).toEqual([["new_vermittlerid", "perParent"]]);
     });
 
     it("keeps counts whole and within limits", () => {

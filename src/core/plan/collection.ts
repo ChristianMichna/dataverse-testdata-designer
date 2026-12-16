@@ -3,7 +3,7 @@
  * well. parseCollection checks the shape and the plan rules strictly and names the first problem
  * it finds: a code for the user and a technical detail with the path in the file.
  */
-import { brokenPlanRule } from "./commands";
+import { brokenPlanRule, MAX_COUNT, MIN_COUNT } from "./commands";
 import type { Collection, PlanEdge, PlanNode, Scenario } from "./model";
 
 export function createCollection(name: string, scenarios: Scenario[]): Collection {
@@ -58,11 +58,13 @@ function readNode(value: unknown, path: string): PlanNode {
     const alias = node.alias ?? null;
     if (alias !== null && typeof alias !== "string") throw new ShapeError(`${path}.alias must be a string or null`);
     const count = finite(node, "count", path);
-    if (!Number.isInteger(count) || count < 1) throw new ShapeError(`${path}.count must be a whole number of at least 1`);
+    if (!Number.isInteger(count) || count < MIN_COUNT || count > MAX_COUNT) {
+        throw new ShapeError(`${path}.count must be a whole number from ${MIN_COUNT} to ${MAX_COUNT}`);
+    }
     return {
         id: text(node, "id", path),
         table: text(node, "table", path),
-        alias,
+        alias: alias?.trim() || null,
         count,
         position: { x: finite(position, "x", `${path}.position`), y: finite(position, "y", `${path}.position`) },
     };

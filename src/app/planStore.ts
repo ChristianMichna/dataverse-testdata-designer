@@ -73,6 +73,9 @@ function freeSlot(scenario: Scenario): Position {
     return { x: 40 + (index % 4) * CARD_SPACING.x, y: 40 + Math.floor(index / 4) * CARD_SPACING.y };
 }
 
+/** The collection name without characters that file systems refuse. */
+const fileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, "-");
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function createPlanStore(details: TableDetails, files: FileStore) {
@@ -148,7 +151,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
             async exportCollection() {
                 const { name, scenario, otherScenarios } = get();
                 try {
-                    await files.saveText(`${name}.tdg.json`, serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
+                    await files.saveText(`${fileName(name)}.tdg.json`, serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
                 } catch (error) {
                     fail("save-failed", errorText(error));
                 }
