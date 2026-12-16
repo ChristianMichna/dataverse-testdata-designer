@@ -34,7 +34,6 @@ export interface ExplorerState {
     query: string;
     filter: TableFilter;
     error: string | null;
-    selected: string | null;
     detail: DetailState;
     columnQuery: string;
     columnFilter: ColumnFilter;
@@ -62,7 +61,6 @@ export function createExplorerStore(client: DataverseClient) {
         query: "",
         filter: "all",
         error: null,
-        selected: null,
         detail: { status: "idle", table: null },
         columnQuery: "",
         columnFilter: "all",
@@ -70,7 +68,7 @@ export function createExplorerStore(client: DataverseClient) {
             const thisLoad = ++latestLoad;
             const isStale = () => thisLoad !== latestLoad;
             details = new Map();
-            set({ status: "loading", error: null, selected: null, detail: { status: "idle", table: null } });
+            set({ status: "loading", error: null, detail: { status: "idle", table: null } });
             try {
                 const environment = await client.getEnvironment();
                 if (isStale()) return;
@@ -96,13 +94,14 @@ export function createExplorerStore(client: DataverseClient) {
             const thisPick = ++latestPick;
             const cache = details; // a reload in between replaces the cache; results for the old one are dropped
             const isCurrent = () => thisPick === latestPick && cache === details;
-            set({ selected: table });
+            // A new table starts with an empty column search, so a leftover query cannot hide its columns.
+            const fresh = { columnQuery: "", columnFilter: "all" as const };
             const cached = cache.get(table);
             if (cached) {
-                set({ detail: { status: "ready", table, data: cached } });
+                set({ ...fresh, detail: { status: "ready", table, data: cached } });
                 return;
             }
-            set({ detail: { status: "loading", table } });
+            set({ ...fresh, detail: { status: "loading", table } });
             try {
                 const data = await loadTableDetail(client, table);
                 cache.set(table, data);

@@ -295,7 +295,7 @@
         color: var(--muted);
     }
 
-    .explorer-detail {
+    .note-detail {
         font-family: var(--font-mono);
         font-size: 12px;
         overflow-wrap: anywhere;
@@ -350,7 +350,7 @@
         &[aria-selected="true"] {
             color: var(--ink);
             font-weight: 600;
-            border-bottom-color: var(--ink);
+            border-bottom-color: var(--accent);
         }
 
         & .count {

@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import { visibleColumns, type ExplorerStore } from "../../app/explorerStore";
-import { detailsLabel, requiredLabel, typeLabel } from "./fieldFormat";
+import { detailsLabel, requiredLabel, typeLabel } from "../fieldFormat";
 
 const COLUMN_FILTERS = [
     { id: "all", label: "Alle" },
@@ -14,13 +14,14 @@ export function Dock({ store }: { store: ExplorerStore }) {
     const { detail } = state;
     const tableName = (logicalName: string) => state.catalog.find((t) => t.logicalName === logicalName)?.displayName ?? logicalName;
     const columns = detail.status === "ready" ? visibleColumns(detail.data, state) : [];
+    const columnCount = detail.status === "ready" ? detail.data.columns.filter((c) => !c.attributeOf).length : 0;
 
     return (
         <section className="dock" aria-label="Dock">
             <div className="dock-bar">
                 <div role="tablist" aria-label="Dock-Reiter">
                     <button type="button" role="tab" id="dock-tab-fields" aria-controls="dock-panel-fields" aria-selected="true" className="dock-tab">
-                        Felder{detail.status === "ready" && <span className="count">{columns.length}</span>}
+                        Felder{detail.status === "ready" && <span className="count">{columnCount}</span>}
                     </button>
                 </div>
                 {detail.table && <span className="dock-context">{tableName(detail.table)}</span>}
@@ -31,7 +32,7 @@ export function Dock({ store }: { store: ExplorerStore }) {
                 {detail.status === "error" && (
                     <div className="dock-note" role="alert">
                         <p>Die Felder konnten nicht geladen werden.</p>
-                        <p className="explorer-detail">{detail.error}</p>
+                        <p className="note-detail">{detail.error}</p>
                         <button type="button" className="btn" onClick={() => void state.select(detail.table)}>
                             Erneut laden
                         </button>

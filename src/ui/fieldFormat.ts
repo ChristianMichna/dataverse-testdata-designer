@@ -2,7 +2,7 @@
  * German wording for column metadata in the fields tab. Pure functions, so the
  * table component stays a plain mapping from data to cells.
  */
-import { isRequired, type ColumnInfo, type TableDetail } from "../../core/metadata";
+import { isRequired, type ColumnInfo, type TableDetail } from "../core/metadata";
 
 type NameOf = (logicalName: string) => string;
 

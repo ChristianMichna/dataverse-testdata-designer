@@ -71,19 +71,14 @@ describe("table selection", () => {
 
     it("shows the table picked last when an earlier pick answers later", async () => {
         const fake = createFakeDataverseClient();
-        let releaseContact: () => void = () => undefined;
+        let releaseContact!: () => void;
+        const contactGate = new Promise<void>((resolve) => (releaseContact = resolve));
         const client: DataverseClient = {
             getEnvironment: () => fake.getEnvironment(),
-            getJson: (url) =>
-                url.includes("LogicalName='contact'")
-                    ? new Promise((resolve) => {
-                          const previous = releaseContact;
-                          releaseContact = () => {
-                              previous();
-                              resolve(fake.getJson(url));
-                          };
-                      })
-                    : fake.getJson(url),
+            getJson: async (url) => {
+                if (url.includes("LogicalName='contact'")) await contactGate;
+                return fake.getJson(url);
+            },
         };
         const store = createExplorerStore(client);
         await store.getState().load();
@@ -91,6 +86,36 @@ describe("table selection", () => {
         await store.getState().select("account");
         releaseContact();
         await slow;
-        expect(store.getState()).toMatchObject({ selected: "account", detail: { status: "ready", table: "account" } });
+        expect(store.getState().detail).toMatchObject({ status: "ready", table: "account" });
+    });
+
+    it("drops a pick that answers after the environment was reloaded", async () => {
+        const fake = createFakeDataverseClient();
+        let releaseContact!: () => void;
+        const contactGate = new Promise<void>((resolve) => (releaseContact = resolve));
+        const client: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                if (url.includes("LogicalName='contact'")) await contactGate;
+                return fake.getJson(url);
+            },
+        };
+        const store = createExplorerStore(client);
+        await store.getState().load();
+        const slow = store.getState().select("contact");
+        await store.getState().load();
+        releaseContact();
+        await slow;
+        expect(store.getState().detail).toEqual({ status: "idle", table: null });
+    });
+
+    it("starts every picked table with an empty column search", async () => {
+        const store = createExplorerStore(createFakeDataverseClient());
+        await store.getState().load();
+        await store.getState().select("contact");
+        store.getState().setColumnQuery("vermittler");
+        store.getState().setColumnFilter("lookups");
+        await store.getState().select("new_anfrage");
+        expect(store.getState()).toMatchObject({ columnQuery: "", columnFilter: "all" });
     });
 });

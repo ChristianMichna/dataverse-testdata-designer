@@ -21,8 +21,8 @@ async function renderApp(client: DataverseClient = createFakeDataverseClient(), 
 /** Logical names of the listed tables, read from the tooltip every row shows. */
 const names = (list: HTMLElement) =>
     within(list)
-        .getAllByRole("listitem")
-        .map((li) => li.title);
+        .getAllByRole("button")
+        .map((row) => row.title);
 
 describe("table explorer", () => {
     it("lists the environment's tables without intersect tables and names the environment", async () => {

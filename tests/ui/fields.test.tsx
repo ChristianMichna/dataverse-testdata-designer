@@ -52,7 +52,7 @@ describe("fields dock", () => {
         await pickTable("Anfrage");
         const rows = await fieldRows();
         expect(rows.filter((r) => r.includes("Lookup → Kontakt"))).toHaveLength(3);
-        expect(screen.getByRole("tab", { name: /Felder/ }).textContent).toMatch(/\d+/);
+        expect(screen.getByRole("tab", { name: /Felder/ }).textContent).toBe(`Felder${rows.length}`);
     });
 
     it("names the status reasons with the state they belong to", async () => {
