@@ -4,7 +4,7 @@
  * close activity (order, quote, opportunity, case) or qualifies a lead. These messages belong to the
  * platform, so this is the one place that names standard tables; customer tables always get an update.
  */
-import type { TargetStatus } from "../plan";
+import { createsInvoice, type TargetStatus } from "../plan";
 import type { ActionRequest } from "../ports";
 
 export type StatusStep = { kind: "update"; values: Record<string, number> } | { kind: "action"; action: ActionRequest };
@@ -37,11 +37,6 @@ const CLOSE_MESSAGES: Record<string, Record<number, CloseMessage>> = {
     },
 };
 
-/**
- * The order state Invoiced: ConvertSalesOrderToInvoice creates an invoice named like the order (so
- * cleanupQueries adds it) and sets the state's default reason; the message takes no reason.
- */
-const INVOICED_ORDER = 4;
 /** The lead state Qualified: QualifyLead, without creating an account, contact or opportunity. */
 const QUALIFIED_LEAD = 1;
 
@@ -62,7 +57,8 @@ export function statusSteps({ table, entitySet, id, status, subject }: StatusTar
         const action: StatusStep = { kind: "action", action: { name: close.message, parameters: { [close.parameter]: activity, Status: status.reason } } };
         return close.from === undefined ? [action] : [{ kind: "update", values: { statecode: close.from } }, action];
     }
-    if (table === "salesorder" && status.state === INVOICED_ORDER) {
+    // Invoiced: the message creates an invoice and sets the state's default reason; it takes no reason.
+    if (createsInvoice(table, status)) {
         return [{ kind: "action", action: { name: "ConvertSalesOrderToInvoice", parameters: { SalesOrderId: id, ColumnSet: { AllColumns: true } } } }];
     }
     if (table === "lead" && status.state === QUALIFIED_LEAD) {

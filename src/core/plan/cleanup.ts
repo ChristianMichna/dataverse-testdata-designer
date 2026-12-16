@@ -3,6 +3,7 @@
  * run (or of every run) by the prefix in the table's prefix column. The tool itself never deletes.
  */
 import type { TableDetail } from "../metadata";
+import { createsInvoice } from "./fields";
 import { prefixColumn, runPrefix } from "./identifier";
 import type { Scenario } from "./model";
 import { buildPlan } from "./planner";
@@ -24,13 +25,6 @@ function query(table: string, idColumn: string, column: string, value: string): 
 }
 
 /**
- * An order run to Invoiced (see statusSteps) also creates an invoice named like the order. Invoices
- * point to their order, so they are deleted first. Standard table, platform behaviour.
- */
-const INVOICED_ORDER = 4;
-const createsInvoices = (scenario: Scenario) => scenario.nodes.some((n) => n.table === "salesorder" && n.status?.state === INVOICED_ORDER);
-
-/**
  * Queries in delete order: tables of later plan levels first, so records that point to others go
  * before the records they point to. A table on several levels is deleted at its latest level.
  * runId null matches the records of every run.
@@ -44,7 +38,11 @@ export function cleanupQueries(scenario: Scenario, tables: Readonly<Record<strin
         ),
     ];
     const value = `${runId ? runPrefix(runId) : "TDG-"}%`;
-    const invoices = createsInvoices(scenario) && !tablesInOrder.includes("invoice") ? [query("invoice", "invoiceid", "name", value)] : [];
+    // Invoices created by an order run to Invoiced point to their order, so they are deleted first.
+    const invoices =
+        scenario.nodes.some((n) => createsInvoice(n.table, n.status)) && !tablesInOrder.includes("invoice")
+            ? [query("invoice", "invoiceid", "name", value)]
+            : [];
     const planTables = tablesInOrder.flatMap((table) => {
         const detail = tables[table];
         const column = detail && prefixColumn(detail);

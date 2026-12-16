@@ -132,40 +132,35 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         return record;
     }
 
-    /** Moves a record into a state through a message: it must be in `from`, and the reason must belong to the state. */
-    function close(table: string, id: string, from: number, state: number, reason: unknown) {
-        const record = existing(table, id);
-        if (record.state !== from) throw new Error(`The ${table} must be in state ${String(from)} for this message.`);
-        checkStatus(table, state, reason);
-        records.set(id, { ...record, state, reason: typeof reason === "number" ? reason : defaultReason(table, state) });
-    }
-
-    const defaultReason = (table: string, state: number) => {
+    function defaultReason(table: string, state: number) {
         const stateAttribute = attributes(table).find((a) => a.LogicalName === "statecode") as
             { OptionSet?: { Options: Array<{ Value: number; DefaultStatus: number }> } } | undefined;
         return stateAttribute?.OptionSet?.Options.find((o) => o.Value === state)?.DefaultStatus ?? null;
-    };
+    }
 
-    /** The record an action changes, with its table, or an error like Dataverse's for an unknown message. */
-    function actionTarget({ name, bound, parameters }: ActionRequest): { table: string; id: string } {
+    /** What an action does: the record it moves, the state that record must be in, the state and reason it gets. */
+    function resolveAction({ name, bound, parameters }: ActionRequest): { table: string; id: string; from: number; state: number; reason: unknown } {
         const closing = CLOSE_MESSAGES[name];
         if (closing) {
             const activity = parameters[closing.parameter] as Json | undefined;
             const bind = activity?.[`${closing.table}id${BIND}`];
             const id = typeof bind === "string" ? /\(([0-9a-f-]{36})\)$/.exec(bind)?.[1] : undefined;
             if (!activity?.["@odata.type"] || !id) throw new Error(`${name} needs ${closing.parameter} with @odata.type and the ${closing.table} it closes.`);
-            return { table: closing.table, id };
+            return { table: closing.table, id, from: closing.from, state: closing.state, reason: parameters.Status };
         }
-        if (name === "QualifyLead" && bound?.table === "lead") return bound;
-        if (name === "ConvertSalesOrderToInvoice") return { table: "salesorder", id: String(parameters.SalesOrderId) };
+        if (name === "QualifyLead" && bound?.table === "lead") return { ...bound, from: INITIAL_STATE, state: 1, reason: parameters.Status };
+        // The real message also creates an invoice; the fake does not.
+        if (name === "ConvertSalesOrderToInvoice")
+            return { table: "salesorder", id: String(parameters.SalesOrderId), from: INITIAL_STATE, state: 4, reason: undefined };
         throw new Error(`Resource not found for the segment '${name}'.`);
     }
 
-    function runAction(action: ActionRequest, target: { table: string; id: string }) {
-        const closing = CLOSE_MESSAGES[action.name];
-        if (closing) close(target.table, target.id, closing.from, closing.state, action.parameters.Status);
-        else if (action.name === "QualifyLead") close("lead", target.id, INITIAL_STATE, 1, action.parameters.Status);
-        else close("salesorder", target.id, INITIAL_STATE, 4, undefined);
+    /** Moves a record into a state through a message: it must be in `from`, and the reason must belong to the state. */
+    function close({ table, id, from, state, reason }: ReturnType<typeof resolveAction>) {
+        const record = existing(table, id);
+        if (record.state !== from) throw new Error(`The ${table} must be in state ${String(from)} for this message.`);
+        checkStatus(table, state, reason);
+        records.set(id, { ...record, state, reason: typeof reason === "number" ? reason : defaultReason(table, state) });
     }
 
     return {
@@ -190,10 +185,10 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         },
         async execute(action) {
             await Promise.resolve();
-            const target = actionTarget(action);
-            requests.push({ method: "execute", name: action.name, table: target.table, values: action.parameters });
-            takeFailure("execute", target.table);
-            runAction(action, target);
+            const effect = resolveAction(action);
+            requests.push({ method: "execute", name: action.name, table: effect.table, values: action.parameters });
+            takeFailure("execute", effect.table);
+            close(effect);
         },
         async update(table, id, values) {
             await Promise.resolve();
@@ -203,7 +198,8 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             if (state !== record.state && MESSAGE_ONLY_STATES[table]?.includes(state))
                 throw new Error(`The state ${String(state)} of ${table} can only be set by its message.`);
             checkStatus(table, state, values.statuscode);
-            const reason = typeof values.statuscode === "number" ? values.statuscode : record.reason;
+            // A new state without a reason gets the state's default reason, as in Dataverse.
+            const reason = typeof values.statuscode === "number" ? values.statuscode : state === record.state ? record.reason : defaultReason(table, state);
             records.set(id, { ...record, values: { ...record.values, ...values }, state, reason });
         },
     };

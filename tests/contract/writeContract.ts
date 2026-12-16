@@ -106,6 +106,7 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             ["salesorder", "name", 3, 100001],
             ["salesorder", "name", 2, 4],
             ["opportunity", "name", 1, 3],
+            ["opportunity", "name", 2, 4],
             ["incident", "title", 1, 5],
         ])("rejects an update of %s to state %i, which only its message reaches", async (table, nameColumn, state, reason) => {
             const target = await createTarget();
