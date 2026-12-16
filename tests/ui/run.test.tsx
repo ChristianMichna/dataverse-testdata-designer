@@ -66,6 +66,16 @@ describe("run", () => {
         expect(writer.records.size).toBe(0);
     });
 
+    it("names the table next to the alias of a card, so the confirmation says what gets created", async () => {
+        const { user, startButton, addContacts, card } = await setup();
+        await addContacts();
+        await user.type(within(await card("Kontakt")).getByRole("textbox", { name: "Name der Karte" }), "inactive{Enter}");
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(within(dialog).getByRole("listitem").textContent).toBe("inactive (Kontakt)3");
+    });
+
     it("creates the records and shows the run in the Lauf tab", async () => {
         const { user, writer, startButton, addContacts } = await setup();
         await addContacts();

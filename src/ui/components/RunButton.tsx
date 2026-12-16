@@ -14,6 +14,8 @@ interface RunButtonProps {
     environment: EnvironmentInfo | null;
     /** Card labels by node id. */
     labels: Record<string, string>;
+    /** The table's display name, shown next to an alias so the confirmation says what gets created. */
+    displayName: (table: string) => string;
     /** False while the plan has problems or metadata is still loading. */
     ready: boolean;
     onStarted: () => void;
@@ -21,9 +23,9 @@ interface RunButtonProps {
 
 /**
  * "Start run" and the confirmation before anything is written: which environment, how many
- * records per card. Cancel comes first and gets the focus, so Enter alone never writes to an environment.
+ * records per card (an alias comes with its table). Cancel comes first and gets the focus, so Enter alone never writes to an environment.
  */
-export function RunButton({ plan, run, environment, labels, ready, onStarted }: RunButtonProps) {
+export function RunButton({ plan, run, environment, labels, displayName, ready, onStarted }: RunButtonProps) {
     const m = useMessages();
     const dialog = useRef<HTMLDialogElement>(null);
     // The content exists only while the dialog is open, so the closed dialog adds no hidden text to the page.
@@ -69,7 +71,7 @@ export function RunButton({ plan, run, environment, labels, ready, onStarted }: 
                         <ul className="confirm-cards">
                             {scenario.nodes.map((n) => (
                                 <li key={n.id}>
-                                    <span>{labels[n.id]}</span>
+                                    <span>{n.alias ? `${labels[n.id] ?? n.alias} (${displayName(n.table)})` : labels[n.id]}</span>
                                     <span className="count">{totals.get(n.id)}</span>
                                 </li>
                             ))}
