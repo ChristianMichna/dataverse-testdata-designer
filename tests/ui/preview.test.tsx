@@ -9,10 +9,19 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
+import { memoryClipboard } from "../support/memoryClipboard";
 
 async function setup() {
     const user = userEvent.setup();
-    render(<App client={createFakeDataverseClient()} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} />);
+    render(
+        <App
+            client={createFakeDataverseClient()}
+            writer={createFakeDataverseWriter()}
+            hostMode="light"
+            files={memoryFiles().files}
+            clipboard={memoryClipboard().clipboard}
+        />,
+    );
     await screen.findByRole("list", { name: "Tabellen" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
     const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });

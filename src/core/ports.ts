@@ -46,4 +46,9 @@ export interface FileStore {
     openText(): Promise<string | null>;
 }
 
+/** The system clipboard, e.g. for the cleanup FetchXML. */
+export interface Clipboard {
+    copyText(text: string): Promise<void>;
+}
+
 // SettingsStore, Random and Clock join this file with the increments that need them (see the architecture doc).

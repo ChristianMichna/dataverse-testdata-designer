@@ -6,7 +6,7 @@ import { createPlanStore } from "../app/planStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { DataverseClient, DataverseWriter, FileStore } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore } from "../core/ports";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
 import { Dock, type DockTab } from "./components/Dock";
@@ -20,10 +20,11 @@ export interface AppProps {
     client: DataverseClient;
     writer: DataverseWriter;
     files: FileStore;
+    clipboard: Clipboard;
     hostMode: "light" | "dark";
 }
 
-export function App({ client, writer, files, hostMode }: AppProps) {
+export function App({ client, writer, files, clipboard, hostMode }: AppProps) {
     const { explorer, plan, run } = useMemo(() => {
         const details = createTableDetails(client);
         const plan = createPlanStore(details, files);
@@ -65,7 +66,7 @@ export function App({ client, writer, files, hostMode }: AppProps) {
                 <div className="main-column">
                     <PlanBar store={plan} />
                     <Canvas store={plan} displayName={displayName} />
-                    <Dock store={explorer} plan={plan} run={run} issues={issues} tab={tab} onTab={setTab} />
+                    <Dock store={explorer} plan={plan} run={run} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
                 </div>
             </div>
         </div>
