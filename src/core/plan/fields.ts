@@ -43,8 +43,14 @@ function isRealDate(value: string): boolean {
     return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
 }
 
+/** The most characters a text column holds; null for other columns and unknown limits. */
+export function maxLengthOf(column: ColumnInfo): number | null {
+    return column.type === "text" || column.type === "memo" ? column.maxLength : null;
+}
+
 function fitsLength(column: ColumnInfo, text: string): boolean {
-    return (column.type !== "text" && column.type !== "memo") || column.maxLength === null || text.length <= column.maxLength;
+    const max = maxLengthOf(column);
+    return max === null || text.length <= max;
 }
 
 /**

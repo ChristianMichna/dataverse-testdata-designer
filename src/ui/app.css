@@ -680,6 +680,15 @@
         color: var(--muted);
     }
 
+    .preview-run {
+        font-family: var(--font-mono);
+        font-weight: 600;
+    }
+
+    .preview-limit {
+        color: var(--muted);
+    }
+
     .problems {
         overflow: auto;
     }
