@@ -73,6 +73,7 @@ const ENTITY_PROPERTIES = new Set([
     "IsIntersect",
     "IsPrivate",
     "ObjectTypeCode",
+    "EnforceStateTransitions",
 ]);
 const RELATIONSHIP_PROPERTIES = new Set([
     "MetadataId",

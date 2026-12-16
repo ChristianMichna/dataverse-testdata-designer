@@ -1,6 +1,6 @@
 import type { DataverseClient } from "../ports";
 import { TABLE_SELECT, toTableSummary } from "./catalog";
-import type { ChoiceOption, ColumnInfo, LookupInfo, ReferencingLookup, RequiredLevel, StatusOption, TableDetail } from "./model";
+import type { ChoiceOption, ColumnInfo, LookupInfo, ReferencingLookup, RequiredLevel, StateOption, StatusOption, TableDetail } from "./model";
 import { bool, collection, entity, enumValue, num, numOrNull, readLabel, str, strOrNull, type Raw } from "./raw";
 
 const BASE_PROPERTIES = [
@@ -78,9 +78,25 @@ function readOptions(raw: Raw | undefined): ChoiceOption[] {
     return list.map((o) => ({ value: num(o, "Value", 0), label: readLabel(o.Label, String(o.Value)) }));
 }
 
+/** TransitionData is an XML list: <allowedtransition sourcestatusid="1" tostatusid="2" />. */
+function readTransitions(data: unknown): number[] | null {
+    if (typeof data !== "string" || !data.trim()) return null;
+    return [...data.matchAll(/tostatusid="(\d+)"/g)].map((m) => Number(m[1]));
+}
+
 function readStatusOptions(raw: Raw | undefined): StatusOption[] {
     const list = (raw?.OptionSet as { Options?: Raw[] } | null)?.Options ?? [];
-    return list.map((o) => ({ value: num(o, "Value", 0), label: readLabel(o.Label, String(o.Value)), state: num(o, "State", 0) }));
+    return list.map((o) => ({
+        value: num(o, "Value", 0),
+        label: readLabel(o.Label, String(o.Value)),
+        state: num(o, "State", 0),
+        transitions: readTransitions(o.TransitionData),
+    }));
+}
+
+function readStateOptions(raw: Raw | undefined): StateOption[] {
+    const list = (raw?.OptionSet as { Options?: Raw[] } | null)?.Options ?? [];
+    return list.map((o) => ({ value: num(o, "Value", 0), label: readLabel(o.Label, String(o.Value)), defaultReason: numOrNull(o, "DefaultStatus") }));
 }
 
 function readBooleanOption(raw: Raw | undefined, key: "TrueOption" | "FalseOption"): ChoiceOption {
@@ -124,8 +140,9 @@ function toColumn(base: Raw, typed: Raw | undefined): ColumnInfo {
             return { ...common, type, dateOnly: str(t, "Format") === "DateOnly", behavior: enumValue(t, "DateTimeBehavior") || "UserLocal" };
         case "choice":
         case "choices":
-        case "state":
             return { ...common, type, options: readOptions(typed) };
+        case "state":
+            return { ...common, type, options: readStateOptions(typed) };
         case "status":
             return { ...common, type, options: readStatusOptions(typed) };
         case "lookup":

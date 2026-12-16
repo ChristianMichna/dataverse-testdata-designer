@@ -7,6 +7,7 @@ const TEXT: Record<IssueCode, (column: string) => string> = {
     "invalid-value": (c) => `Der Wert für „${c}“ passt nicht zur Spalte.`,
     "too-long": (c) => `Der Wert für „${c}“ wird mit der höchsten Datensatznummer zu lang.`,
     "invalid-status": () => "Der Zielstatus passt nicht zu dieser Tabelle.",
+    "status-unreachable": () => "Die erlaubten Statusübergänge dieser Tabelle führen nicht zum Zielstatus.",
     "unknown-lookup": (c) => `Den Verweis „${c}“ gibt es in dieser Umgebung nicht.`,
     "lookup-target": (c) => `Der Verweis „${c}“ kann in dieser Umgebung nicht auf diese Tabelle zeigen.`,
     "required-lookup": (c) => `Der Pflicht-Verweis „${c}“ ist nicht belegt.`,

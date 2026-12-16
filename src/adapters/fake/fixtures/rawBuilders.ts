@@ -28,6 +28,7 @@ export interface TableSpec {
     activity?: boolean;
     intersect?: boolean;
     private?: boolean;
+    enforceStateTransitions?: boolean;
     /** The display name exists only in another language than the user's. */
     labelInOtherLanguage?: boolean;
     objectTypeCode: number;
@@ -50,6 +51,7 @@ export function entityDefinition(t: TableSpec): Raw {
         IsActivity: t.activity ?? false,
         IsIntersect: t.intersect ?? false,
         IsPrivate: t.private ?? false,
+        EnforceStateTransitions: t.enforceStateTransitions ?? false,
         ObjectTypeCode: t.objectTypeCode,
     };
 }
@@ -191,10 +193,15 @@ export const A = {
             OptionSet: { Options: list.map(([v, t, defaultStatus]) => ({ Value: v, Label: label(t), DefaultStatus: defaultStatus })) },
         };
     },
-    status(list: Array<[number, string, number]>): Raw {
+    /** Reasons as [value, label, state, allowed next reasons]; without the last entry the environment lists no transitions. */
+    status(list: Array<[number, string, number, number[]?]>): Raw {
+        const transitionData = (from: number, to: number[] | undefined) =>
+            to
+                ? `<allowedtransitions xmlns="http://schemas.microsoft.com/crm/2009/WebServices">${to.map((t) => `<allowedtransition sourcestatusid="${String(from)}" tostatusid="${String(t)}" />`).join("")}</allowedtransitions>`
+                : null;
         return {
             ...base("StatusAttributeMetadata", "Status", "StatusType", "statuscode", "Statusgrund", {}),
-            OptionSet: { Options: list.map(([v, t, state]) => ({ Value: v, Label: label(t), State: state, TransitionData: null })) },
+            OptionSet: { Options: list.map(([v, t, state, to]) => ({ Value: v, Label: label(t), State: state, TransitionData: transitionData(v, to) })) },
         };
     },
     lookup(logical: string, display: string, targets: string[], o: AttrOpts = {}): Raw {

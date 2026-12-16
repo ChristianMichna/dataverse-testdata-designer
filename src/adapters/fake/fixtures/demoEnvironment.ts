@@ -45,6 +45,7 @@ const tables = [
         entitySetName: "new_anfrages",
         primaryName: "new_name",
         custom: true,
+        enforceStateTransitions: true,
         objectTypeCode: 10234,
     }),
     entityDefinition({
@@ -173,11 +174,12 @@ const attributes: Record<string, Raw[]> = {
             [0, "Aktiv", 1],
             [1, "Inaktiv", 2],
         ]),
+        // Enforced transitions: Abgeschlossen only after In Bearbeitung, Abgelehnt from both open reasons.
         A.status([
-            [1, "Offen", 0],
-            [100000000, "In Bearbeitung", 0],
-            [2, "Abgeschlossen", 1],
-            [100000001, "Abgelehnt", 1],
+            [1, "Offen", 0, [100000000, 100000001]],
+            [100000000, "In Bearbeitung", 0, [2, 100000001]],
+            [2, "Abgeschlossen", 1, []],
+            [100000001, "Abgelehnt", 1, []],
         ]),
     ],
     salesorder: [

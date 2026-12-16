@@ -6,7 +6,7 @@
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
-import { buildPlan, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
+import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
 import type { DataverseWriter } from "../ports";
 import { statusSteps } from "./statusSteps";
 
@@ -43,8 +43,6 @@ export interface RunOptions {
 
 /** Requests in flight at once: fast enough for test data, gentle on the service protection limits. */
 const PARALLEL_REQUESTS = 4;
-/** The state every new record starts in (Active or Open). Other states need an update or an action after the create. */
-const INITIAL_STATE = 0;
 
 /** Close activities' subject holds 200 characters; the record's name may be longer. */
 const SUBJECT_LENGTH = 200;
@@ -126,8 +124,7 @@ export async function executeRun(
             if (status && status.state !== INITIAL_STATE) {
                 const prefix = prefixColumn(detail);
                 const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
-                const entitySet = detail.table.entitySetName;
-                for (const step of statusSteps({ table: node.table, entitySet, id, status, subject })) {
+                for (const step of statusSteps({ detail, id, status, subject })) {
                     if (step.kind === "update") await writer.update(node.table, id, step.values);
                     else await writer.execute(step.action);
                 }

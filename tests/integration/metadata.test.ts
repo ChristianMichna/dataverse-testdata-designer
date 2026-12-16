@@ -131,8 +131,20 @@ describe("table detail", () => {
         const status = column(detail, "statuscode");
         expect(status.type).toBe("status");
         if (status.type !== "status") return;
-        expect(status.options.find((o) => o.label === "Vollständig")).toEqual({ value: 100001, label: "Vollständig", state: 3 });
+        expect(status.options.find((o) => o.label === "Vollständig")).toEqual({ value: 100001, label: "Vollständig", state: 3, transitions: null });
         expect(column(detail, "statecode")).toMatchObject({ type: "state", isValidForCreate: false });
+    });
+
+    it("reads enforced status transitions and the default reason of each state", async () => {
+        const detail = await loadTableDetail(createFakeDataverseClient(), "new_anfrage");
+        expect(detail.table.enforceStateTransitions).toBe(true);
+        const status = column(detail, "statuscode");
+        const state = column(detail, "statecode");
+        expect(status.type === "status" && status.options.find((o) => o.value === 1)?.transitions).toEqual([100000000, 100000001]);
+        expect(state.type === "state" && state.options.map((o) => [o.value, o.defaultReason])).toEqual([
+            [0, 1],
+            [1, 2],
+        ]);
     });
 
     it("reads options of global choices and labels of yes/no columns", async () => {

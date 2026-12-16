@@ -172,5 +172,20 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(typeof column(account, "revenue", "money").precision).toBe("number");
             });
         });
+
+        it("tells whether a table enforces status transitions", async () => {
+            const client = await createClient();
+            const contact = (await client.getJson("EntityDefinitions(LogicalName='contact')?$select=LogicalName,EnforceStateTransitions")) as Json;
+            expect(typeof contact.EnforceStateTransitions).toBe("boolean");
+        });
+
+        it("lists the allowed transitions and the default reason with the status options", async () => {
+            const client = await createClient();
+            const detail = await loadTableDetail(client, "contact");
+            const status = column(detail, "statuscode", "status");
+            for (const option of status.options) expect(option.transitions === null || Array.isArray(option.transitions)).toBe(true);
+            const state = column(detail, "statecode", "state");
+            expect(state.options.find((o) => o.value === 0)?.defaultReason).toBe(1);
+        });
     });
 }
