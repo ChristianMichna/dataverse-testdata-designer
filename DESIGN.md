@@ -1,0 +1,131 @@
+---
+name: Dataverse Testdata Designer
+description: Werkbank Kompakt, a dense, angular workbench for designing Dataverse test data.
+colors:
+    paper: "#f1ece1"
+    sheet: "#fbf9f4"
+    sheet-shade: "#f6f2e9"
+    rule: "#d9cfbd"
+    rule-faint: "#e7dfd0"
+    ink: "#2a2620"
+    ink-muted: "#635b4e"
+    rust: "#b93a0b"
+    rust-deep: "#8f2c07"
+    rust-wash: "#f7e2d3"
+    moss: "#3d6b35"
+    moss-wash: "#e1ebd9"
+typography:
+    heading:
+        fontFamily: "IBM Plex Sans Condensed, IBM Plex Sans, system-ui, sans-serif"
+        fontSize: "15px"
+        fontWeight: 600
+        lineHeight: 1.2
+    body:
+        fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+        fontSize: "13px"
+        fontWeight: 400
+        lineHeight: 1.45
+    label:
+        fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+        fontSize: "12px"
+        fontWeight: 500
+        lineHeight: 1.3
+    technical:
+        fontFamily: "IBM Plex Mono, ui-monospace, monospace"
+        fontSize: "12px"
+        fontWeight: 400
+        lineHeight: 1.3
+rounded:
+    none: "0"
+spacing:
+    xs: "4px"
+    sm: "8px"
+    md: "12px"
+    lg: "16px"
+components:
+    button-primary:
+        backgroundColor: "{colors.rust}"
+        textColor: "{colors.sheet}"
+        rounded: "{rounded.none}"
+        padding: "0 12px"
+        height: "30px"
+    node-card:
+        backgroundColor: "{colors.sheet}"
+        textColor: "{colors.ink}"
+        rounded: "{rounded.none}"
+        padding: "8px 10px"
+    chip-active:
+        backgroundColor: "{colors.rust-wash}"
+        textColor: "{colors.rust-deep}"
+        rounded: "{rounded.none}"
+        padding: "2px 6px"
+---
+
+# Design System: Dataverse Testdata Designer
+
+## Overview
+
+"Werkbank Kompakt": a workbench on warm paper. Angular, gridded, dense and calm, made for experts who spend hours in
+it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout L03: table explorer on the
+left, canvas in the centre, a bottom dock with tabs (Felder, Probleme, Datenvorschau, Lauf, Aufräumen). There is no
+right-hand inspector; record count and status are edited directly on the card. The header stays quiet: environment
+stage and name, plan actions, one primary action ("Lauf starten").
+
+These tokens describe the light theme "Werkbank". The dark theme "Werkbank Abend" maps the same roles in
+`src/ui/theme/themes/werkbank-abend.css`. Components only use role variables (`--bg`, `--surface`, `--accent` …);
+see `src/ui/theme/roles.ts`.
+
+## Colors
+
+### Primary
+
+`rust` is the only accent: primary action, selection, active tab, focus ring. `rust-deep` is accent-coloured text on
+light grounds; `rust-wash` is the selected or active background.
+
+### Neutral
+
+`paper` is the app background, `sheet` raised surfaces (cards, panels), `sheet-shade` recessed areas, `rule` borders,
+`rule-faint` grid lines and separators, `ink` text, `ink-muted` secondary text (AA on all surfaces).
+
+### Named Rules
+
+`moss` and `moss-wash` mark success (run finished, record created). Problems use the accent with an icon, never
+colour alone.
+
+## Typography
+
+### Hierarchy
+
+Condensed Plex for panel and card headings, Plex Sans for body and labels, Plex Mono for logical names, ids,
+FetchXML and run logs. One step of size difference is enough; weight and the condensed face carry hierarchy.
+
+## Layout
+
+Spacing uses a 2px base unit in compact steps (2, 4, 6, 8, 10, 12, 14, 16px); prefer the 4px multiples. Panels are separated by 1px rules, not gaps. The canvas shows a line grid because it is a real
+measuring surface for placing nodes (this is deliberate; the impeccable advisory about grid backgrounds does not
+apply here). Dense lists use 28 to 30px rows.
+
+## Elevation & Depth
+
+Hard offset shadows without blur are a deliberate workbench choice: cards cast `3px 3px 0` in `rule`, the selected
+card `4px 4px 0` in `rust`. Nothing else has shadows. No blur, glass, gradients or glow.
+
+## Shapes
+
+Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
+
+## Components
+
+- **Node card:** heading (display name), mono logical name, count stepper and status on the card, lookup ports on
+  the edges, alias label when one table appears more than once.
+- **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
+- **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right.
+- **Buttons:** primary in `rust`, secondary as outlined `rule` buttons, icon buttons 28px square.
+
+## Do's and Don'ts
+
+- Do use role variables only; new colours go into every theme file and `THEME_ROLES`.
+- Do keep German UI copy short and concrete ("Lauf starten", "Erneut laden").
+- Don't add rounded corners, soft shadows, gradients or decorative illustrations.
+- Don't use the accent for decoration; it marks action, selection and problems only.
+- Don't add a right-hand inspector or crowd the header with status information.

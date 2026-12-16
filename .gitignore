@@ -1,0 +1,20 @@
+node_modules
+dist
+coverage
+reports
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Third-party agent skills are restored from skills-lock.json (npm run skills:install).
+# They are not committed because their licenses differ from this repo's MIT license.
+.agents/
+.claude/skills/impeccable/
+.claude/skills/intake-policy-review/
+.claude/skills/modern-web-guidance
+.claude/skills/pptb-tool-dev/
+.claude/skills/tool-verification/
+.claude/settings.local.json
+.impeccable/config.local.json

@@ -1,0 +1,372 @@
+/**
+ * The demo environment: a small but realistic Dataverse metadata set in raw Web API shape.
+ * Used by the fake adapter in tests and by `npm run dev` (demo mode without D365).
+ *
+ * Deliberately includes the awkward cases the tool must handle generically:
+ * several lookups to the same table, polymorphic customer and owner lookups, helper
+ * columns, global choices, a table without display name, a display name that exists only
+ * in another language, an intersect table and a
+ * private table that must never show up.
+ */
+import { A, entityDefinition, relationship, type Raw, type RelSpec } from "./rawBuilders";
+
+export interface RawEnvironment {
+    /** Null mimics a host without an active connection. */
+    environment: { name: string; url: string; stage?: string } | null;
+    entityDefinitions: Raw[];
+    attributes: Record<string, Raw[]>;
+    relationships: Raw[];
+}
+
+const tables = [
+    entityDefinition({ logicalName: "account", displayName: "Firma", entitySetName: "accounts", objectTypeCode: 1 }),
+    entityDefinition({ logicalName: "contact", displayName: "Kontakt", entitySetName: "contacts", primaryName: "fullname", objectTypeCode: 2 }),
+    entityDefinition({ logicalName: "opportunity", displayName: "Verkaufschance", entitySetName: "opportunities", objectTypeCode: 3 }),
+    entityDefinition({ logicalName: "lead", displayName: "Lead", entitySetName: "leads", primaryName: "fullname", objectTypeCode: 4 }),
+    entityDefinition({ logicalName: "systemuser", displayName: "Benutzer", entitySetName: "systemusers", primaryName: "fullname", objectTypeCode: 8 }),
+    entityDefinition({ logicalName: "team", displayName: "Team", entitySetName: "teams", objectTypeCode: 9 }),
+    entityDefinition({ logicalName: "incident", displayName: "Fall", entitySetName: "incidents", primaryName: "title", objectTypeCode: 112 }),
+    entityDefinition({ logicalName: "product", displayName: "Produkt", entitySetName: "products", objectTypeCode: 1024 }),
+    entityDefinition({ logicalName: "pricelevel", displayName: "Price List", entitySetName: "pricelevels", labelInOtherLanguage: true, objectTypeCode: 1022 }),
+    entityDefinition({ logicalName: "quote", displayName: "Angebot", entitySetName: "quotes", objectTypeCode: 1084 }),
+    entityDefinition({ logicalName: "salesorder", displayName: "Auftrag", entitySetName: "salesorders", objectTypeCode: 1088 }),
+    entityDefinition({
+        logicalName: "task",
+        displayName: "Aufgabe",
+        entitySetName: "tasks",
+        primaryId: "activityid",
+        primaryName: "subject",
+        activity: true,
+        objectTypeCode: 4212,
+    }),
+    entityDefinition({
+        logicalName: "new_anfrage",
+        displayName: "Anfrage",
+        entitySetName: "new_anfrages",
+        primaryName: "new_name",
+        custom: true,
+        objectTypeCode: 10234,
+    }),
+    entityDefinition({
+        logicalName: "new_kampagnenkanal",
+        displayName: null,
+        entitySetName: "new_kampagnenkanals",
+        primaryName: "new_name",
+        custom: true,
+        objectTypeCode: 10235,
+    }),
+    entityDefinition({
+        logicalName: "new_anfrage_product",
+        displayName: "Anfrage-Produkt",
+        entitySetName: "new_anfrage_productset",
+        primaryName: null,
+        custom: true,
+        intersect: true,
+        objectTypeCode: 10236,
+    }),
+    entityDefinition({
+        logicalName: "msdyn_privateconfig",
+        displayName: "Interne Konfiguration",
+        entitySetName: "msdyn_privateconfigs",
+        private: true,
+        objectTypeCode: 10237,
+    }),
+];
+
+const ownerColumns = (): Raw[] => [A.owner(), A.entityName("owneridtype", "ownerid"), A.helperName("owneridname", "ownerid")];
+
+function minimal(idName: string, name: string | null, display: string): Raw[] {
+    const cols = [A.id(idName, display)];
+    if (name) cols.push(A.text(name, "Name", 160, { primaryName: true, required: "ApplicationRequired" }));
+    return cols;
+}
+
+const attributes: Record<string, Raw[]> = {
+    account: [
+        A.id("accountid", "Firma"),
+        A.text("name", "Firmenname", 160, { primaryName: true, required: "ApplicationRequired" }),
+        A.text("emailaddress1", "E-Mail", 100, { format: "Email" }),
+        A.text("telephone1", "Telefon", 50, { format: "Phone" }),
+        A.text("websiteurl", "Website", 200, { format: "Url" }),
+        A.integer("numberofemployees", "Mitarbeiter", 0, 1000000000),
+        A.money("revenue", "Jahresumsatz"),
+        A.globalChoice("industrycode", "Branche", [
+            [1, "Buchhaltung"],
+            [2, "Landwirtschaft"],
+            [3, "Bauwesen"],
+        ]),
+        A.lookup("primarycontactid", "Hauptkontakt", ["contact"]),
+        A.helperName("primarycontactidname", "primarycontactid"),
+        A.lookup("parentaccountid", "Übergeordnete Firma", ["account"]),
+        A.helperName("parentaccountidname", "parentaccountid"),
+        ...ownerColumns(),
+        A.state([
+            [0, "Aktiv", 1],
+            [1, "Inaktiv", 2],
+        ]),
+        A.status([
+            [1, "Aktiv", 0],
+            [2, "Inaktiv", 1],
+        ]),
+        A.date("createdon", "Erstellt am", false, { create: false, update: false }),
+    ],
+    contact: [
+        A.id("contactid", "Kontakt"),
+        A.text("fullname", "Vollständiger Name", 160, { primaryName: true, create: false, update: false }),
+        A.text("firstname", "Vorname", 50, { required: "Recommended" }),
+        A.text("lastname", "Nachname", 50, { required: "ApplicationRequired" }),
+        A.text("emailaddress1", "E-Mail", 100, { format: "Email" }),
+        A.text("telephone1", "Telefon geschäftlich", 50, { format: "Phone" }),
+        A.date("birthdate", "Geburtstag", true),
+        A.memo("description", "Beschreibung", 2000),
+        A.boolean("donotemail", "Keine E-Mails", "Nicht zulassen", "Zulassen"),
+        A.choice("gendercode", "Geschlecht", [
+            [1, "Männlich"],
+            [2, "Weiblich"],
+        ]),
+        A.customer("parentcustomerid", "Firmenname"),
+        A.entityName("parentcustomeridtype", "parentcustomerid"),
+        A.helperName("parentcustomeridname", "parentcustomerid"),
+        ...ownerColumns(),
+        A.state([
+            [0, "Aktiv", 1],
+            [1, "Inaktiv", 2],
+        ]),
+        A.status([
+            [1, "Aktiv", 0],
+            [2, "Inaktiv", 1],
+        ]),
+    ],
+    new_anfrage: [
+        A.id("new_anfrageid", "Anfrage"),
+        A.text("new_name", "Name", 200, { primaryName: true, required: "ApplicationRequired" }),
+        A.lookup("new_kundeid", "Kunde", ["contact"], { required: "ApplicationRequired" }),
+        A.helperName("new_kundeidname", "new_kundeid"),
+        A.lookup("new_ansprechpartnerid", "Ansprechpartner", ["contact"]),
+        A.helperName("new_ansprechpartneridname", "new_ansprechpartnerid"),
+        A.lookup("new_vermittlerid", "Vermittler", ["contact"]),
+        A.helperName("new_vermittleridname", "new_vermittlerid"),
+        A.lookup("new_kampagnenkanalid", "Kampagnenkanal", ["new_kampagnenkanal"]),
+        A.choice(
+            "new_kanal",
+            "Kanal",
+            [
+                [100000000, "Webformular"],
+                [100000001, "Telefon"],
+                [100000002, "E-Mail"],
+                [100000003, "Messe"],
+            ],
+            { required: "ApplicationRequired" },
+        ),
+        A.choices("new_interessen", "Interessen", [
+            [100000000, "Beratung"],
+            [100000001, "Wartung"],
+            [100000002, "Schulung"],
+        ]),
+        A.date("new_eingang", "Eingang", true),
+        A.decimal("new_wahrscheinlichkeit", "Wahrscheinlichkeit", 0, 100, 2),
+        A.double("new_entfernung", "Entfernung (km)", 0, 20000, 1),
+        A.money("new_volumen", "Volumen"),
+        A.memo("new_beschreibung", "Beschreibung", 2000),
+        ...ownerColumns(),
+        A.state([
+            [0, "Aktiv", 1],
+            [1, "Inaktiv", 2],
+        ]),
+        A.status([
+            [1, "Offen", 0],
+            [100000000, "In Bearbeitung", 0],
+            [2, "Abgeschlossen", 1],
+            [100000001, "Abgelehnt", 1],
+        ]),
+    ],
+    salesorder: [
+        A.id("salesorderid", "Auftrag"),
+        A.text("name", "Name", 300, { primaryName: true, required: "ApplicationRequired" }),
+        A.customer("customerid", "Potenzieller Kunde", { required: "SystemRequired" }),
+        A.entityName("customeridtype", "customerid"),
+        A.helperName("customeridname", "customerid"),
+        A.lookup("pricelevelid", "Preisliste", ["pricelevel"], { required: "ApplicationRequired" }),
+        A.helperName("pricelevelidname", "pricelevelid"),
+        A.lookup("new_anfrageid", "Anfrage", ["new_anfrage"]),
+        A.boolean("ispricelocked", "Preise gesperrt", "Ja", "Nein", { required: "SystemRequired" }),
+        A.money("totalamount", "Gesamtbetrag", { create: false, update: false }),
+        A.date("requestdeliveryby", "Gewünschte Lieferung", true),
+        ...ownerColumns(),
+        A.state([
+            [0, "Aktiv", 1],
+            [1, "Übermittelt", 3],
+            [2, "Storniert", 4],
+            [3, "Erfüllt", 100001],
+            [4, "In Rechnung gestellt", 100003],
+        ]),
+        A.status([
+            [1, "Neu", 0],
+            [2, "Ausstehend", 0],
+            [3, "In Bearbeitung", 1],
+            [4, "Kein Geld", 2],
+            [100001, "Vollständig", 3],
+            [100002, "Teilweise", 3],
+            [100003, "In Rechnung gestellt", 4],
+        ]),
+    ],
+    pricelevel: [
+        A.id("pricelevelid", "Preisliste"),
+        A.text("name", "Name", 100, { primaryName: true, required: "SystemRequired" }),
+        A.date("begindate", "Beginn", true),
+        A.date("enddate", "Ende", true),
+        A.state([
+            [0, "Aktiv", 100001],
+            [1, "Inaktiv", 100002],
+        ]),
+        A.status([
+            [100001, "Aktiv", 0],
+            [100002, "Inaktiv", 1],
+        ]),
+    ],
+    systemuser: [...minimal("systemuserid", null, "Benutzer"), A.text("fullname", "Vollständiger Name", 200, { primaryName: true, create: false })],
+    team: minimal("teamid", "name", "Team"),
+    opportunity: [...minimal("opportunityid", "name", "Verkaufschance"), A.customer("customerid", "Potenzieller Kunde"), ...ownerColumns()],
+    lead: [
+        ...minimal("leadid", null, "Lead"),
+        A.text("fullname", "Name", 160, { primaryName: true, create: false }),
+        A.text("lastname", "Nachname", 50, { required: "ApplicationRequired" }),
+    ],
+    incident: [
+        ...minimal("incidentid", null, "Fall"),
+        A.text("title", "Titel", 200, { primaryName: true, required: "ApplicationRequired" }),
+        A.customer("customerid", "Kunde", { required: "SystemRequired" }),
+    ],
+    product: minimal("productid", "name", "Produkt"),
+    quote: [...minimal("quoteid", "name", "Angebot"), A.customer("customerid", "Potenzieller Kunde"), A.lookup("pricelevelid", "Preisliste", ["pricelevel"])],
+    task: [A.id("activityid", "Aufgabe"), A.text("subject", "Betreff", 200, { primaryName: true, required: "ApplicationRequired" })],
+    new_kampagnenkanal: minimal("new_kampagnenkanalid", "new_name", "Kampagnenkanal"),
+    new_anfrage_product: [A.id("new_anfrage_productid", "Anfrage-Produkt"), A.guid("new_anfrageid", "Anfrage"), A.guid("productid", "Produkt")],
+    msdyn_privateconfig: minimal("msdyn_privateconfigid", "name", "Interne Konfiguration"),
+};
+
+const rel = (r: RelSpec) => relationship(r);
+const customerRels = (table: string, set: string, column: string): Raw[] =>
+    ["account", "contact"].map((target) =>
+        rel({
+            schemaName: `${table}_${column}_${target}`,
+            referencingEntity: table,
+            referencingAttribute: column,
+            referencedEntity: target,
+            referencedAttribute: `${target}id`,
+            referencingNav: `${column}_${target}`,
+            referencedNav: `${set}_${column}_${target}`,
+        }),
+    );
+const ownerRel = (table: string, set: string): Raw =>
+    rel({
+        schemaName: `owner_${set}`,
+        referencingEntity: table,
+        referencingAttribute: "ownerid",
+        referencedEntity: "owner",
+        referencedAttribute: "ownerid",
+        referencingNav: "ownerid",
+        referencedNav: `owner_${set}`,
+    });
+
+const relationships: Raw[] = [
+    rel({
+        schemaName: "account_primary_contact",
+        referencingEntity: "account",
+        referencingAttribute: "primarycontactid",
+        referencedEntity: "contact",
+        referencedAttribute: "contactid",
+        referencingNav: "primarycontactid",
+        referencedNav: "account_primary_contact",
+    }),
+    rel({
+        schemaName: "account_parent_account",
+        referencingEntity: "account",
+        referencingAttribute: "parentaccountid",
+        referencedEntity: "account",
+        referencedAttribute: "accountid",
+        referencingNav: "parentaccountid",
+        referencedNav: "account_parent_account",
+    }),
+    ownerRel("account", "accounts"),
+    ...customerRels("contact", "contacts", "parentcustomerid"),
+    ownerRel("contact", "contacts"),
+    // Custom lookups: the navigation property follows the lookup's SchemaName, not its logical name.
+    rel({
+        schemaName: "new_contact_new_anfrage_kundeid",
+        referencingEntity: "new_anfrage",
+        referencingAttribute: "new_kundeid",
+        referencedEntity: "contact",
+        referencedAttribute: "contactid",
+        referencingNav: "new_KundeId",
+        referencedNav: "new_contact_new_anfrage_kundeid",
+    }),
+    rel({
+        schemaName: "new_contact_new_anfrage_ansprechpartnerid",
+        referencingEntity: "new_anfrage",
+        referencingAttribute: "new_ansprechpartnerid",
+        referencedEntity: "contact",
+        referencedAttribute: "contactid",
+        referencingNav: "new_AnsprechpartnerId",
+        referencedNav: "new_contact_new_anfrage_ansprechpartnerid",
+    }),
+    rel({
+        schemaName: "new_contact_new_anfrage_vermittlerid",
+        referencingEntity: "new_anfrage",
+        referencingAttribute: "new_vermittlerid",
+        referencedEntity: "contact",
+        referencedAttribute: "contactid",
+        referencingNav: "new_VermittlerId",
+        referencedNav: "new_contact_new_anfrage_vermittlerid",
+    }),
+    rel({
+        schemaName: "new_new_kampagnenkanal_new_anfrage",
+        referencingEntity: "new_anfrage",
+        referencingAttribute: "new_kampagnenkanalid",
+        referencedEntity: "new_kampagnenkanal",
+        referencedAttribute: "new_kampagnenkanalid",
+        referencingNav: "new_KampagnenkanalId",
+        referencedNav: "new_new_kampagnenkanal_new_anfrage",
+    }),
+    ownerRel("new_anfrage", "new_anfrages"),
+    ...customerRels("salesorder", "salesorders", "customerid"),
+    rel({
+        schemaName: "price_level_orders",
+        referencingEntity: "salesorder",
+        referencingAttribute: "pricelevelid",
+        referencedEntity: "pricelevel",
+        referencedAttribute: "pricelevelid",
+        referencingNav: "pricelevelid",
+        referencedNav: "price_level_orders",
+    }),
+    rel({
+        schemaName: "new_new_anfrage_salesorder",
+        referencingEntity: "salesorder",
+        referencingAttribute: "new_anfrageid",
+        referencedEntity: "new_anfrage",
+        referencedAttribute: "new_anfrageid",
+        referencingNav: "new_AnfrageId",
+        referencedNav: "new_new_anfrage_salesorder",
+    }),
+    ownerRel("salesorder", "salesorders"),
+    ...customerRels("opportunity", "opportunities", "customerid"),
+    ownerRel("opportunity", "opportunities"),
+    ...customerRels("incident", "incidents", "customerid"),
+    ...customerRels("quote", "quotes", "customerid"),
+    rel({
+        schemaName: "price_level_quotes",
+        referencingEntity: "quote",
+        referencingAttribute: "pricelevelid",
+        referencedEntity: "pricelevel",
+        referencedAttribute: "pricelevelid",
+        referencingNav: "pricelevelid",
+        referencedNav: "price_level_quotes",
+    }),
+];
+
+export const demoEnvironment: RawEnvironment = {
+    environment: { name: "Contoso DEV (Demo)", url: "https://contoso-dev.crm4.dynamics.com", stage: "Dev" },
+    entityDefinitions: tables,
+    attributes,
+    relationships,
+};

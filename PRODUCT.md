@@ -1,0 +1,67 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Dynamics 365 CE / Dataverse developers and customizers in a small team, working in development and test
+environments. They know the data model of their environment, sign in interactively and already use the Power
+Platform ToolBox, XrmToolBox and browser extensions daily. Their job: get realistic, connected test records into an
+environment fast, repeatably, and remove them again without leaving traces.
+
+## Product Purpose
+
+The Dataverse Testdata Designer reads live table metadata of any Dataverse environment and lets developers design
+chains of records linked by lookups (for example contact, then request, then order, to any depth) by drag and drop.
+One click creates the records in dependency order, including any statecode/statuscode and special state
+transitions. Every record carries a run prefix (`TDG-<RunID>-`) in its primary name so a D365 bulk-delete job can
+clean it up. Success: a developer builds a reusable plan in minutes and never writes a creation script again.
+
+## Positioning
+
+Metadata-driven and generic: it works on every table, custom or standard, with every lookup (several lookups to
+the same table, polymorphic lookups, aliases of one table) and every state, instead of shipping templates for a few
+standard entities. Plans are portable collection files, like Postman collections.
+
+## Operating Context
+
+Runs as a PPTB tool inside the PPTB desktop app and the PPTB VS Code extension, next to the code editor and the D365
+web client. Uses the host's Dataverse connection; developers switch between DEV, TEST and UAT connections often.
+Cleanup happens later through D365 system bulk-delete jobs that match the run prefix.
+
+## Capabilities and Constraints
+
+- MVP: correct extraction of tables and metadata; drag-and-drop plan designer; execution with tagging; FetchXML for
+  bulk-delete in delete order.
+- No backend, no telemetry, no external endpoints, self-hosted fonts; tokens never touched by the tool.
+- Plans are never stored in the repository; they are exported and imported as files.
+- No schema changes or solutions in the target environment; the identifier is the name prefix.
+- Later phase: MCP access so an AI can create test data through tool calls, with changes visible live in the UI.
+- Terminology in the UI is German (Tabelle, Spalte, Verweis, Lauf, Aufräumen).
+
+## Brand Commitments
+
+Name: Dataverse Testdata Designer. Open source under MIT, built in spare time by Christian Michna. Own lean visual
+identity ("Werkbank Kompakt"), explicitly not Fluent UI and not the look of generic AI-generated dashboards.
+
+## Evidence on Hand
+
+Design mockups and their generators in the project files (`design/`); no screenshots of real customer environments
+may be used. The demo environment in `src/adapters/fake/fixtures/` is the only sample data.
+
+## Product Principles
+
+1. Metadata decides: nothing is hard-coded for specific tables.
+2. Show what will happen before it happens: order, counts, status changes, cleanup query.
+3. Safe by construction: every created record is traceable to its run and removable.
+4. Fast for experts: dense information, keyboard friendly, no wizards.
+5. Plans are artifacts developers own and share like code.
+
+## Accessibility & Inclusion
+
+WCAG 2.2 AA for text contrast in every theme (checked by tests), full keyboard operation including the canvas,
+visible focus, respects reduced motion and the host's light or dark mode.

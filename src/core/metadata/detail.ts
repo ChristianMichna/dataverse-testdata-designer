@@ -1,0 +1,213 @@
+import type { DataverseClient } from "../ports";
+import { TABLE_SELECT, toTableSummary } from "./catalog";
+import type { ChoiceOption, ColumnInfo, LookupInfo, ReferencingLookup, RequiredLevel, StatusOption, TableDetail } from "./model";
+import { bool, collection, entity, enumValue, num, numOrNull, readLabel, str, strOrNull, type Raw } from "./raw";
+
+const BASE_PROPERTIES = [
+    "LogicalName",
+    "SchemaName",
+    "DisplayName",
+    "AttributeTypeName",
+    "RequiredLevel",
+    "IsValidForCreate",
+    "IsValidForUpdate",
+    "IsPrimaryId",
+    "IsPrimaryName",
+    "IsCustomAttribute",
+    "AttributeOf",
+];
+
+const REL_PROPERTIES = [
+    "SchemaName",
+    "ReferencingEntity",
+    "ReferencingAttribute",
+    "ReferencedEntity",
+    "ReferencedAttribute",
+    "ReferencingEntityNavigationPropertyName",
+];
+
+/** Derived attribute types and the extra properties we need from each. */
+const TYPED_QUERIES = {
+    StringAttributeMetadata: "$select=LogicalName,MaxLength,Format",
+    MemoAttributeMetadata: "$select=LogicalName,MaxLength",
+    IntegerAttributeMetadata: "$select=LogicalName,MinValue,MaxValue",
+    BigIntAttributeMetadata: "$select=LogicalName,MinValue,MaxValue",
+    DecimalAttributeMetadata: "$select=LogicalName,MinValue,MaxValue,Precision",
+    DoubleAttributeMetadata: "$select=LogicalName,MinValue,MaxValue,Precision",
+    MoneyAttributeMetadata: "$select=LogicalName,MinValue,MaxValue,Precision",
+    DateTimeAttributeMetadata: "$select=LogicalName,Format,DateTimeBehavior",
+    BooleanAttributeMetadata: "$select=LogicalName&$expand=OptionSet($select=TrueOption,FalseOption)",
+    PicklistAttributeMetadata: "$select=LogicalName&$expand=OptionSet($select=Options),GlobalOptionSet($select=Options)",
+    MultiSelectPicklistAttributeMetadata: "$select=LogicalName&$expand=OptionSet($select=Options),GlobalOptionSet($select=Options)",
+    StateAttributeMetadata: "$select=LogicalName&$expand=OptionSet($select=Options)",
+    StatusAttributeMetadata: "$select=LogicalName&$expand=OptionSet($select=Options)",
+    LookupAttributeMetadata: "$select=LogicalName,Targets",
+} as const;
+
+type TypedName = keyof typeof TYPED_QUERIES;
+
+const TYPE_BY_NAME: Record<string, ColumnInfo["type"]> = {
+    StringType: "text",
+    MemoType: "memo",
+    IntegerType: "integer",
+    BigIntType: "bigint",
+    DecimalType: "decimal",
+    DoubleType: "double",
+    MoneyType: "money",
+    BooleanType: "boolean",
+    DateTimeType: "datetime",
+    PicklistType: "choice",
+    MultiSelectPicklistType: "choices",
+    StateType: "state",
+    StatusType: "status",
+    LookupType: "lookup",
+    CustomerType: "customer",
+    OwnerType: "owner",
+    UniqueidentifierType: "uniqueidentifier",
+};
+
+const REQUIRED: Record<string, RequiredLevel> = { None: "none", Recommended: "recommended", ApplicationRequired: "required", SystemRequired: "system" };
+
+function tableUrl(table: string): string {
+    return `EntityDefinitions(LogicalName='${table.replace(/'/g, "''")}')`;
+}
+
+function readOptions(raw: Raw | undefined): ChoiceOption[] {
+    const fromSet = (set: unknown) => (set as { Options?: Raw[] } | null)?.Options ?? [];
+    const list = fromSet(raw?.OptionSet).length ? fromSet(raw?.OptionSet) : fromSet(raw?.GlobalOptionSet);
+    return list.map((o) => ({ value: num(o, "Value", 0), label: readLabel(o.Label, String(o.Value)) }));
+}
+
+function readStatusOptions(raw: Raw | undefined): StatusOption[] {
+    const list = (raw?.OptionSet as { Options?: Raw[] } | null)?.Options ?? [];
+    return list.map((o) => ({ value: num(o, "Value", 0), label: readLabel(o.Label, String(o.Value)), state: num(o, "State", 0) }));
+}
+
+function readBooleanOption(raw: Raw | undefined, key: "TrueOption" | "FalseOption"): ChoiceOption {
+    const option = ((raw?.OptionSet as Raw | null)?.[key] ?? {}) as Raw;
+    const value = num(option, "Value", key === "TrueOption" ? 1 : 0);
+    return { value, label: readLabel(option.Label, String(value)) };
+}
+
+function toColumn(base: Raw, typed: Raw | undefined): ColumnInfo {
+    const logicalName = str(base, "LogicalName");
+    const rawType = enumValue(base, "AttributeTypeName");
+    const common = {
+        logicalName,
+        schemaName: str(base, "SchemaName") || logicalName,
+        displayName: readLabel(base.DisplayName, logicalName),
+        rawType,
+        requiredLevel: REQUIRED[enumValue(base, "RequiredLevel")] ?? "none",
+        isValidForCreate: bool(base, "IsValidForCreate"),
+        isValidForUpdate: bool(base, "IsValidForUpdate"),
+        isPrimaryId: bool(base, "IsPrimaryId"),
+        isPrimaryName: bool(base, "IsPrimaryName"),
+        isCustom: bool(base, "IsCustomAttribute"),
+        attributeOf: strOrNull(base, "AttributeOf"),
+    };
+    const t = typed ?? {};
+    const type = TYPE_BY_NAME[rawType] ?? "other";
+    switch (type) {
+        case "text":
+            return { ...common, type, maxLength: numOrNull(t, "MaxLength"), format: strOrNull(t, "Format") };
+        case "memo":
+            return { ...common, type, maxLength: numOrNull(t, "MaxLength") };
+        case "integer":
+        case "bigint":
+        case "decimal":
+        case "double":
+        case "money":
+            return { ...common, type, min: numOrNull(t, "MinValue"), max: numOrNull(t, "MaxValue"), precision: numOrNull(t, "Precision") };
+        case "boolean":
+            return { ...common, type, trueOption: readBooleanOption(typed, "TrueOption"), falseOption: readBooleanOption(typed, "FalseOption") };
+        case "datetime":
+            return { ...common, type, dateOnly: str(t, "Format") === "DateOnly", behavior: enumValue(t, "DateTimeBehavior") || "UserLocal" };
+        case "choice":
+        case "choices":
+        case "state":
+            return { ...common, type, options: readOptions(typed) };
+        case "status":
+            return { ...common, type, options: readStatusOptions(typed) };
+        case "lookup":
+        case "customer":
+        case "owner":
+            return { ...common, type, targets: Array.isArray(t.Targets) ? (t.Targets as string[]) : [] };
+        default:
+            return { ...common, type: type === "uniqueidentifier" ? "uniqueidentifier" : "other" };
+    }
+}
+
+function buildLookups(columns: ColumnInfo[], manyToOne: Raw[]): LookupInfo[] {
+    const lookups: LookupInfo[] = [];
+    for (const column of columns) {
+        if (column.type !== "lookup" && column.type !== "customer" && column.type !== "owner") continue;
+        if (column.attributeOf) continue;
+        const rels = manyToOne.filter((r) => str(r, "ReferencingAttribute") === column.logicalName);
+        const targets = column.targets.flatMap((table) => {
+            // Owner lookups target systemuser and team, but Dataverse models them as one relationship to the virtual "owner" table.
+            const rel = rels.find((r) => str(r, "ReferencedEntity") === table) ?? rels.find((r) => str(r, "ReferencedEntity") === "owner");
+            if (!rel) return [];
+            return [
+                {
+                    table,
+                    referencedColumn: str(rel, "ReferencedAttribute"),
+                    navigationProperty: str(rel, "ReferencingEntityNavigationPropertyName"),
+                    relationship: str(rel, "SchemaName"),
+                },
+            ];
+        });
+        lookups.push({ column: column.logicalName, displayName: column.displayName, type: column.type, requiredLevel: column.requiredLevel, targets });
+    }
+    return lookups.sort((a, b) => a.column.localeCompare(b.column));
+}
+
+async function get(client: DataverseClient, table: string, url: string): Promise<unknown> {
+    try {
+        return await client.getJson(url);
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`Metadata for table '${table}' could not be loaded: ${reason}`, { cause: error });
+    }
+}
+
+/**
+ * Everything the designer needs to know about one table: columns with their generator
+ * constraints, lookups with every target and navigation property, and the lookups on
+ * other tables that point here. About 18 metadata requests, sent in parallel.
+ */
+export async function loadTableDetail(client: DataverseClient, table: string): Promise<TableDetail> {
+    const root = tableUrl(table);
+    const tableUrlWithSelect = `${root}?${TABLE_SELECT}`;
+    const baseUrl = `${root}/Attributes?$select=${BASE_PROPERTIES.join(",")}`;
+    const m2oUrl = `${root}/ManyToOneRelationships?$select=${REL_PROPERTIES.join(",")}`;
+    const o2mUrl = `${root}/OneToManyRelationships?$select=${REL_PROPERTIES.join(",")}`;
+    const typedNames = Object.keys(TYPED_QUERIES) as TypedName[];
+
+    const [tableRes, baseRes, m2oRes, o2mRes, ...typedRes] = await Promise.all([
+        get(client, table, tableUrlWithSelect),
+        get(client, table, baseUrl),
+        get(client, table, m2oUrl),
+        get(client, table, o2mUrl),
+        ...typedNames.map((name) => get(client, table, `${root}/Attributes/Microsoft.Dynamics.CRM.${name}?${TYPED_QUERIES[name]}`)),
+    ]);
+
+    const typedByColumn = new Map<string, Raw>();
+    typedRes.forEach((res, i) => {
+        for (const row of collection(res, typedNames[i] ?? "")) typedByColumn.set(str(row, "LogicalName"), row);
+    });
+
+    const columns = collection(baseRes, baseUrl)
+        .map((raw) => toColumn(raw, typedByColumn.get(str(raw, "LogicalName"))))
+        .sort(
+            (a, b) =>
+                Number(b.isPrimaryId) - Number(a.isPrimaryId) ||
+                Number(b.isPrimaryName) - Number(a.isPrimaryName) ||
+                a.logicalName.localeCompare(b.logicalName),
+        );
+
+    const referencedBy: ReferencingLookup[] = collection(o2mRes, o2mUrl)
+        .map((r) => ({ table: str(r, "ReferencingEntity"), column: str(r, "ReferencingAttribute"), relationship: str(r, "SchemaName") }))
+        .sort((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column));
+
+    return { table: toTableSummary(entity(tableRes, tableUrlWithSelect)), columns, lookups: buildLookups(columns, collection(m2oRes, m2oUrl)), referencedBy };
+}

@@ -1,0 +1,95 @@
+/** Normalised metadata the rest of the core and the UI work with. */
+
+export interface TableSummary {
+    logicalName: string;
+    schemaName: string;
+    displayName: string;
+    entitySetName: string;
+    primaryIdColumn: string;
+    /** Null for tables without a primary name column (some intersect and system tables). */
+    primaryNameColumn: string | null;
+    isCustom: boolean;
+    isActivity: boolean;
+    /** N:N helper tables. Hidden in the explorer by default. */
+    isIntersect: boolean;
+}
+
+export type RequiredLevel = "none" | "recommended" | "required" | "system";
+
+interface ColumnBase {
+    logicalName: string;
+    schemaName: string;
+    displayName: string;
+    /** Dataverse AttributeTypeName, e.g. "StringType". Kept for diagnostics. */
+    rawType: string;
+    requiredLevel: RequiredLevel;
+    isValidForCreate: boolean;
+    isValidForUpdate: boolean;
+    isPrimaryId: boolean;
+    isPrimaryName: boolean;
+    isCustom: boolean;
+    /** Set for helper columns such as "parentcustomeridname" that belong to another column. */
+    attributeOf: string | null;
+}
+
+export interface ChoiceOption {
+    value: number;
+    label: string;
+}
+
+export interface StatusOption extends ChoiceOption {
+    /** The statecode value this status reason belongs to. */
+    state: number;
+}
+
+type NumberType = "integer" | "bigint" | "decimal" | "double" | "money";
+type LookupType = "lookup" | "customer" | "owner";
+
+export type ColumnInfo = ColumnBase &
+    // Constraints are null when the environment did not report them; generators must not invent values.
+    (
+        | { type: "text"; maxLength: number | null; format: string | null }
+        | { type: "memo"; maxLength: number | null }
+        | { type: NumberType; min: number | null; max: number | null; precision: number | null }
+        | { type: "boolean"; trueOption: ChoiceOption; falseOption: ChoiceOption }
+        | { type: "datetime"; dateOnly: boolean; behavior: string }
+        | { type: "choice" | "choices"; options: ChoiceOption[] }
+        | { type: "state"; options: ChoiceOption[] }
+        | { type: "status"; options: StatusOption[] }
+        | { type: LookupType; targets: string[] }
+        | { type: "uniqueidentifier" | "other" }
+    );
+
+interface LookupTarget {
+    table: string;
+    referencedColumn: string;
+    /** Single-valued navigation property used for `<nav>@odata.bind` when creating. */
+    navigationProperty: string;
+    relationship: string;
+}
+
+/**
+ * One lookup column with every table it may point to. A table can have any number of
+ * these, including several pointing to the same table (e.g. three contact lookups).
+ */
+export interface LookupInfo {
+    column: string;
+    displayName: string;
+    type: LookupType;
+    requiredLevel: RequiredLevel;
+    targets: LookupTarget[];
+}
+
+/** A lookup on another table pointing at this one (1:N seen from here). */
+export interface ReferencingLookup {
+    table: string;
+    column: string;
+    relationship: string;
+}
+
+export interface TableDetail {
+    table: TableSummary;
+    columns: ColumnInfo[];
+    lookups: LookupInfo[];
+    referencedBy: ReferencingLookup[];
+}

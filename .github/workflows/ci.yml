@@ -1,0 +1,30 @@
+name: CI
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - name: Check (types, lint, styles, format, dead code, tests, build, manifest)
+              run: npm run check
+            - name: Strict manifest check (README must be reachable on main)
+              if: github.event_name == 'push'
+              run: npm run validate

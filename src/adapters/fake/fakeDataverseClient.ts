@@ -1,0 +1,228 @@
+/**
+ * In-memory DataverseClient that answers the Web API metadata URLs the core sends,
+ * from raw fixtures. It implements just enough OData to behave like the real service
+ * for those URLs: $select, derived-type casts, $expand of option sets, single entities
+ * and the errors Dataverse returns. Anything it does not understand fails loudly, so
+ * a new query in the core cannot pass tests against a fake that silently ignores it.
+ *
+ * The contract suite (tests/contract) runs the same assertions against this fake and a
+ * live environment.
+ */
+import type { DataverseClient, EnvironmentInfo } from "../../core/ports";
+import { demoEnvironment, type RawEnvironment } from "./fixtures/demoEnvironment";
+
+type Json = Record<string, unknown>;
+
+class FakeDataverseError extends Error {
+    constructor(
+        readonly status: number,
+        message: string,
+    ) {
+        super(message);
+        this.name = "FakeDataverseError";
+    }
+}
+
+/** Properties declared on AttributeMetadata itself; derived types need a cast to select more. */
+const BASE_ATTRIBUTE_PROPERTIES = new Set([
+    "LogicalName",
+    "SchemaName",
+    "DisplayName",
+    "AttributeType",
+    "AttributeTypeName",
+    "RequiredLevel",
+    "IsValidForCreate",
+    "IsValidForUpdate",
+    "IsPrimaryId",
+    "IsPrimaryName",
+    "IsCustomAttribute",
+    "AttributeOf",
+    "IsLogical",
+    "MetadataId",
+]);
+
+/** Extra properties each derived attribute type declares (a subset of the real service's). */
+const DERIVED_ATTRIBUTE_PROPERTIES: Record<string, string[]> = {
+    StringAttributeMetadata: ["MaxLength", "Format", "FormatName"],
+    MemoAttributeMetadata: ["MaxLength", "Format"],
+    IntegerAttributeMetadata: ["MinValue", "MaxValue", "Format"],
+    BigIntAttributeMetadata: ["MinValue", "MaxValue"],
+    DecimalAttributeMetadata: ["MinValue", "MaxValue", "Precision"],
+    DoubleAttributeMetadata: ["MinValue", "MaxValue", "Precision"],
+    MoneyAttributeMetadata: ["MinValue", "MaxValue", "Precision", "PrecisionSource"],
+    DateTimeAttributeMetadata: ["Format", "DateTimeBehavior"],
+    BooleanAttributeMetadata: ["DefaultValue"],
+    PicklistAttributeMetadata: ["DefaultFormValue"],
+    MultiSelectPicklistAttributeMetadata: ["DefaultFormValue"],
+    StateAttributeMetadata: ["DefaultFormValue"],
+    StatusAttributeMetadata: ["DefaultFormValue"],
+    LookupAttributeMetadata: ["Targets"],
+};
+
+/** Properties of EntityMetadata and OneToManyRelationshipMetadata the fake knows. Others are rejected like Dataverse does. */
+const ENTITY_PROPERTIES = new Set([
+    "MetadataId",
+    "LogicalName",
+    "SchemaName",
+    "DisplayName",
+    "EntitySetName",
+    "PrimaryIdAttribute",
+    "PrimaryNameAttribute",
+    "IsCustomEntity",
+    "IsActivity",
+    "IsIntersect",
+    "IsPrivate",
+    "ObjectTypeCode",
+]);
+const RELATIONSHIP_PROPERTIES = new Set([
+    "MetadataId",
+    "SchemaName",
+    "ReferencingEntity",
+    "ReferencingAttribute",
+    "ReferencedEntity",
+    "ReferencedAttribute",
+    "ReferencingEntityNavigationPropertyName",
+    "ReferencedEntityNavigationPropertyName",
+]);
+
+/** Navigation properties of attribute types: never returned unless expanded. */
+const EXPANDABLE = new Set(["OptionSet", "GlobalOptionSet"]);
+const OPTION_SET_PROPERTIES = new Set(["Name", "IsGlobal", "OptionSetType", "Options", "TrueOption", "FalseOption"]);
+
+interface ParsedQuery {
+    select: string[] | null;
+    expand: Map<string, string[] | null>;
+}
+
+function parseQuery(query: string): ParsedQuery {
+    const parsed: ParsedQuery = { select: null, expand: new Map() };
+    if (!query) return parsed;
+    // Split on & that are not inside parentheses.
+    const parts: string[] = [];
+    let depth = 0;
+    let current = "";
+    for (const ch of query) {
+        if (ch === "(") depth++;
+        if (ch === ")") depth--;
+        if (ch === "&" && depth === 0) {
+            parts.push(current);
+            current = "";
+        } else current += ch;
+    }
+    if (current) parts.push(current);
+
+    for (const part of parts) {
+        const key = part.slice(0, part.indexOf("="));
+        const value = part.slice(part.indexOf("=") + 1);
+        if (key === "$select") parsed.select = value.split(",").map((s) => s.trim());
+        else if (key === "$expand") {
+            for (const item of splitTopLevel(value)) {
+                const m = /^(\w+)(?:\(\$select=([^)]*)\))?$/.exec(item.trim());
+                if (!m) throw new FakeDataverseError(400, `Fake does not support $expand=${item}`);
+                parsed.expand.set(m[1] ?? "", m[2] ? m[2].split(",") : null);
+            }
+        } else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
+    }
+    return parsed;
+}
+
+function splitTopLevel(value: string): string[] {
+    const out: string[] = [];
+    let depth = 0;
+    let current = "";
+    for (const ch of value) {
+        if (ch === "(") depth++;
+        if (ch === ")") depth--;
+        if (ch === "," && depth === 0) {
+            out.push(current);
+            current = "";
+        } else current += ch;
+    }
+    if (current) out.push(current);
+    return out;
+}
+
+function project(item: Json, select: string[] | null, allowed: ReadonlySet<string>, type: string, expand: Map<string, string[] | null>): Json {
+    const out: Json = {};
+    if (item["@odata.type"]) out["@odata.type"] = item["@odata.type"];
+    if ("MetadataId" in item) out.MetadataId = item.MetadataId;
+    const keys = select ?? Object.keys(item).filter((k) => !k.startsWith("@") && !EXPANDABLE.has(k));
+    for (const key of keys) {
+        if (!allowed.has(key)) throw new FakeDataverseError(400, `Could not find a property named '${key}' on type 'Microsoft.Dynamics.CRM.${type}'.`);
+        if (key in item) out[key] = item[key];
+    }
+    for (const [nav, navSelect] of expand) {
+        if (!EXPANDABLE.has(nav) || !(nav in item)) throw new FakeDataverseError(400, `Could not find a navigation property named '${nav}'.`);
+        const unknown = navSelect?.find((k) => !OPTION_SET_PROPERTIES.has(k));
+        if (unknown) throw new FakeDataverseError(400, `Could not find a property named '${unknown}' on type 'Microsoft.Dynamics.CRM.OptionSetMetadataBase'.`);
+        const value = item[nav] as Json | null;
+        out[nav] = value && navSelect ? Object.fromEntries(navSelect.filter((k) => k in value).map((k) => [k, value[k]])) : value;
+    }
+    return out;
+}
+
+export interface FakeDataverseClient extends DataverseClient {
+    /** Every URL requested so far, for tests that care about request counts. */
+    readonly requests: string[];
+}
+
+export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment): FakeDataverseClient {
+    const requests: string[] = [];
+    const tables = env.entityDefinitions;
+    const findTable = (name: string): Json => {
+        const table = tables.find((t) => t.LogicalName === name);
+        if (!table) throw new FakeDataverseError(404, `Could not find an entity with LogicalName '${name}'.`);
+        return table;
+    };
+
+    function attributesQuery(table: string, rest: string, query: ParsedQuery): unknown {
+        findTable(table);
+        const attributes = env.attributes[table] ?? [];
+        const cast = /^\/Microsoft\.Dynamics\.CRM\.(\w+)$/.exec(rest);
+        if (rest && !cast) throw new FakeDataverseError(400, `Fake does not support Attributes${rest}`);
+        const castType = cast?.[1];
+        const matching = castType ? attributes.filter((a) => a["@odata.type"] === `#Microsoft.Dynamics.CRM.${castType}`) : attributes;
+        if (castType && !(castType in DERIVED_ATTRIBUTE_PROPERTIES)) throw new FakeDataverseError(400, `Fake does not know the type ${castType}`);
+        const allowed = new Set([...BASE_ATTRIBUTE_PROPERTIES, ...(castType ? (DERIVED_ATTRIBUTE_PROPERTIES[castType] ?? []) : [])]);
+        if (!castType && query.expand.size) throw new FakeDataverseError(400, "Option sets can only be expanded on a derived attribute type.");
+        return { value: matching.map((a) => project(a, query.select, allowed, castType ?? "AttributeMetadata", query.expand)) };
+    }
+
+    function relationshipsQuery(table: string, direction: "ManyToOne" | "OneToMany", query: ParsedQuery): unknown {
+        findTable(table);
+        const key = direction === "ManyToOne" ? "ReferencingEntity" : "ReferencedEntity";
+        const matching = env.relationships.filter((r) => r[key] === table);
+        return { value: matching.map((r) => project(r, query.select, RELATIONSHIP_PROPERTIES, "OneToManyRelationshipMetadata", query.expand)) };
+    }
+
+    function respond(relativeUrl: string): unknown {
+        requests.push(relativeUrl);
+        const [path = "", queryString = ""] = relativeUrl.split("?");
+        const query = parseQuery(queryString);
+
+        if (path === "EntityDefinitions") {
+            return { value: tables.map((t) => project(t, query.select, ENTITY_PROPERTIES, "EntityMetadata", new Map())) };
+        }
+        const m = /^EntityDefinitions\(LogicalName='([^']+)'\)(?:\/(Attributes|ManyToOneRelationships|OneToManyRelationships)(.*))?$/.exec(path);
+        if (!m) throw new FakeDataverseError(400, `Fake does not support the URL ${relativeUrl}`);
+        const [, table = "", segment, rest = ""] = m;
+        if (!segment) return project(findTable(table), query.select, ENTITY_PROPERTIES, "EntityMetadata", new Map());
+        if (segment === "Attributes") return attributesQuery(table, rest, query);
+        if (rest) throw new FakeDataverseError(400, `Fake does not support ${segment}${rest}`);
+        return relationshipsQuery(table, segment === "ManyToOneRelationships" ? "ManyToOne" : "OneToMany", query);
+    }
+
+    return {
+        requests,
+        getEnvironment(): Promise<EnvironmentInfo | null> {
+            return Promise.resolve(env.environment && { ...env.environment });
+        },
+        getJson(relativeUrl: string): Promise<unknown> {
+            try {
+                return Promise.resolve(respond(relativeUrl));
+            } catch (error) {
+                return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+            }
+        },
+    };
+}

@@ -1,0 +1,34 @@
+/**
+ * Ports: the only doors from the core to the outside world.
+ *
+ * The core never touches a host API (PPTB, fetch, DOM). Every host provides adapters
+ * for these interfaces, and tests use the in-memory fake in src/adapters/fake.
+ */
+
+export interface EnvironmentInfo {
+    /** Display name of the connection, e.g. "Contoso DEV". */
+    name: string;
+    /** Environment URL, e.g. https://contoso-dev.crm4.dynamics.com */
+    url: string;
+    /** Stage label the host knows about (Dev, Test, UAT, Production), if any. */
+    stage?: string;
+}
+
+/**
+ * Read access to the Dataverse Web API.
+ *
+ * `getJson` takes a URL relative to `/api/data/v9.x/`, for example
+ * `EntityDefinitions?$select=LogicalName`. Building the OData URL is the core's job,
+ * so the same URLs run against the fake, PPTB and a live environment, and the
+ * contract suite can prove they answer alike.
+ *
+ * Write operations (createMultiple, executeBatch, …) join this port with the
+ * execution increment.
+ */
+export interface DataverseClient {
+    /** The environment this client talks to, or null when nothing is connected. */
+    getEnvironment(): Promise<EnvironmentInfo | null>;
+    getJson(relativeUrl: string): Promise<unknown>;
+}
+
+// FileStore, SettingsStore, Random and Clock join this file with the increments that need them (see the architecture doc).
