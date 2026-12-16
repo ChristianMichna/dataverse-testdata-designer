@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
+import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
 import { DOCK_HEIGHT, EXPLORER_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { followSelection } from "../app/followSelection";
@@ -44,13 +45,15 @@ const MAIN_COLUMN_MIN_WIDTH = 320;
 const MAIN_COLUMN_RESERVE = 200;
 
 export function App({ client, writer, files, clipboard, preferences, links, invocation, hostMode, locale }: AppProps) {
-    const { explorer, plan, run, log, agent, layout } = useMemo(() => {
+    const { explorer, plan, run, log, library, agent, layout } = useMemo(() => {
         const details = createTableDetails(client, CATALOGS[locale].languageCode);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
         const log = createRunLogStore({ preferences, client, run });
+        const library = createLibraryStore({ preferences, plan, files, defaults: CATALOGS[locale].defaults });
         return {
+            library,
             explorer: createExplorerStore(client, CATALOGS[locale].languageCode, details),
             layout: createLayoutStore(preferences),
             plan,
@@ -79,6 +82,22 @@ export function App({ client, writer, files, clipboard, preferences, links, invo
     useEffect(() => {
         void log.getState().load();
     }, [log]);
+
+    useEffect(() => {
+        void library.getState().load({ quiet: true });
+    }, [library]);
+
+    // Ctrl+S (Cmd+S on a Mac) saves the plan to the library.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+                event.preventDefault();
+                void library.getState().saveCurrent();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [library]);
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);
 
@@ -124,7 +143,7 @@ export function App({ client, writer, files, clipboard, preferences, links, invo
                     <div className="main-column" style={{ "--dock-height": `${dockHeight}px` } as CSSProperties}>
                         <div>
                             <AgentBanner session={agent} />
-                            <PlanBar store={plan} />
+                            <PlanBar store={plan} library={library} />
                         </div>
                         <Canvas store={plan} displayName={displayName} />
                         <Splitter
@@ -138,7 +157,18 @@ export function App({ client, writer, files, clipboard, preferences, links, invo
                             onChange={(h) => layout.getState().setDockHeight(h)}
                             onReset={() => layout.getState().resetDockHeight()}
                         />
-                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} links={links} issues={issues} tab={tab} onTab={setTab} />
+                        <Dock
+                            store={explorer}
+                            plan={plan}
+                            run={run}
+                            log={log}
+                            library={library}
+                            clipboard={clipboard}
+                            links={links}
+                            issues={issues}
+                            tab={tab}
+                            onTab={setTab}
+                        />
                     </div>
                 </div>
             </div>
