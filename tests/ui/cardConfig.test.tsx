@@ -12,6 +12,7 @@ import type { Collection } from "../../src/core/plan";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { bindLookup } from "../support/lookups";
 import { pick } from "../support/pick";
 
 async function setup() {
@@ -93,5 +94,20 @@ describe("card configuration", () => {
         await user.clear(name);
         await user.tab();
         expect(name.value).toBe("Neue Collection");
+    });
+
+    it("shows the count as a multiplier, per parent record once the card is linked, apart from the columns", async () => {
+        const { user, add, card } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        const count = within(anfrage).getByRole("spinbutton", { name: "Anzahl" });
+        expect(count.closest("label")?.textContent).toContain("Datensätze");
+        await bindLookup(user, anfrage, "Kunde", "Kontakt");
+        const badge = count.closest("label");
+        expect(badge?.textContent).toContain("je Kontakt");
+        expect(badge?.title).toBe("Wie viele Datensätze für jeden Datensatz von Kontakt angelegt werden.");
+        // The columns of the record have a heading of their own, below the controls.
+        expect(within(anfrage).getByText("Spalten jedes Datensatzes")).toBeTruthy();
     });
 });

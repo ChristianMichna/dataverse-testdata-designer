@@ -82,49 +82,54 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                     <Icon name="close" size={14} />
                 </button>
             </header>
-            <label className="card-row">
-                <span>{m.nameRow}</span>
-                <DraftInput
-                    className="nodrag card-input"
-                    aria-label={m.nameLabel}
-                    placeholder={tableName}
-                    value={node.alias ?? ""}
-                    onCommit={(alias) => state.setAlias(id, alias)}
-                />
-            </label>
-            <label className="card-row">
-                <span>{perParent ? m.countPer(labels[perParent.to] ?? "") : m.count}</span>
-                <DraftInput
-                    type="number"
-                    className="nodrag card-count"
-                    aria-label={m.count}
-                    min={MIN_COUNT}
-                    max={MAX_COUNT}
-                    value={String(node.count)}
-                    onCommit={(count) => state.setCount(id, Number(count))}
-                />
-            </label>
-            {statuses.length > 0 && (
-                <div className="card-row">
-                    <span>{m.status}</span>
-                    <Select
-                        className="nodrag card-input"
-                        label={m.status}
-                        value={node.status ? `${node.status.state}|${node.status.reason}` : ""}
-                        options={[
-                            { value: "", label: m.statusDefault },
-                            ...statuses.map((c) => ({ value: `${c.state}|${c.reason}`, label: `${c.stateLabel}: ${c.reasonLabel}` })),
-                        ]}
-                        onChange={(next) => {
-                            const [stateCode = "", reasonCode = ""] = next.split("|");
-                            state.setStatus(id, next ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
-                        }}
+            {/* How the card behaves, not columns of the record: how many records, what the card is called, the status they end in. */}
+            <div className="card-controls">
+                <label className="card-count-badge" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
+                    <span aria-hidden="true">×</span>
+                    <DraftInput
+                        type="number"
+                        className="nodrag card-count"
+                        aria-label={m.count}
+                        min={MIN_COUNT}
+                        max={MAX_COUNT}
+                        value={String(node.count)}
+                        onCommit={(count) => state.setCount(id, Number(count))}
                     />
-                </div>
-            )}
+                    <span className="card-count-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal}</span>
+                </label>
+                <label className="card-control" title={m.nameTitle}>
+                    <span>{m.nameRow}</span>
+                    <DraftInput
+                        className="nodrag card-input"
+                        aria-label={m.nameLabel}
+                        placeholder={tableName}
+                        value={node.alias ?? ""}
+                        onCommit={(alias) => state.setAlias(id, alias)}
+                    />
+                </label>
+                {statuses.length > 0 && (
+                    <div className="card-control" title={m.statusTitle}>
+                        <span>{m.status}</span>
+                        <Select
+                            className="nodrag card-input"
+                            label={m.status}
+                            value={node.status ? `${node.status.state}|${node.status.reason}` : ""}
+                            options={[
+                                { value: "", label: m.statusDefault },
+                                ...statuses.map((c) => ({ value: `${c.state}|${c.reason}`, label: `${c.stateLabel}: ${c.reasonLabel}` })),
+                            ]}
+                            onChange={(next) => {
+                                const [stateCode = "", reasonCode = ""] = next.split("|");
+                                state.setStatus(id, next ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
+                            }}
+                        />
+                    </div>
+                )}
+            </div>
+            <h3 className="card-section">{m.columnsHeading}</h3>
             {failed && <p className="card-note">{m.lookupsFailed}</p>}
             {rows.length > 0 && (
-                <ul className="card-lookups" aria-label={m.lookupsLabel}>
+                <ul aria-label={m.lookupsLabel}>
                     {rows.map((row) => {
                         const name = row.lookup?.displayName ?? row.column;
                         const unknown = lookups !== undefined && row.lookup === null;
@@ -205,7 +210,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 />
             )}
             {fieldRows.length > 0 && (
-                <ul className="card-fields" aria-label={m.fieldsLabel}>
+                <ul aria-label={m.fieldsLabel}>
                     {fieldRows.map(({ name, column }) => (
                         <li key={name} data-field={name} className="card-field">
                             <span className="field-name" title={name}>
