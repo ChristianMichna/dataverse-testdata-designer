@@ -12,6 +12,7 @@ const DEFAULT_TABLE_LIMIT = 25;
 const MAX_DESCRIBED_TABLES = 8;
 /** A long-grown table has well over a hundred columns; an AI asks for the rest with a filter. */
 const MAX_DESCRIBED_COLUMNS = 60;
+/** Enough to pick a value from; the rest is counted in optionCount. */
 const MAX_DESCRIBED_OPTIONS = 25;
 
 interface TableMatch {
@@ -130,9 +131,8 @@ function describeColumn(column: ColumnInfo): ColumnDescription {
 /** The settable columns matching the filter (a text in the logical or display name), required ones first. */
 function selectColumns(columns: readonly ColumnInfo[], filter: string | undefined): ColumnInfo[] {
     const needle = filter?.trim().toLowerCase() ?? "";
-    const matching = columns.filter(
-        (c) => editableKind(c) !== null && (needle === "" || c.logicalName.toLowerCase().includes(needle) || c.displayName.toLowerCase().includes(needle)),
-    );
+    const matchesFilter = (c: ColumnInfo) => c.logicalName.toLowerCase().includes(needle) || c.displayName.toLowerCase().includes(needle);
+    const matching = columns.filter((c) => editableKind(c) !== null && matchesFilter(c));
     return [...matching.filter(isRequired), ...matching.filter((c) => !isRequired(c))];
 }
 

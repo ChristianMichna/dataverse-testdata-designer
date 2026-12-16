@@ -30,10 +30,12 @@ agents. The tool is one MCP tool with an `action`; it needs a connection selecte
 The assistant passes `__pptb.connectionNames` with every call (the ToolBox asks which connection to use otherwise).
 `run` must be called with `__pptb.executionMode` set to `windowed`; each such call opens its own tab in the ToolBox
 and waits for your answer, so the client needs a long timeout (several minutes; many clients default to 60 s, and a
-call that timed out leaves its tab open, so close or discard it). `describe` lists at most 60 columns per table
-(required first) and 25 options per choice; the assistant narrows the columns with the `columns` text. Nothing is created without your confirmation, and
-every record carries the run prefix, so the cleanup works as for plans you built yourself. The plan format is
-described in the tool's input schema; it is the collection format with optional ids, positions and edge details.
+call that timed out leaves its tab open, so close or discard it). Nothing is created without your confirmation, and
+every record carries the run prefix, so the cleanup works as for plans you built yourself.
+
+`describe` lists at most 60 columns per table (required first) and 25 options per choice; the assistant narrows the
+columns with the `columns` text. The plan format is described in the tool's input schema; it is the collection
+format with optional ids, positions and edge details.
 Example prompt: _"Create two contacts with a request each, one request closed, in my dev environment."_
 
 ## What this tool changes
