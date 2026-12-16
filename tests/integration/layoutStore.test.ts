@@ -27,7 +27,7 @@ describe("layout store", () => {
         const store = createLayoutStore(preferences);
         for (const width of [250, 300, 350, 400]) store.getState().setExplorerWidth(width);
         await vi.advanceTimersByTimeAsync(1000);
-        expect(writes).toEqual([{ explorerWidth: 400, dockHeight: 300 }]);
+        expect(writes).toEqual([{ explorerWidth: 400, dockHeight: 300, explorerOpen: true, dockOpen: true }]);
     });
 
     it("saves a pending change right away when flushed, and only once", async () => {
@@ -37,7 +37,7 @@ describe("layout store", () => {
         store.getState().setDockHeight(450);
         store.getState().flush();
         await vi.advanceTimersByTimeAsync(1000);
-        expect(writes).toEqual([{ explorerWidth: 240, dockHeight: 450 }]);
+        expect(writes).toEqual([{ explorerWidth: 240, dockHeight: 450, explorerOpen: true, dockOpen: true }]);
         store.getState().flush();
         await vi.advanceTimersByTimeAsync(1000);
         expect(writes).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import type { ExplorerStore } from "../../app/explorerStore";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -8,6 +9,7 @@ import type { Issue } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { useMessages } from "../i18n/useMessages";
+import { Icon } from "./Icon";
 import { FieldsPanel } from "./FieldsPanel";
 import { LibraryPanel } from "./LibraryPanel";
 import { PreviewPanel } from "./PreviewPanel";
@@ -28,13 +30,18 @@ interface DockProps {
     issues: Issue[];
     tab: DockTab;
     onTab: (tab: DockTab) => void;
+    /** False collapses the dock to its tab bar; a click on a tab opens it again (the parent does that in onTab). */
+    open: boolean;
+    onToggle: () => void;
 }
 
 /**
  * The bottom dock with its tabs. Counts are plain text, the name of the card or table sits on the right.
  */
-export function Dock({ store, plan, run, log, library, clipboard, issues, tab, onTab }: DockProps) {
-    const m = useMessages().dock;
+export function Dock({ store, plan, run, log, library, clipboard, issues, tab, onTab, open, onToggle }: DockProps) {
+    const messages = useMessages();
+    const m = messages.dock;
+    const layout = messages.layout;
     const detail = useStore(store, (s) => s.detail);
     const catalog = useStore(store, (s) => s.catalog);
     const scenario = useStore(plan, (s) => s.scenario);
@@ -51,6 +58,16 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
         return tables[table]?.columns.find((c) => c.logicalName === column)?.displayName ?? column;
     };
     const columnCount = detail.status === "ready" ? detail.data.columns.filter((c) => !c.attributeOf).length : null;
+
+    // Focus that sat in the panel when it closed would drop to the page; it moves to the toggle.
+    const toggle = useRef<HTMLButtonElement>(null);
+    const wasOpen = useRef(open);
+    useLayoutEffect(() => {
+        if (wasOpen.current === open) return;
+        wasOpen.current = open;
+        const focused = document.activeElement;
+        if (!open && (!focused || focused === document.body || !focused.isConnected)) toggle.current?.focus();
+    }, [open]);
 
     const tabs: Array<{ id: DockTab; label: string; count: number | null }> = [
         { id: "fields", label: m.tabs.fields, count: columnCount },
@@ -72,7 +89,7 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
                             type="button"
                             role="tab"
                             id={`dock-tab-${t.id}`}
-                            aria-controls={tab === t.id ? `dock-panel-${t.id}` : undefined}
+                            aria-controls={open && tab === t.id ? `dock-panel-${t.id}` : undefined}
                             aria-selected={tab === t.id}
                             className="dock-tab"
                             onClick={() => onTab(t.id)}
@@ -83,18 +100,30 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
                     ))}
                 </div>
                 {contextName && <span className="dock-context">{contextName}</span>}
+                <button
+                    ref={toggle}
+                    type="button"
+                    className="icon-btn dock-toggle"
+                    aria-label={open ? layout.hideDock : layout.showDock}
+                    title={open ? layout.hideDock : layout.showDock}
+                    onClick={onToggle}
+                >
+                    <Icon name="panelBottom" size={16} />
+                </button>
             </div>
-            <div className="dock-body" role="tabpanel" id={`dock-panel-${tab}`} aria-labelledby={`dock-tab-${tab}`}>
-                {tab === "fields" && <FieldsPanel store={store} plan={plan} card={card} tableName={tableName} />}
-                {tab === "problems" && (
-                    <ProblemsPanel issues={issues} labels={labels} columnName={columnName} onSelect={(nodeId) => plan.getState().select(nodeId)} />
-                )}
-                {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
-                {tab === "run" && <RunPanel run={run} labels={labels} />}
-                {tab === "runlog" && <RunLogPanel log={log} clipboard={clipboard} tableName={tableName} />}
-                {tab === "library" && <LibraryPanel library={library} plan={plan} />}
-                {tab === "cleanup" && <CleanupPanel plan={plan} run={run} clipboard={clipboard} tableName={tableName} />}
-            </div>
+            {open && (
+                <div className="dock-body" role="tabpanel" id={`dock-panel-${tab}`} aria-labelledby={`dock-tab-${tab}`}>
+                    {tab === "fields" && <FieldsPanel store={store} plan={plan} card={card} tableName={tableName} />}
+                    {tab === "problems" && (
+                        <ProblemsPanel issues={issues} labels={labels} columnName={columnName} onSelect={(nodeId) => plan.getState().select(nodeId)} />
+                    )}
+                    {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
+                    {tab === "run" && <RunPanel run={run} labels={labels} />}
+                    {tab === "runlog" && <RunLogPanel log={log} clipboard={clipboard} tableName={tableName} />}
+                    {tab === "library" && <LibraryPanel library={library} plan={plan} />}
+                    {tab === "cleanup" && <CleanupPanel plan={plan} run={run} clipboard={clipboard} tableName={tableName} />}
+                </div>
+            )}
         </section>
     );
 }

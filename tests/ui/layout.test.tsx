@@ -14,7 +14,7 @@ import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryPreferences } from "../support/memoryPreferences";
 import type { Preferences } from "../../src/core/ports";
 
-async function renderApp(preferences: Preferences = memoryPreferences().preferences) {
+async function renderApp(preferences: Preferences = memoryPreferences().preferences, options: { waitForList?: boolean } = {}) {
     const user = userEvent.setup();
     render(
         <App
@@ -28,7 +28,7 @@ async function renderApp(preferences: Preferences = memoryPreferences().preferen
             preferences={preferences}
         />,
     );
-    await within(await screen.findByRole("list", { name: "Tabellen" })).findByText("Kontakt");
+    if (options.waitForList ?? true) await within(await screen.findByRole("list", { name: "Tabellen" })).findByText("Kontakt");
     return { user };
 }
 
@@ -169,5 +169,181 @@ describe("resizable areas", () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
             expect(size(explorerEdge())).toBe(changed);
         });
+    });
+});
+
+describe("collapsing the areas", () => {
+    const explorerList = () => screen.queryByRole("list", { name: "Tabellen" });
+    const dockPanel = () => screen.queryByRole("tabpanel");
+
+    it("hides the table explorer with Ctrl+B and brings it back with Ctrl+B", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Control>}b{/Control}");
+        expect(explorerList()).toBeNull();
+        expect(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" })).toBeTruthy();
+        expect(screen.queryByRole("separator", { name: "Breite des Tabellen-Explorers" })).toBeNull();
+        await user.keyboard("{Control>}b{/Control}");
+        expect(explorerList()).toBeTruthy();
+    });
+
+    it("hides and shows the explorer with its buttons", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("button", { name: "Tabellen ausblenden (Strg+B)" }));
+        expect(explorerList()).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" }));
+        expect(explorerList()).toBeTruthy();
+    });
+
+    it("keeps the explorer's search and filter when it comes back", async () => {
+        const { user } = await renderApp();
+        await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "Kont");
+        await user.keyboard("{Control>}b{/Control}{Control>}b{/Control}");
+        expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Tabelle suchen" }).value).toBe("Kont");
+    });
+
+    it("collapses the bottom area to its tab bar with Ctrl+J and opens it again", async () => {
+        const { user } = await renderApp();
+        expect(dockPanel()).toBeTruthy();
+        await user.keyboard("{Control>}j{/Control}");
+        expect(dockPanel()).toBeNull();
+        expect(screen.getByRole("tab", { name: /Probleme/ })).toBeTruthy();
+        expect(screen.queryByRole("separator", { name: "Höhe des unteren Bereichs" })).toBeNull();
+        await user.keyboard("{Control>}j{/Control}");
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("opens a collapsed bottom area when a tab is clicked, on that tab", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("button", { name: "Unteren Bereich ausblenden (Strg+J)" }));
+        expect(dockPanel()).toBeNull();
+        await user.click(screen.getByRole("tab", { name: /Probleme/ }));
+        expect(dockPanel()).toBeTruthy();
+        expect(screen.getByRole("tab", { name: /Probleme/ }).getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("ignores the shortcuts with other modifiers", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+        await user.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("remembers what was collapsed for the next window", async () => {
+        const { preferences, saved } = memoryPreferences();
+        const { user } = await renderApp(preferences);
+        await user.keyboard("{Control>}b{/Control}{Control>}j{/Control}");
+        await waitFor(() => expect(saved.get("layout")).toMatchObject({ explorerOpen: false, dockOpen: false }));
+    });
+
+    it("opens collapsed when the last window was left that way", async () => {
+        const { user } = await renderApp(memoryPreferences({ layout: { explorerOpen: false, dockOpen: false } }).preferences, { waitForList: false });
+        await screen.findByRole("button", { name: "Tabellen einblenden (Strg+B)" });
+        await waitFor(() => expect(dockPanel()).toBeNull());
+        expect(explorerList()).toBeNull();
+        await user.keyboard("{Control>}b{/Control}");
+        expect(await screen.findByRole("list", { name: "Tabellen" })).toBeTruthy();
+    });
+
+    it("keeps everything open for a layout saved before the areas could collapse", async () => {
+        await renderApp(memoryPreferences({ layout: { explorerWidth: 300, dockHeight: 250 } }).preferences);
+        await waitFor(() => expect(size(explorerEdge())).toBe(300));
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("also takes Cmd+B and Cmd+J", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Meta>}b{/Meta}");
+        expect(explorerList()).toBeNull();
+        await user.keyboard("{Meta>}j{/Meta}");
+        expect(dockPanel()).toBeNull();
+    });
+
+    it("toggles while typing in a text field, as VS Code does in its editor", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
+        await user.keyboard("{Control>}b{/Control}");
+        expect(explorerList()).toBeNull();
+    });
+
+    it("does nothing while a dialog is open", async () => {
+        const { user } = await renderApp();
+        await user.click(await screen.findByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await screen.findByRole("button", { name: "Anlegen" });
+        await user.keyboard("{Control>}b{/Control}{Control>}j{/Control}");
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("takes the shortcut away from the browser but toggles once when the key is held", async () => {
+        await renderApp();
+        const first = new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true, cancelable: true });
+        document.dispatchEvent(first);
+        expect(first.defaultPrevented).toBe(true);
+        await waitFor(() => expect(explorerList()).toBeNull());
+        const held = new KeyboardEvent("keydown", { key: "b", ctrlKey: true, repeat: true, bubbles: true, cancelable: true });
+        document.dispatchEvent(held);
+        expect(held.defaultPrevented).toBe(true);
+        expect(explorerList()).toBeNull();
+    });
+
+    it("moves the focus to the button that is left when the explorer collapses or opens", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("button", { name: "Tabellen ausblenden (Strg+B)" }));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" }));
+        await user.keyboard("{Enter}");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tabellen ausblenden (Strg+B)" }));
+    });
+
+    it("moves the focus out of a collapsing panel to the toggle", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
+        await user.keyboard("{Control>}b{/Control}");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" }));
+        await user.click(screen.getByRole("tab", { name: /Collections/ }));
+        await user.click(await screen.findByRole("searchbox"));
+        await user.keyboard("{Control>}j{/Control}");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Unteren Bereich einblenden (Strg+J)" }));
+    });
+
+    it("keeps the scroll position of the table list when the explorer comes back", async () => {
+        const { user } = await renderApp();
+        const list = screen.getByRole("list", { name: "Tabellen" });
+        list.scrollTop = 120;
+        fireEvent.scroll(list);
+        await user.keyboard("{Control>}b{/Control}");
+        // A browser drops the position of a hidden box.
+        list.scrollTop = 0;
+        fireEvent.scroll(list);
+        await user.keyboard("{Control>}b{/Control}");
+        expect(screen.getByRole("list", { name: "Tabellen" }).scrollTop).toBe(120);
+    });
+
+    it("ignores a saved value that is not a yes or no", async () => {
+        // The saved width proves the layout was read; the two bad values beside it must not collapse anything.
+        await renderApp(memoryPreferences({ layout: { explorerWidth: 310, explorerOpen: "no", dockOpen: 0 } }).preferences);
+        await waitFor(() => expect(size(explorerEdge())).toBe(310));
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("does not write the layout again when a tab click finds the bottom area already open", async () => {
+        const { preferences, saved } = memoryPreferences({ layout: { explorerWidth: 310 } });
+        const { user } = await renderApp(preferences);
+        await waitFor(() => expect(size(explorerEdge())).toBe(310));
+        await user.click(screen.getByRole("tab", { name: /Probleme/ }));
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        expect(saved.get("layout")).toEqual({ explorerWidth: 310 });
+    });
+
+    it("lets the run open a collapsed bottom area, so the progress is visible", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Control>}j{/Control}");
+        await user.click(await screen.findByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await user.click(await screen.findByRole("button", { name: "Anlegen" }));
+        await waitFor(() => expect(dockPanel()).toBeTruthy());
     });
 });
