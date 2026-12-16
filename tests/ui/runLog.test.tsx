@@ -79,9 +79,11 @@ describe("run log tab", () => {
 
         const records = within(within(entry).getByRole("list", { name: "Kontakt" })).getAllByRole("listitem");
         expect(records).toHaveLength(2);
-        const [id, record] = [...writer.records][0] ?? ["", undefined];
-        const link = within(entry).getByRole("button", { name: `Link zu ${String(record?.values.lastname)} kopieren` });
-        await user.click(link);
+        // The generator may give two records the same name, so the record is picked by its position and identified by the id shown beside it.
+        const [first] = records as [HTMLElement];
+        const id = first.querySelector("code")?.textContent ?? "";
+        expect([...writer.records.keys()]).toContain(id);
+        await user.click(within(first).getByRole("button", { name: /^Link zu .* kopieren$/ }));
         expect(copied).toEqual([`https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=${id}`]);
         expect((await screen.findByRole("status")).textContent).toBe("Link kopiert");
     });
