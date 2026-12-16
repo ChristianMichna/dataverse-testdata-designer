@@ -52,6 +52,17 @@ describe("plan commands", () => {
         expect(s.edges[0]).toMatchObject({ id: "e1", to: "n2", mode: "perParent" });
     });
 
+    it("keeps the order of a card's lookups when one is bound again", () => {
+        let s = build("contact", "contact", "new_anfrage");
+        s = must(connect(s, { from: "n3", column: "new_kundeid", to: "n1" }, lookups.new_anfrage ?? []));
+        s = must(connect(s, { from: "n3", column: "new_vermittlerid", to: "n2" }, lookups.new_anfrage ?? []));
+        s = must(connect(s, { from: "n3", column: "new_kundeid", to: "n2" }, lookups.new_anfrage ?? []));
+        expect(s.edges.map((e) => [e.column, e.to, e.mode])).toEqual([
+            ["new_kundeid", "n2", "perParent"],
+            ["new_vermittlerid", "n2", "assign"],
+        ]);
+    });
+
     it("records the chosen table of a polymorphic lookup", () => {
         let s = build("account", "contact");
         s = must(connect(s, { from: "n2", column: "parentcustomerid", to: "n1" }, lookups.contact ?? []));

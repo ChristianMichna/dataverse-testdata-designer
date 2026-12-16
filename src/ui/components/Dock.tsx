@@ -1,6 +1,9 @@
 import { useStore } from "zustand";
 import { visibleColumns, type ExplorerStore } from "../../app/explorerStore";
+import type { PlanStore } from "../../app/planStore";
+import { cardLabels } from "../cardLabels";
 import { detailsLabel, requiredLabel, typeLabel } from "../fieldFormat";
+import { FieldValue } from "./FieldValue";
 
 const COLUMN_FILTERS = [
     { id: "all", label: "Alle" },
@@ -8,11 +11,24 @@ const COLUMN_FILTERS = [
     { id: "lookups", label: "Lookups" },
 ] as const;
 
-/** The bottom dock. Further tabs (Probleme, Datenvorschau, Lauf, Aufräumen) join with their increments. */
-export function Dock({ store }: { store: ExplorerStore }) {
+interface DockProps {
+    store: ExplorerStore;
+    plan: PlanStore;
+}
+
+/**
+ * The bottom dock. The fields tab shows the columns of the explorer's table; when that is the
+ * table of the selected card, it also edits the card's values. Further tabs (Probleme,
+ * Datenvorschau, Lauf, Aufräumen) join with their increments.
+ */
+export function Dock({ store, plan }: DockProps) {
     const state = useStore(store);
     const { detail } = state;
     const tableName = (logicalName: string) => state.catalog.find((t) => t.logicalName === logicalName)?.displayName ?? logicalName;
+    const scenario = useStore(plan, (s) => s.scenario);
+    const selected = useStore(plan, (s) => s.selected);
+    const card = scenario.nodes.find((n) => n.id === selected && n.table === detail.table);
+    const contextName = card ? cardLabels(scenario, tableName)[card.id] : detail.table && tableName(detail.table);
     const columns = detail.status === "ready" ? visibleColumns(detail.data, state) : [];
     const columnCount = detail.status === "ready" ? detail.data.columns.filter((c) => !c.attributeOf).length : 0;
 
@@ -24,7 +40,7 @@ export function Dock({ store }: { store: ExplorerStore }) {
                         Felder{detail.status === "ready" && <span className="count">{columnCount}</span>}
                     </button>
                 </div>
-                {detail.table && <span className="dock-context">{tableName(detail.table)}</span>}
+                {contextName && <span className="dock-context">{contextName}</span>}
             </div>
             <div className="dock-body" role="tabpanel" id="dock-panel-fields" aria-labelledby="dock-tab-fields">
                 {detail.status === "idle" && <p className="dock-note">Wähle links eine Tabelle, um ihre Felder zu sehen.</p>}
@@ -71,6 +87,7 @@ export function Dock({ store }: { store: ExplorerStore }) {
                                         <th scope="col">Typ</th>
                                         <th scope="col">Pflicht</th>
                                         <th scope="col">Regeln</th>
+                                        {card && <th scope="col">Wert</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -81,6 +98,15 @@ export function Dock({ store }: { store: ExplorerStore }) {
                                             <td>{typeLabel(c, tableName)}</td>
                                             <td className="required">{requiredLabel(c)}</td>
                                             <td className="rules">{detailsLabel(c, detail.data)}</td>
+                                            {card && (
+                                                <td className="value">
+                                                    <FieldValue
+                                                        column={c}
+                                                        setting={card.fields[c.logicalName]}
+                                                        onChange={(setting) => plan.getState().setField(card.id, c.logicalName, setting)}
+                                                    />
+                                                </td>
+                                            )}
                                         </tr>
                                     ))}
                                 </tbody>

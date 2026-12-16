@@ -1,6 +1,7 @@
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import { PLAN_PROBLEM_TEXT } from "../planErrors";
+import { DraftInput } from "./DraftInput";
 
 /** The row under the header: collection name, plan size, import and export. */
 export function PlanBar({ store }: { store: PlanStore }) {
@@ -12,16 +13,7 @@ export function PlanBar({ store }: { store: PlanStore }) {
 
     return (
         <div className="planbar">
-            <input
-                key={name}
-                className="planbar-name"
-                aria-label="Name der Collection"
-                defaultValue={name}
-                onBlur={(e) => actions.rename(e.target.value)}
-                onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                }}
-            />
+            <DraftInput className="planbar-name" aria-label="Name der Collection" value={name} onCommit={(text) => actions.rename(text)} />
             <span className="planbar-size">
                 {cards} {cards === 1 ? "Karte" : "Karten"} · {links} {links === 1 ? "Verweis" : "Verweise"}
             </span>

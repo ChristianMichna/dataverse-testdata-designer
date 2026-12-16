@@ -1,0 +1,84 @@
+/**
+ * Configuring cards: alias, target status and column values in the fields tab. The export
+ * shows what reached the plan.
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import type { Collection } from "../../src/core/plan";
+import { App } from "../../src/ui/App";
+import { memoryFiles } from "../support/memoryFiles";
+
+async function setup() {
+    const user = userEvent.setup();
+    const { files, saved } = memoryFiles();
+    render(<App client={createFakeDataverseClient()} hostMode="light" files={files} />);
+    await screen.findByRole("list", { name: "Tabellen" });
+    const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
+    const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
+    const exported = async () => {
+        await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes[0];
+    };
+    return { user, add, card, exported };
+}
+
+describe("card configuration", () => {
+    it("names a card with an alias", async () => {
+        const { user, add, card } = await setup();
+        await add("Kontakt");
+        const name = within(await card("Kontakt")).getByRole("textbox", { name: "Name der Karte" });
+        await user.type(name, "Kunde{Enter}");
+        expect(await card("Kunde")).toBeTruthy();
+    });
+
+    it("sets the status the records end in", async () => {
+        const { user, add, card, exported } = await setup();
+        await add("Auftrag");
+        const status = within(await card("Auftrag")).getByRole("combobox", { name: "Status" });
+        await within(status).findByRole("option", { name: "Erfüllt: Vollständig" });
+        await user.selectOptions(status, "Erfüllt: Vollständig");
+        expect((await exported())?.status).toEqual({ state: 3, reason: 100001 });
+        await user.selectOptions(status, "Standard");
+        expect((await exported())?.status).toBeNull();
+    });
+
+    it("sets column values of the selected card in the fields tab", async () => {
+        const { user, add, exported } = await setup();
+        await add("Kontakt");
+        const fields = await screen.findByRole("table", { name: "Felder von Kontakt" });
+        await user.type(within(fields).getByRole("textbox", { name: "Wert für Nachname" }), "Müller {{n}{Enter}");
+        await user.selectOptions(within(fields).getByRole("combobox", { name: "Wert für Geschlecht" }), "Weiblich");
+        expect((await exported())?.fields).toEqual({
+            lastname: { kind: "pattern", pattern: "Müller {n}" },
+            gendercode: { kind: "fixed", value: 2 },
+        });
+        expect(within(fields).queryByRole("textbox", { name: "Wert für Firmenname" })).toBeNull();
+    });
+
+    it("explains a value the column cannot hold and shows what the plan keeps", async () => {
+        const { user, add } = await setup();
+        await add("Kontakt");
+        const fields = await screen.findByRole("table", { name: "Felder von Kontakt" });
+        const lastname = within(fields).getByRole<HTMLInputElement>("textbox", { name: "Wert für Nachname" });
+        await user.type(lastname, `${"x".repeat(51)}{Enter}`);
+        expect((await screen.findByRole("alert")).textContent).toContain("Der Wert passt nicht zu dieser Spalte.");
+        expect(lastname.value).toBe("");
+    });
+
+    it("shows no value column for a table that is not on the canvas", async () => {
+        const { user } = await setup();
+        await user.click(await screen.findByRole("button", { name: /^Firma/, pressed: false }));
+        const fields = await screen.findByRole("table", { name: "Felder von Firma" });
+        expect(within(fields).queryByRole("columnheader", { name: "Wert" })).toBeNull();
+    });
+
+    it("puts back the default name when the collection name is cleared", async () => {
+        const { user } = await setup();
+        const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" });
+        await user.clear(name);
+        await user.tab();
+        expect(name.value).toBe("Neue Collection");
+    });
+});

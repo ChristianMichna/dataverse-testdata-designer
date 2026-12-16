@@ -1,9 +1,9 @@
 /**
- * The plan being designed: one scenario of the collection, the selected node and the lookups
+ * The plan being designed: one scenario of the collection, the selected node and the metadata
  * of every table on the canvas. All changes go through the core plan commands.
  */
 import { createStore } from "zustand/vanilla";
-import type { LookupInfo } from "../core/metadata";
+import type { TableDetail } from "../core/metadata";
 import {
     addNode,
     connect,
@@ -17,11 +17,15 @@ import {
     serializeCollection,
     setAlias,
     setCount,
+    setField,
+    setStatus,
     type CommandResult,
+    type FieldSetting,
     type ImportError,
     type PlanError,
     type Position,
     type Scenario,
+    type TargetStatus,
 } from "../core/plan";
 import type { FileStore } from "../core/ports";
 import type { TableDetails } from "./tableDetails";
@@ -41,8 +45,8 @@ export interface PlanState {
     /** Further scenarios of an imported collection; not shown yet, but written back on export. */
     otherScenarios: Scenario[];
     selected: string | null;
-    /** Lookups per table on the canvas, loaded when the table is added. */
-    lookups: Record<string, LookupInfo[]>;
+    /** Metadata per table on the canvas, loaded when the table is added. */
+    tables: Record<string, TableDetail>;
     /** Tables whose metadata could not be loaded; their cards cannot be connected. */
     failedTables: string[];
     problem: PlanProblem | null;
@@ -57,6 +61,9 @@ export interface PlanState {
     /** Connects through the first free lookup that fits, as when an edge is drawn on the canvas. */
     connectAny(from: string, to: string): boolean;
     disconnect(from: string, column: string): void;
+    /** Sets or clears (null) the value of one column of a card's records. */
+    setField(nodeId: string, column: string, setting: FieldSetting | null): void;
+    setStatus(nodeId: string, status: TargetStatus | null): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
     exportCollection(): Promise<void>;
     /** Replaces the plan with a collection file; a cancelled dialog or a broken file keeps the plan. */
@@ -80,13 +87,13 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 
 export function createPlanStore(details: TableDetails, files: FileStore) {
     return createStore<PlanState>()((set, get) => {
-        async function loadLookups(tables: readonly string[]): Promise<void> {
-            const missing = [...new Set(tables)].filter((t) => !(t in get().lookups));
-            const results = await Promise.allSettled(missing.map(async (t) => [t, (await details.get(t)).lookups] as const));
+        async function loadTables(tables: readonly string[]): Promise<void> {
+            const missing = [...new Set(tables)].filter((t) => !(t in get().tables));
+            const results = await Promise.allSettled(missing.map(async (t) => [t, await details.get(t)] as const));
             const loaded = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
             const failed = missing.filter((_, i) => results[i]?.status === "rejected");
             set((s) => ({
-                lookups: { ...s.lookups, ...Object.fromEntries(loaded) },
+                tables: { ...s.tables, ...Object.fromEntries(loaded) },
                 failedTables: [...s.failedTables.filter((t) => !missing.includes(t)), ...failed],
             }));
         }
@@ -95,11 +102,16 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
 
         const fail = (code: PlanProblem["code"], detail: string | null = null) => set({ problem: { code, detail } });
 
-        /** Runs a connect command with the lookups of the `from` node's table. */
-        function applyConnect(from: string, command: (scenario: Scenario, lookups: readonly LookupInfo[]) => CommandResult): boolean {
-            const { scenario, lookups } = get();
-            const table = scenario.nodes.find((n) => n.id === from)?.table ?? "";
-            const result = command(scenario, lookups[table] ?? []);
+        /** Runs a command that needs the metadata of the node's table; refused while it is missing. */
+        function applyWithTable(nodeId: string, command: (scenario: Scenario, table: TableDetail) => CommandResult): boolean {
+            const { scenario, tables } = get();
+            const node = scenario.nodes.find((n) => n.id === nodeId);
+            const table = node && tables[node.table];
+            const result: CommandResult = !node
+                ? { ok: false, error: "unknown-node" }
+                : table
+                  ? command(scenario, table)
+                  : { ok: false, error: "metadata-missing" };
             if (!result.ok) {
                 fail(result.error);
                 return false;
@@ -113,7 +125,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
             scenario: emptyScenario(),
             otherScenarios: [],
             selected: null,
-            lookups: {},
+            tables: {},
             failedTables: [],
             problem: null,
             rename(name) {
@@ -122,7 +134,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
             async addTable(table, position) {
                 const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario));
                 set({ scenario, selected: node.id, problem: null });
-                await loadLookups([table]);
+                await loadTables([table]);
             },
             select(selected) {
                 set({ selected });
@@ -140,13 +152,22 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
                 set((s) => ({ scenario: removeNode(s.scenario, nodeId), selected: s.selected === nodeId ? null : s.selected, problem: null }));
             },
             connect(from, column, to) {
-                return applyConnect(from, (scenario, lookups) => connect(scenario, { from, column, to }, lookups));
+                return applyWithTable(from, (scenario, table) => connect(scenario, { from, column, to }, table.lookups));
             },
             connectAny(from, to) {
-                return applyConnect(from, (scenario, lookups) => connectFirstFree(scenario, from, to, lookups));
+                return applyWithTable(from, (scenario, table) => connectFirstFree(scenario, from, to, table.lookups));
             },
             disconnect(from, column) {
                 change(disconnect(get().scenario, from, column));
+            },
+            setField(nodeId, column, setting) {
+                applyWithTable(nodeId, (scenario, table) => {
+                    const info = table.columns.find((c) => c.logicalName === column);
+                    return info ? setField(scenario, nodeId, info, setting) : { ok: false, error: "not-editable" };
+                });
+            },
+            setStatus(nodeId, status) {
+                applyWithTable(nodeId, (scenario, table) => setStatus(scenario, nodeId, status, table.columns));
             },
             async exportCollection() {
                 const { name, scenario, otherScenarios } = get();
@@ -172,7 +193,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
                 }
                 const [scenario = emptyScenario(), ...otherScenarios] = parsed.collection.scenarios;
                 set({ name: parsed.collection.name, scenario, otherScenarios, selected: null, problem: null });
-                await loadLookups(scenario.nodes.map((n) => n.table));
+                await loadTables(scenario.nodes.map((n) => n.table));
             },
         };
     });

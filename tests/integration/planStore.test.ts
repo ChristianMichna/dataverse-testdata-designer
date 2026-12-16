@@ -16,14 +16,14 @@ function setup(openWith: string | null = null) {
 }
 
 describe("plan store", () => {
-    it("adds tables, selects the new node and knows its lookups", async () => {
+    it("adds tables, selects the new node and knows their metadata", async () => {
         const { store } = setup();
         await store.getState().addTable("contact");
         await store.getState().addTable("new_anfrage");
-        const { scenario, selected, lookups } = store.getState();
+        const { scenario, selected, tables } = store.getState();
         expect(scenario.nodes.map((n) => n.table)).toEqual(["contact", "new_anfrage"]);
         expect(selected).toBe("n2");
-        expect(lookups.new_anfrage?.map((l) => l.column)).toContain("new_kundeid");
+        expect(tables.new_anfrage?.lookups.map((l) => l.column)).toContain("new_kundeid");
     });
 
     it("places new nodes without stacking them", async () => {
@@ -47,6 +47,42 @@ describe("plan store", () => {
         expect(store.getState().problem).toBeNull();
     });
 
+    it("sets column values and the target status from the table's metadata", async () => {
+        const { store } = setup();
+        await store.getState().addTable("salesorder");
+        store.getState().setField("n1", "name", { kind: "pattern", pattern: "Auftrag {n}" });
+        store.getState().setStatus("n1", { state: 3, reason: 100001 });
+        expect(store.getState().scenario.nodes[0]).toMatchObject({
+            fields: { name: { kind: "pattern", pattern: "Auftrag {n}" } },
+            status: { state: 3, reason: 100001 },
+        });
+
+        store.getState().setField("n1", "ispricelocked", { kind: "fixed", value: "ja" });
+        expect(store.getState().problem).toEqual({ code: "invalid-value", detail: null });
+        store.getState().setStatus("n1", { state: 0, reason: 100001 });
+        expect(store.getState().problem).toEqual({ code: "invalid-status", detail: null });
+        expect(store.getState().scenario.nodes[0]?.status).toEqual({ state: 3, reason: 100001 });
+    });
+
+    it("refuses lookups and values while a table's metadata is missing", async () => {
+        const { files } = memoryFiles();
+        const fake = createFakeDataverseClient();
+        const client = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: (url: string) => (url.includes("'new_anfrage'") ? Promise.reject(new Error("offline")) : fake.getJson(url)),
+        };
+        const store = createPlanStore(createTableDetails(client), files);
+        await store.getState().addTable("contact");
+        await store.getState().addTable("new_anfrage");
+        expect(store.getState().connectAny("n2", "n1")).toBe(false);
+        expect(store.getState().problem).toEqual({ code: "metadata-missing", detail: null });
+        store.getState().setField("n1", "lastname", { kind: "fixed", value: "Müller" });
+        expect(store.getState().problem).toBeNull();
+        store.getState().setField("n2", "new_name", { kind: "fixed", value: "Anfrage" });
+        expect(store.getState().problem).toEqual({ code: "metadata-missing", detail: null });
+        expect(store.getState().scenario.nodes[1]?.fields).toEqual({});
+    });
+
     it("exports the plan as a collection file named after the collection", async () => {
         const { store, saved } = setup();
         store.getState().rename("Vertrieb Q1");
@@ -67,7 +103,7 @@ describe("plan store", () => {
         const state = store.getState();
         expect(state.name).toBe("Vertrieb");
         expect(state.scenario.nodes).toHaveLength(3);
-        expect(state.lookups.new_anfrage?.length).toBeGreaterThan(0);
+        expect(state.tables.new_anfrage?.lookups.length).toBeGreaterThan(0);
         expect(state.selected).toBeNull();
     });
 

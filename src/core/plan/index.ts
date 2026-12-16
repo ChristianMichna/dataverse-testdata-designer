@@ -12,5 +12,8 @@ export {
     removeNode,
     setAlias,
     setCount,
+    setField,
+    setStatus,
 } from "./commands";
+export { editableKind, PATTERN_NUMBER, statusChoices } from "./fields";
 export type * from "./model";

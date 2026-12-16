@@ -17,6 +17,19 @@ export interface PlanNode {
     /** Records to create: in total, or per parent record when the node has a perParent edge. */
     count: number;
     position: Position;
+    /** Values the user chose per column. Columns without an entry are generated when required, else left empty. */
+    fields: Record<string, FieldSetting>;
+    /** The status the records end in; null keeps the status Dataverse gives a new record. */
+    status: TargetStatus | null;
+}
+
+/** A fixed value, or a text pattern where {n} becomes the record's number within the card. */
+export type FieldSetting = { kind: "fixed"; value: string | number | boolean } | { kind: "pattern"; pattern: string };
+
+/** statecode and statuscode; the reason must belong to the state. */
+export interface TargetStatus {
+    state: number;
+    reason: number;
 }
 
 /**
@@ -49,6 +62,16 @@ export interface Collection {
 }
 
 /** Why a command was refused. The UI turns the code into a message. */
-export type PlanError = "unknown-node" | "not-a-lookup" | "wrong-target" | "self-reference" | "cycle" | "no-free-lookup";
+export type PlanError =
+    | "unknown-node"
+    | "metadata-missing"
+    | "not-a-lookup"
+    | "wrong-target"
+    | "self-reference"
+    | "cycle"
+    | "no-free-lookup"
+    | "not-editable"
+    | "invalid-value"
+    | "invalid-status";
 
 export type CommandResult = { ok: true; scenario: Scenario } | { ok: false; error: PlanError };

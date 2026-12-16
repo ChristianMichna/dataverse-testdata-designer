@@ -4,7 +4,7 @@
  * it finds: a code for the user and a technical detail with the path in the file.
  */
 import { brokenPlanRule, MAX_COUNT, MIN_COUNT } from "./commands";
-import type { Collection, PlanEdge, PlanNode, Scenario } from "./model";
+import type { Collection, FieldSetting, PlanEdge, PlanNode, Scenario, TargetStatus } from "./model";
 
 export function createCollection(name: string, scenarios: Scenario[]): Collection {
     return { format: "tdg-collection", version: 1, name, scenarios };
@@ -52,6 +52,35 @@ function list(record: Json, key: string, path: string): unknown[] {
     return value;
 }
 
+function whole(record: Json, key: string, path: string): number {
+    const value = finite(record, key, path);
+    if (!Number.isInteger(value)) throw new ShapeError(`${path}.${key} must be a whole number`);
+    return value;
+}
+
+function readField(value: unknown, path: string): FieldSetting {
+    const field = object(value, path);
+    if (field.kind === "pattern") return { kind: "pattern", pattern: text(field, "pattern", path) };
+    if (field.kind !== "fixed") throw new ShapeError(`${path}.kind must be "fixed" or "pattern"`);
+    const fixed = field.value;
+    if (typeof fixed !== "string" && typeof fixed !== "boolean" && !(typeof fixed === "number" && Number.isFinite(fixed))) {
+        throw new ShapeError(`${path}.value must be a text, number or true/false`);
+    }
+    return { kind: "fixed", value: fixed };
+}
+
+/** Files written before fields and status existed have neither; both default to "nothing chosen". */
+function readFields(value: unknown, path: string): Record<string, FieldSetting> {
+    if (value === undefined) return {};
+    return Object.fromEntries(Object.entries(object(value, path)).map(([column, field]) => [column, readField(field, `${path}.${column}`)]));
+}
+
+function readStatus(value: unknown, path: string): TargetStatus | null {
+    if (value === undefined || value === null) return null;
+    const status = object(value, path);
+    return { state: whole(status, "state", path), reason: whole(status, "reason", path) };
+}
+
 function readNode(value: unknown, path: string): PlanNode {
     const node = object(value, path);
     const position = object(node.position, `${path}.position`);
@@ -67,6 +96,8 @@ function readNode(value: unknown, path: string): PlanNode {
         alias: alias?.trim() || null,
         count,
         position: { x: finite(position, "x", `${path}.position`), y: finite(position, "y", `${path}.position`) },
+        fields: readFields(node.fields, `${path}.fields`),
+        status: readStatus(node.status, `${path}.status`),
     };
 }
 

@@ -15,7 +15,9 @@
           "position": {
             "x": 0,
             "y": 0
-          }
+          },
+          "fields": {},
+          "status": null
         },
         {
           "id": "n2",
@@ -25,7 +27,9 @@
           "position": {
             "x": 0,
             "y": 200
-          }
+          },
+          "fields": {},
+          "status": null
         },
         {
           "id": "n3",
@@ -35,6 +39,20 @@
           "position": {
             "x": 320,
             "y": 0
+          },
+          "fields": {
+            "new_name": {
+              "kind": "pattern",
+              "pattern": "Anfrage {n}"
+            },
+            "new_kanal": {
+              "kind": "fixed",
+              "value": 100000003
+            }
+          },
+          "status": {
+            "state": 1,
+            "reason": 100000001
           }
         }
       ],

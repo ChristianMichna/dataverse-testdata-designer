@@ -465,13 +465,24 @@
         color: var(--muted);
     }
 
-    .card-count {
-        width: 64px;
+    /* The compact input of cards and the fields tab; each use only sets its width. */
+    .card-input,
+    .card-count,
+    .fields .field-input {
         min-height: 24px;
         padding: 0 4px;
         border: 1px solid var(--line);
         border-radius: var(--radius);
         background: var(--bg);
+        color: var(--ink);
+    }
+
+    .card-input {
+        width: 150px;
+    }
+
+    .card-count {
+        width: 64px;
         font-family: var(--font-mono);
         text-align: right;
     }
@@ -713,6 +724,18 @@
         & .required {
             color: var(--accent-text);
             font-weight: 600;
+        }
+
+        & .value {
+            width: 220px;
+        }
+
+        & .field-input {
+            width: 100%;
+        }
+
+        & .field-none {
+            color: var(--muted);
         }
 
         & .rules {

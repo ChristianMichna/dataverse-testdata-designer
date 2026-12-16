@@ -2,8 +2,9 @@
  * Plan commands: pure functions from one scenario to the next. The canvas, the keyboard
  * path and later the MCP tools all change a plan only through these.
  */
-import type { LookupInfo } from "../metadata";
-import type { CommandResult, PlanEdge, PlanNode, Position, Scenario } from "./model";
+import type { ColumnInfo, LookupInfo } from "../metadata";
+import { editableKind, fitsColumn, statusChoices } from "./fields";
+import type { CommandResult, FieldSetting, PlanEdge, PlanNode, Position, Scenario, TargetStatus } from "./model";
 
 export const MIN_COUNT = 1;
 export const MAX_COUNT = 1000;
@@ -18,7 +19,7 @@ function nextId(prefix: string, taken: readonly { id: string }[]): string {
 }
 
 export function addNode(scenario: Scenario, table: string, position: Position): { scenario: Scenario; node: PlanNode } {
-    const node: PlanNode = { id: nextId("n", scenario.nodes), table, alias: null, count: 1, position };
+    const node: PlanNode = { id: nextId("n", scenario.nodes), table, alias: null, count: 1, position, fields: {}, status: null };
     return { scenario: { ...scenario, nodes: [...scenario.nodes, node] }, node };
 }
 
@@ -59,6 +60,26 @@ export function setCount(scenario: Scenario, nodeId: string, count: number): Sce
 
 export function setAlias(scenario: Scenario, nodeId: string, alias: string): Scenario {
     return updateNode(scenario, nodeId, { alias: alias.trim() || null });
+}
+
+/** Sets the value of one column of a card's records; null goes back to the default. */
+export function setField(scenario: Scenario, nodeId: string, column: ColumnInfo, setting: FieldSetting | null): CommandResult {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, error: "unknown-node" };
+    if (!editableKind(column)) return { ok: false, error: "not-editable" };
+    if (setting === null) {
+        const fields = Object.fromEntries(Object.entries(node.fields).filter(([name]) => name !== column.logicalName));
+        return { ok: true, scenario: updateNode(scenario, nodeId, { fields }) };
+    }
+    if (!fitsColumn(column, setting)) return { ok: false, error: "invalid-value" };
+    return { ok: true, scenario: updateNode(scenario, nodeId, { fields: { ...node.fields, [column.logicalName]: setting } }) };
+}
+
+/** Sets the status a card's records end in; null keeps the status of a new record. */
+export function setStatus(scenario: Scenario, nodeId: string, status: TargetStatus | null, columns: readonly ColumnInfo[]): CommandResult {
+    if (!scenario.nodes.some((n) => n.id === nodeId)) return { ok: false, error: "unknown-node" };
+    if (status && !statusChoices(columns).some((c) => c.state === status.state && c.reason === status.reason)) return { ok: false, error: "invalid-status" };
+    return { ok: true, scenario: updateNode(scenario, nodeId, { status }) };
 }
 
 /** True when `start` can already reach `goal` by following edges from → to. */
@@ -125,7 +146,9 @@ export function connect(scenario: Scenario, edge: { from: string; column: string
         targetTable: to.table,
         mode: hasPerParent ? "assign" : "perParent",
     };
-    return { ok: true, scenario: { ...scenario, edges: [...others, next] } };
+    // A rebound column keeps its place, so the order of a node's edges stays what the user built.
+    const edges = replaced ? scenario.edges.map((e) => (e === replaced ? next : e)) : [...scenario.edges, next];
+    return { ok: true, scenario: { ...scenario, edges } };
 }
 
 /**
