@@ -1,6 +1,6 @@
 /**
  * The MCP tool as one function: an input with an action, an answer with a status. Everything
- * an AI can do without the tool window lives here; creating records will need the window, where
+ * an AI can do without the tool window lives here; creating records needs the window, where
  * the user confirms (see the architecture doc). The shapes match pptb.config.json.
  */
 import type { DataverseClient } from "../ports";
@@ -8,14 +8,13 @@ import { checkPlan } from "./check";
 import { describeTables, findTables } from "./describe";
 import { readAgentPlan } from "./planInput";
 
-/** `run` joins when the tool window can take a plan and ask the user to confirm (the interactive run). */
-const ACTIONS = ["describe", "check"] as const;
+const ACTIONS = ["describe", "check", "run"] as const;
 type Action = (typeof ACTIONS)[number];
 
 /** Every table of a checked plan costs about 18 metadata requests; the tool is a fresh process per call and caches nothing. */
 const MAX_CHECKED_TABLES = 12;
 
-export type AgentToolResult = { status: "success"; result: object } | { status: "error"; error: string };
+export type AgentToolResult = { status: "success"; result: object } | { status: "cancelled" } | { status: "error"; error: string };
 
 interface AgentToolDeps {
     client: DataverseClient;
@@ -75,6 +74,12 @@ async function check(fields: Record<string, unknown>, deps: AgentToolDeps): Prom
 export async function runAgentTool(input: unknown, deps: AgentToolDeps): Promise<AgentToolResult> {
     try {
         const { action, fields } = actionOf(input);
+        if (action === "run") {
+            // The window asks the user before anything is created; an automated run has no window.
+            throw new InputError(
+                "Creating records needs the user's confirmation in the tool window. Call the tool again with the plan and __pptb.executionMode set to windowed.",
+            );
+        }
         if (!(await deps.client.getEnvironment()))
             throw new InputError("No connection is selected in Power Platform ToolBox. Select one for this tool and call again.");
         return { status: "success", result: action === "describe" ? await describe(fields, deps.client) : await check(fields, deps) };

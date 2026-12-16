@@ -74,6 +74,8 @@ export interface PlanState {
     reseed(): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
     exportCollection(): Promise<void>;
+    /** Replaces the plan with another scenario and loads the metadata of its tables. */
+    loadPlan(name: string, scenario: Scenario, otherScenarios?: Scenario[]): Promise<void>;
     /** Replaces the plan with a collection file; a cancelled dialog or a broken file keeps the plan. */
     importCollection(): Promise<void>;
 }
@@ -212,7 +214,10 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                     return;
                 }
                 const [scenario = emptyScenario(defaults.scenario), ...otherScenarios] = parsed.collection.scenarios;
-                set({ name: parsed.collection.name, scenario, otherScenarios, selected: null, problem: null });
+                await get().loadPlan(parsed.collection.name, scenario, otherScenarios);
+            },
+            async loadPlan(name, scenario, otherScenarios = []) {
+                set({ name, scenario, otherScenarios, selected: null, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
             },
         };

@@ -355,9 +355,22 @@
         pointer-events: none;
     }
 
+    .agent-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 6px 14px;
+        font-size: 12px;
+        color: var(--accent-text);
+        background: var(--accent-tint);
+        border-bottom: 1px solid var(--line);
+    }
+
     .planbar {
         display: flex;
         align-items: center;
+        min-height: 44px;
         gap: 12px;
         padding: 0 14px;
         background: var(--surface);
@@ -602,7 +615,7 @@
 
     .main-column {
         display: grid;
-        grid-template-rows: 44px minmax(0, 1fr) minmax(200px, 38%);
+        grid-template-rows: auto minmax(0, 1fr) minmax(200px, 38%);
         min-height: 0;
     }
 

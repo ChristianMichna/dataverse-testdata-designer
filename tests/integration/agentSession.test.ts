@@ -1,0 +1,119 @@
+/**
+ * An AI opens the tool window with a plan: the plan lands on the canvas, the user confirms the run
+ * as always, and the result goes back to the AI. Runs against the demo environment and the fake writer.
+ */
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
+import { createAgentSession } from "../../src/app/agentSession";
+import { createPlanStore } from "../../src/app/planStore";
+import { createRunStore } from "../../src/app/runStore";
+import { createTableDetails } from "../../src/app/tableDetails";
+import type { InvocationHost } from "../../src/core/ports";
+import { memoryFiles } from "../support/memoryFiles";
+
+const now = new Date("2026-12-16T09:00:00Z");
+
+const plan = {
+    name: "Anfragen",
+    nodes: [
+        { table: "contact", count: 2 },
+        { table: "new_anfrage", count: 2, fields: { new_name: { pattern: "Anfrage {n}" } } },
+    ],
+    edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
+};
+
+function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter()) {
+    const client = createFakeDataverseClient();
+    const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
+    const runStore = createRunStore(writer, planStore, () => now);
+    const answers: Array<Record<string, unknown>> = [];
+    const host: InvocationHost = {
+        getLaunch: () => Promise.resolve(launch),
+        returnData: (answer) => {
+            answers.push(answer);
+            return Promise.resolve();
+        },
+    };
+    const session = createAgentSession({ host, plan: planStore, run: runStore, client, now: () => now });
+    return { session, planStore, runStore, writer, answers };
+}
+
+describe("an AI launches the tool", () => {
+    it("does nothing when the user opened the tool", async () => {
+        const { session, planStore, answers } = setup(null);
+        await session.getState().open();
+        expect(session.getState().status).toBe("none");
+        expect(planStore.getState().scenario.nodes).toEqual([]);
+        expect(answers).toEqual([]);
+    });
+
+    it("puts the AI's plan on the canvas and waits for the user", async () => {
+        const { session, planStore, answers } = setup({ action: "run", plan, __pptb: { source: "mcp" } });
+        await session.getState().open();
+        expect(session.getState().status).toBe("proposed");
+        const state = planStore.getState();
+        expect(state.name).toBe("Anfragen");
+        expect(state.scenario.nodes.map((n) => n.table)).toEqual(["contact", "new_anfrage"]);
+        expect(Object.keys(state.tables).sort()).toEqual(["contact", "new_anfrage"]);
+        expect(answers).toEqual([]);
+    });
+
+    it("hands the result of the run back: counts, ids per card, and the cleanup queries of the run", async () => {
+        const { session, runStore, writer, answers } = setup({ action: "run", plan });
+        await session.getState().open();
+        await runStore.getState().start();
+        expect(answers).toHaveLength(1);
+        const [answer] = answers as [{ status: string; result: Record<string, unknown> }];
+        const runId = runStore.getState().runId ?? "";
+        expect(answer).toMatchObject({ status: "success", result: { runId, created: 6, failed: 0, skipped: 0, aborted: false } });
+        const cards = answer.result.cards as Array<{ node: string; table: string; created: number; ids: string[] }>;
+        expect(cards.map((c) => [c.node, c.table, c.created, c.ids.length])).toEqual([
+            ["n1", "contact", 2, 2],
+            ["n2", "new_anfrage", 4, 4],
+        ]);
+        expect(new Set(cards.flatMap((c) => c.ids))).toEqual(new Set(writer.records.keys()));
+        const cleanup = answer.result.cleanup as Array<{ table: string; fetchXml: string }>;
+        expect(cleanup.map((q) => q.table)).toEqual(["new_anfrage", "contact"]);
+        expect(cleanup[0]?.fetchXml).toContain(`TDG-${runId}-%`);
+    });
+
+    it("reports failed records with the reason, so the AI can tell the user", async () => {
+        const writer = createFakeDataverseWriter();
+        const failing = {
+            ...writer,
+            create: (table: string, record: Record<string, unknown>) =>
+                table === "new_anfrage" ? Promise.reject(new Error("Business rule failed")) : writer.create(table, record),
+        };
+        const { session, runStore, answers } = setup({ action: "run", plan }, failing);
+        await session.getState().open();
+        await runStore.getState().start();
+        const result = (answers[0] as { result: { created: number; failed: number; failures: Array<{ node: string; message: string }> } }).result;
+        expect([result.created, result.failed]).toEqual([2, 4]);
+        expect(result.failures.map((f) => [f.node, f.message])).toEqual(Array(4).fill(["n2", "Business rule failed"]));
+    });
+
+    it("answers cancelled when the user discards the plan, and writes nothing", async () => {
+        const { session, writer, answers } = setup({ action: "run", plan });
+        await session.getState().open();
+        await session.getState().decline();
+        expect(answers).toEqual([{ status: "cancelled" }]);
+        expect(session.getState().status).toBe("answered");
+        expect(writer.records.size).toBe(0);
+    });
+
+    it("answers an error with the path of the problem for a plan that cannot be read, and keeps the canvas empty", async () => {
+        const { session, planStore, answers } = setup({ action: "run", plan: { nodes: [{ count: 2 }] } });
+        await session.getState().open();
+        expect(session.getState().status).toBe("invalid");
+        expect(answers).toEqual([{ status: "error", error: expect.stringContaining("plan.nodes[0].table") as string }]);
+        expect(planStore.getState().scenario.nodes).toEqual([]);
+    });
+
+    it("answers describe and check in the window as well, in case the agent asked for a windowed run", async () => {
+        const { session, answers } = setup({ action: "describe", search: "kontakt" });
+        await session.getState().open();
+        expect(answers).toEqual([{ status: "success", result: expect.objectContaining({ tables: expect.any(Array) as unknown[] }) as object }]);
+        expect(session.getState().status).toBe("answered");
+    });
+});

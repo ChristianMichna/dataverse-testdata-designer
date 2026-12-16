@@ -74,7 +74,7 @@ describe("invokeHeadless", () => {
 describe("pptb.config.json", () => {
     it("opens the tool to agents with an automated entry", () => {
         expect(config.agents).toMatchObject({ invokable: true, headless: true, headlessEntry: "dist/headless.cjs" });
-        expect(config.agents.executionModes).toEqual(["headless"]);
+        expect([...config.agents.executionModes].sort()).toEqual(["headless", "windowed"]);
         expect(config.agents.modes).toEqual(["two-way"]);
     });
 
@@ -82,7 +82,7 @@ describe("pptb.config.json", () => {
         installHost(true);
         const declared = config.invocation.prefill.properties.action?.enum ?? [];
         expect(config.invocation.prefill.properties.action?.required).toBe(true);
-        expect(declared).toEqual(["describe", "check"]);
+        expect(declared).toEqual(["describe", "check", "run"]);
         const unknown = await invokeHeadless({ action: "delete" }, context);
         expect(unknown.status === "error" ? unknown.error : "").toContain(declared.join(", "));
     });

@@ -159,6 +159,13 @@ export const de: Messages = {
         skipped: "übersprungen, weil ein verknüpfter Datensatz fehlt.",
         statusNotSet: (reason) => `angelegt, aber Status nicht gesetzt: ${reason}`,
     },
+    agent: {
+        label: "Plan von der KI",
+        proposed: "Eine KI hat diesen Plan vorgeschlagen. Prüfe ihn auf der Fläche; erst wenn du den Lauf bestätigst, wird etwas angelegt.",
+        discard: "Verwerfen",
+        invalid: (reason) => `Der Plan der KI konnte nicht gelesen werden: ${reason}`,
+        answered: "Die Antwort ging an die KI.",
+    },
     cleanup: {
         noCards: "Noch keine Karten auf der Fläche.",
         intro: "Ein Massenlöschauftrag je Tabelle, in dieser Reihenfolge.",
