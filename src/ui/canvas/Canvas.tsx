@@ -63,6 +63,7 @@ function Flow({ store, displayName }: CanvasProps) {
         type: "step",
         // The arrow ends at the card the lookup points to; its colour comes from CSS (--xy-edge-stroke, see app.css).
         markerEnd: { type: MarkerType.ArrowClosed, width: 36, height: 36, markerUnits: "userSpaceOnUse" },
+        // A wider invisible hit area, so a thin link is easy to hover and focus with the mouse.
         interactionWidth: 24,
         label: tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column,
         className: e.mode === "perParent" ? "edge-per-parent" : "edge-assign",
