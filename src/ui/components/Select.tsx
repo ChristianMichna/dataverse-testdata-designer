@@ -43,6 +43,8 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     const button = useRef<HTMLButtonElement>(null);
     const list = useRef<HTMLUListElement>(null);
     const search = useRef({ text: "", at: 0 });
+    /** Where the button was when the list was placed; the list is only right while the button stays there. */
+    const placedAt = useRef<{ top: number; left: number } | null>(null);
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const [placement, setPlacement] = useState<Placement | null>(null);
@@ -76,6 +78,7 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     useLayoutEffect(() => {
         if (!open || !button.current) return;
         const rect = button.current.getBoundingClientRect();
+        placedAt.current = { top: rect.top, left: rect.left };
         const width = Math.max(rect.width, list.current?.getBoundingClientRect().width ?? 0);
         const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - MARGIN - width));
         const room = { below: window.innerHeight - rect.bottom - MARGIN, above: rect.top - MARGIN };
@@ -95,14 +98,13 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     // Scroll events alone do not: focusing inside the canvas makes the browser scroll a container without moving the button.
     useEffect(() => {
         if (!open) return;
-        const at = button.current?.getBoundingClientRect();
         const inside = (event: Event) => event.target instanceof Node && (list.current?.contains(event.target) || button.current?.contains(event.target));
         const away = (event: Event) => {
             if (!inside(event)) close();
         };
         const scrolled = (event: Event) => {
             const now = button.current?.getBoundingClientRect();
-            if (!inside(event) && (now?.top !== at?.top || now?.left !== at?.left)) close();
+            if (!inside(event) && (now?.top !== placedAt.current?.top || now?.left !== placedAt.current?.left)) close();
         };
         // A press on something that keeps the focus (a splitter, say) gives no blur, and may move the button.
         document.addEventListener("pointerdown", away, true);

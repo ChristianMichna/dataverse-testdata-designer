@@ -207,18 +207,22 @@ describe("dropdown", () => {
         expect(screen.getByRole("listbox")).toBeTruthy();
     });
 
-    it("stays open when a scroll event fires but the dropdown did not move, and closes when it did", async () => {
+    it.each([
+        ["vertically", { top: 140, left: 100 }],
+        ["horizontally", { top: 200, left: 60 }],
+    ])("stays open when a scroll event fires but the dropdown did not move, and closes when it moved %s", async (_axis, moved) => {
         const { user, status } = await setup();
-        let top = 200;
-        const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-            return { left: 100, width: 150, right: 250, top, bottom: top + 24, height: 24, x: 100, y: top } as DOMRect;
-        });
+        let at = { top: 200, left: 100 };
+        // The spy answers for every element: only the position of the button matters here.
+        const spy = vi
+            .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockImplementation(() => ({ ...at, width: 150, right: at.left + 150, bottom: at.top + 24, height: 24, x: at.left, y: at.top }) as DOMRect);
         try {
             await user.click(status);
             // The browser scrolls a container while focusing inside the canvas; the button stays where it was.
             fireEvent.scroll(document.body);
             expect(screen.getByRole("listbox")).toBeTruthy();
-            top = 140;
+            at = moved;
             fireEvent.scroll(document.body);
             expect(screen.queryByRole("listbox")).toBeNull();
         } finally {
