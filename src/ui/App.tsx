@@ -79,6 +79,8 @@ export function App({
     }, [client, writer, files, invocation, initialLocale, preferences]);
     const explorerWidth = useStore(layout, (s) => s.explorerWidth);
     const dockHeight = useStore(layout, (s) => s.dockHeight);
+    const explorerOpen = useStore(layout, (s) => s.explorerOpen);
+    const dockOpen = useStore(layout, (s) => s.dockOpen);
     const [tab, setTab] = useState<DockTab>("fields");
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
@@ -112,6 +114,23 @@ export function App({
     useEffect(() => {
         void library.getState().load({ quiet: true });
     }, [library]);
+
+    // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area (Cmd on a Mac), as in VS Code.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return;
+            const key = event.key.toLowerCase();
+            if (key !== "b" && key !== "j") return;
+            // Behind an open dialog the layout is not the user's business.
+            if (document.querySelector("dialog[open]")) return;
+            event.preventDefault();
+            const state = layout.getState();
+            if (key === "b") state.setExplorerOpen(!state.explorerOpen);
+            else state.setDockOpen(!state.dockOpen);
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [layout]);
 
     // Ctrl+S (Cmd+S on a Mac) saves the plan to the library.
     useEffect(() => {
@@ -171,39 +190,51 @@ export function App({
                         labels={labels}
                         displayName={displayName}
                         ready={loaded && issues.length === 0}
-                        onStarted={() => setTab("run")}
+                        onStarted={() => {
+                            setTab("run");
+                            layout.getState().setDockOpen(true);
+                        }}
                     />
                 </TopBar>
-                <div className="workspace" style={{ "--explorer-width": `${explorerWidth}px` } as CSSProperties}>
-                    <Explorer store={explorer} onAdd={(table) => void plan.getState().addTable(table)} />
-                    <Splitter
-                        label={layoutLabels.explorerEdge}
-                        orientation="vertical"
-                        area="before"
-                        value={explorerWidth}
-                        min={EXPLORER_WIDTH.min}
-                        max={EXPLORER_WIDTH.max}
-                        reserve={MAIN_COLUMN_MIN_WIDTH}
-                        onChange={(w) => layout.getState().setExplorerWidth(w)}
-                        onReset={() => layout.getState().resetExplorerWidth()}
+                <div className="workspace" style={{ "--explorer-width": explorerOpen ? `${explorerWidth}px` : "var(--rail-width)" } as CSSProperties}>
+                    <Explorer
+                        store={explorer}
+                        onAdd={(table) => void plan.getState().addTable(table)}
+                        open={explorerOpen}
+                        onToggle={() => layout.getState().setExplorerOpen(!explorerOpen)}
                     />
-                    <div className="main-column" style={{ "--dock-height": `${dockHeight}px` } as CSSProperties}>
+                    {explorerOpen && (
+                        <Splitter
+                            label={layoutLabels.explorerEdge}
+                            orientation="vertical"
+                            area="before"
+                            value={explorerWidth}
+                            min={EXPLORER_WIDTH.min}
+                            max={EXPLORER_WIDTH.max}
+                            reserve={MAIN_COLUMN_MIN_WIDTH}
+                            onChange={(w) => layout.getState().setExplorerWidth(w)}
+                            onReset={() => layout.getState().resetExplorerWidth()}
+                        />
+                    )}
+                    <div className="main-column" style={{ "--dock-height": dockOpen ? `${dockHeight}px` : "var(--dock-bar-height)" } as CSSProperties}>
                         <div>
                             <AgentBanner session={agent} />
                             <PlanBar store={plan} library={library} />
                         </div>
                         <Canvas store={plan} displayName={displayName} />
-                        <Splitter
-                            label={layoutLabels.dockEdge}
-                            orientation="horizontal"
-                            area="after"
-                            value={dockHeight}
-                            min={DOCK_HEIGHT.min}
-                            max={DOCK_HEIGHT.max}
-                            reserve={MAIN_COLUMN_RESERVE}
-                            onChange={(h) => layout.getState().setDockHeight(h)}
-                            onReset={() => layout.getState().resetDockHeight()}
-                        />
+                        {dockOpen && (
+                            <Splitter
+                                label={layoutLabels.dockEdge}
+                                orientation="horizontal"
+                                area="after"
+                                value={dockHeight}
+                                min={DOCK_HEIGHT.min}
+                                max={DOCK_HEIGHT.max}
+                                reserve={MAIN_COLUMN_RESERVE}
+                                onChange={(h) => layout.getState().setDockHeight(h)}
+                                onReset={() => layout.getState().resetDockHeight()}
+                            />
+                        )}
                         <Dock
                             store={explorer}
                             plan={plan}
@@ -213,7 +244,12 @@ export function App({
                             clipboard={clipboard}
                             issues={issues}
                             tab={tab}
-                            onTab={setTab}
+                            onTab={(next) => {
+                                setTab(next);
+                                layout.getState().setDockOpen(true);
+                            }}
+                            open={dockOpen}
+                            onToggle={() => layout.getState().setDockOpen(!dockOpen)}
                         />
                     </div>
                 </div>

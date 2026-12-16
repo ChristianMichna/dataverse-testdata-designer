@@ -19,8 +19,18 @@ export const TABLE_DRAG_TYPE = "application/x-tdg-table";
 /** Height of one row in px. Every row has it (CSS reads it from `--table-row-height`), so rows can be drawn on demand. */
 const ROW_HEIGHT = 36;
 
-export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table: string) => void }) {
-    const m = useMessages().explorer;
+interface ExplorerProps {
+    store: ExplorerStore;
+    onAdd: (table: string) => void;
+    /** False collapses the explorer to a narrow rail with a button to open it; the search and filter are kept. */
+    open: boolean;
+    onToggle: () => void;
+}
+
+export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
+    const messages = useMessages();
+    const m = messages.explorer;
+    const layout = messages.layout;
     const state = useStore(store);
     const solution = state.solution;
     // The box shows what was typed at once; the list catches up when the browser has a moment.
@@ -32,10 +42,25 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
     const counts = useMemo(() => tableCounts({ catalog: state.catalog, solution }), [state.catalog, solution]);
     const { attach, start, end, before, after } = useWindowedRows(tables.length, ROW_HEIGHT, `${query}|${state.filter}|${solution?.id ?? ""}`);
 
+    if (!open) {
+        return (
+            <aside className="explorer-rail" aria-label={m.label}>
+                <button type="button" className="icon-btn" aria-label={layout.showExplorer} title={layout.showExplorer} onClick={onToggle}>
+                    <Icon name="panelLeft" size={16} />
+                </button>
+            </aside>
+        );
+    }
+
     return (
         <aside className="explorer" aria-label={m.label}>
             <div className="explorer-head">
-                <h2 className="label">{m.heading}</h2>
+                <div className="explorer-title">
+                    <h2 className="label">{m.heading}</h2>
+                    <button type="button" className="icon-btn" aria-label={layout.hideExplorer} title={layout.hideExplorer} onClick={onToggle}>
+                        <Icon name="panelLeft" size={16} />
+                    </button>
+                </div>
                 <label className="search">
                     <Icon name="search" size={15} />
                     <input

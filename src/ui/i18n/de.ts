@@ -87,7 +87,14 @@ export const de: Messages = {
         importBody: "Der Plan auf der Fläche hat ungespeicherte Änderungen. Das Importieren einer Datei ersetzt ihn.",
         importDiscard: "Verwerfen und importieren",
     },
-    layout: { explorerEdge: "Breite des Tabellen-Explorers", dockEdge: "Höhe des unteren Bereichs" },
+    layout: {
+        explorerEdge: "Breite des Tabellen-Explorers",
+        dockEdge: "Höhe des unteren Bereichs",
+        hideExplorer: "Tabellen ausblenden (Strg+B)",
+        showExplorer: "Tabellen einblenden (Strg+B)",
+        hideDock: "Unteren Bereich ausblenden (Strg+J)",
+        showDock: "Unteren Bereich einblenden (Strg+J)",
+    },
     dock: {
         label: "Dock",
         tabsLabel: "Dock-Reiter",

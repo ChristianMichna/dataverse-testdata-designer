@@ -95,7 +95,14 @@ export const en = {
         importBody: "The plan on the canvas has unsaved changes. Importing a file replaces it.",
         importDiscard: "Discard and import",
     },
-    layout: { explorerEdge: "Width of the table explorer", dockEdge: "Height of the bottom area" },
+    layout: {
+        explorerEdge: "Width of the table explorer",
+        dockEdge: "Height of the bottom area",
+        hideExplorer: "Hide tables (Ctrl+B)",
+        showExplorer: "Show tables (Ctrl+B)",
+        hideDock: "Hide bottom area (Ctrl+J)",
+        showDock: "Show bottom area (Ctrl+J)",
+    },
     dock: {
         label: "Dock",
         tabsLabel: "Dock tabs",

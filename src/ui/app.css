@@ -41,6 +41,10 @@
     }
 
     .app {
+        /* Width of the collapsed explorer and height of the collapsed dock (its tab bar plus the top border). */
+        --rail-width: 36px;
+        --dock-bar-height: 41px;
+
         height: 100%;
         display: grid;
 
@@ -182,6 +186,21 @@
         min-height: 0;
         background: var(--surface);
         border-right: 1px solid var(--line);
+    }
+
+    /* A collapsed explorer is a narrow rail with one button; the grid column keeps the width of the rail. */
+    .explorer-rail {
+        display: flex;
+        justify-content: center;
+        padding-top: 10px;
+        background: var(--surface);
+        border-right: 1px solid var(--line);
+    }
+
+    .explorer-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
     }
 
     .explorer-head {
@@ -845,6 +864,7 @@
     }
 
     .main-column {
+        grid-column: 3;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
@@ -903,6 +923,7 @@
     }
 
     .dock {
+        grid-row: 4;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: 40px minmax(0, 1fr);
@@ -951,6 +972,11 @@
             color: var(--accent-text);
             font-weight: 600;
         }
+    }
+
+    .dock-toggle {
+        align-self: center;
+        margin-left: 4px;
     }
 
     .dock-context {

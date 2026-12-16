@@ -171,3 +171,105 @@ describe("resizable areas", () => {
         });
     });
 });
+
+describe("collapsing the areas", () => {
+    const explorerList = () => screen.queryByRole("list", { name: "Tabellen" });
+    const dockPanel = () => screen.queryByRole("tabpanel");
+
+    it("hides the table explorer with Ctrl+B and brings it back with Ctrl+B", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Control>}b{/Control}");
+        expect(explorerList()).toBeNull();
+        expect(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" })).toBeTruthy();
+        expect(screen.queryByRole("separator", { name: "Breite des Tabellen-Explorers" })).toBeNull();
+        await user.keyboard("{Control>}b{/Control}");
+        expect(explorerList()).toBeTruthy();
+    });
+
+    it("hides and shows the explorer with its buttons", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("button", { name: "Tabellen ausblenden (Strg+B)" }));
+        expect(explorerList()).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" }));
+        expect(explorerList()).toBeTruthy();
+    });
+
+    it("keeps the explorer's search and filter when it comes back", async () => {
+        const { user } = await renderApp();
+        await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "Kont");
+        await user.keyboard("{Control>}b{/Control}{Control>}b{/Control}");
+        expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Tabelle suchen" }).value).toBe("Kont");
+    });
+
+    it("collapses the bottom area to its tab bar with Ctrl+J and opens it again", async () => {
+        const { user } = await renderApp();
+        expect(dockPanel()).toBeTruthy();
+        await user.keyboard("{Control>}j{/Control}");
+        expect(dockPanel()).toBeNull();
+        expect(screen.getByRole("tab", { name: /Probleme/ })).toBeTruthy();
+        expect(screen.queryByRole("separator", { name: "Höhe des unteren Bereichs" })).toBeNull();
+        await user.keyboard("{Control>}j{/Control}");
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("opens a collapsed bottom area when a tab is clicked, on that tab", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("button", { name: "Unteren Bereich ausblenden (Strg+J)" }));
+        expect(dockPanel()).toBeNull();
+        await user.click(screen.getByRole("tab", { name: /Probleme/ }));
+        expect(dockPanel()).toBeTruthy();
+        expect(screen.getByRole("tab", { name: /Probleme/ }).getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("ignores the shortcuts with other modifiers", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+        await user.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("remembers what was collapsed for the next window", async () => {
+        const { preferences, saved } = memoryPreferences();
+        const { user } = await renderApp(preferences);
+        await user.keyboard("{Control>}b{/Control}{Control>}j{/Control}");
+        await waitFor(() => expect(saved.get("layout")).toMatchObject({ explorerOpen: false, dockOpen: false }));
+    });
+
+    it("opens collapsed when the last window was left that way", async () => {
+        const user = userEvent.setup();
+        render(
+            <App
+                invocation={createNoInvocation()}
+                client={createFakeDataverseClient()}
+                writer={createFakeDataverseWriter()}
+                hostMode="light"
+                locale="de"
+                files={memoryFiles().files}
+                clipboard={memoryClipboard().clipboard}
+                preferences={memoryPreferences({ layout: { explorerOpen: false, dockOpen: false } }).preferences}
+            />,
+        );
+        await screen.findByRole("button", { name: "Tabellen einblenden (Strg+B)" });
+        await waitFor(() => expect(dockPanel()).toBeNull());
+        expect(explorerList()).toBeNull();
+        await user.keyboard("{Control>}b{/Control}");
+        expect(await screen.findByRole("list", { name: "Tabellen" })).toBeTruthy();
+    });
+
+    it("ignores a saved value that is not a yes or no", async () => {
+        await renderApp(memoryPreferences({ layout: { explorerOpen: "no", dockOpen: 0 } }).preferences);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("lets the run open a collapsed bottom area, so the progress is visible", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Control>}j{/Control}");
+        await user.click(await screen.findByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await user.click(await screen.findByRole("button", { name: "Anlegen" }));
+        await waitFor(() => expect(dockPanel()).toBeTruthy());
+    });
+});
