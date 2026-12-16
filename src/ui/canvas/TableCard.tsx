@@ -4,6 +4,7 @@ import type { PlanStore } from "../../app/planStore";
 import { lookupChoices, MAX_COUNT, MIN_COUNT, statusChoices } from "../../core/plan";
 import { DraftInput } from "../components/DraftInput";
 import { Icon } from "../components/Icon";
+import { Select } from "../components/Select";
 import { useMessages } from "../i18n/useMessages";
 
 interface TableCardData extends Record<string, unknown> {
@@ -73,25 +74,22 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 />
             </label>
             {statuses.length > 0 && (
-                <label className="card-row">
+                <div className="card-row">
                     <span>{m.status}</span>
-                    <select
+                    <Select
                         className="nodrag card-input"
-                        aria-label={m.status}
+                        label={m.status}
                         value={node.status ? `${node.status.state}|${node.status.reason}` : ""}
-                        onChange={(e) => {
-                            const [stateCode = "", reasonCode = ""] = e.target.value.split("|");
-                            state.setStatus(id, e.target.value ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
+                        options={[
+                            { value: "", label: m.statusDefault },
+                            ...statuses.map((c) => ({ value: `${c.state}|${c.reason}`, label: `${c.stateLabel}: ${c.reasonLabel}` })),
+                        ]}
+                        onChange={(next) => {
+                            const [stateCode = "", reasonCode = ""] = next.split("|");
+                            state.setStatus(id, next ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
                         }}
-                    >
-                        <option value="">{m.statusDefault}</option>
-                        {statuses.map((c) => (
-                            <option key={c.reason} value={`${c.state}|${c.reason}`}>
-                                {c.stateLabel}: {c.reasonLabel}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                    />
+                </div>
             )}
             {failed && <p className="card-note">{m.lookupsFailed}</p>}
             {bound.length > 0 && (
@@ -126,22 +124,22 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 </ul>
             )}
             {options.length > 0 && (
-                <select
+                <Select
                     className="nodrag card-add"
-                    aria-label={m.addLookup}
+                    label={m.addLookup}
                     value=""
-                    onChange={(e) => {
-                        const [column = "", to = ""] = e.target.value.split("|");
-                        state.connect(id, column, to);
+                    options={[
+                        { value: "", label: m.addLookupPlaceholder },
+                        ...options.map(({ choice, target }) => ({
+                            value: `${choice.lookup.column}|${target.id}`,
+                            label: `${choice.lookup.displayName} → ${labels[target.id]}`,
+                        })),
+                    ]}
+                    onChange={(next) => {
+                        const [column = "", to = ""] = next.split("|");
+                        if (column) state.connect(id, column, to);
                     }}
-                >
-                    <option value="">{m.addLookupPlaceholder}</option>
-                    {options.map(({ choice, target }) => (
-                        <option key={`${choice.lookup.column}|${target.id}`} value={`${choice.lookup.column}|${target.id}`}>
-                            {choice.lookup.displayName} → {labels[target.id]}
-                        </option>
-                    ))}
-                </select>
+                />
             )}
         </article>
     );

@@ -189,20 +189,25 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 const client = await createClient();
                 const solutions = await collection(client, "solutions?$select=solutionid,uniquename&$filter=isvisible eq true");
                 const tableIds = new Set((await collection(client, "EntityDefinitions?$select=LogicalName")).map((t) => t.MetadataId));
-                let tablesSeen = 0;
+                const tableComponentsOf = async (solutionId: unknown) =>
+                    (
+                        await collection(
+                            client,
+                            `solutioncomponents?$select=objectid&$filter=_solutionid_value eq ${String(solutionId)} and componenttype eq 1`,
+                        )
+                    ).map((c) => c.objectid);
+                // Every environment has solutions with tables (the system ones); take the first that lists any.
+                let objectIds: unknown[] = [];
                 for (const s of solutions) {
-                    if (tablesSeen > 0) break;
-                    const components = await collection(
-                        client,
-                        `solutioncomponents?$select=objectid&$filter=_solutionid_value eq ${String(s.solutionid)} and componenttype eq 1`,
-                    );
-                    for (const c of components) {
-                        expect(typeof c.objectid).toBe("string");
-                        // Some components may be tables the catalog does not list, so only count the ones that match.
-                        if (tableIds.has(c.objectid)) tablesSeen++;
-                    }
+                    objectIds = await tableComponentsOf(s.solutionid);
+                    if (objectIds.length > 0) break;
                 }
-                expect(tablesSeen).toBeGreaterThan(0);
+                expect(objectIds.length, "no visible solution lists a table component").toBeGreaterThan(0);
+                for (const id of objectIds) expect(typeof id).toBe("string");
+                expect(
+                    objectIds.some((id) => tableIds.has(id)),
+                    "a table component should be the MetadataId of a table in EntityDefinitions",
+                ).toBe(true);
             });
         });
 

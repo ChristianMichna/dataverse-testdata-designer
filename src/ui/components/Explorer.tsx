@@ -3,6 +3,7 @@ import { tableCounts, visibleTables, type ExplorerStore } from "../../app/explor
 import type { TableSummary } from "../../core/metadata";
 import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
+import { Select } from "./Select";
 
 function iconFor(table: TableSummary) {
     if (table.isActivity) return "activity" as const;
@@ -18,8 +19,6 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
     const state = useStore(store);
     const tables = visibleTables(state);
     const counts = tableCounts(state);
-    const unmanaged = state.solutions.filter((s) => !s.isManaged);
-    const managed = state.solutions.filter((s) => s.isManaged);
     const solution = state.solution;
 
     return (
@@ -37,28 +36,16 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                     />
                 </label>
                 {state.solutions.length > 0 && (
-                    <select
+                    <Select
                         className="solution-pick"
-                        aria-label={m.solutionLabel}
+                        label={m.solutionLabel}
                         value={state.solution?.id ?? ""}
-                        onChange={(e) => void state.setSolution(e.target.value || null)}
-                    >
-                        <option value="">{m.allSolutions}</option>
-                        {[
-                            { label: m.unmanagedSolutions, items: unmanaged },
-                            { label: m.managedSolutions, items: managed },
-                        ]
-                            .filter((group) => group.items.length > 0)
-                            .map((group) => (
-                                <optgroup key={group.label} label={group.label}>
-                                    {group.items.map((s) => (
-                                        <option key={s.id} value={s.id} title={s.uniqueName}>
-                                            {s.displayName}
-                                        </option>
-                                    ))}
-                                </optgroup>
-                            ))}
-                    </select>
+                        options={[
+                            { value: "", label: m.allSolutions },
+                            ...state.solutions.map((s) => ({ value: s.id, label: s.isManaged ? `${s.displayName} (${m.managedSolution})` : s.displayName })),
+                        ]}
+                        onChange={(id) => void state.setSolution(id || null)}
+                    />
                 )}
                 {state.solutionsError && state.status === "ready" && <p className="solution-note">{m.solutionsFailed}</p>}
                 <div className="chips">

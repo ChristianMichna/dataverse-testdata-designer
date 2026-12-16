@@ -5,7 +5,18 @@ const plural = (n: number, one: string, other: string) => (n === 1 ? one : other
 
 export const de: Messages = {
     languageCode: 1031,
+    languageName: "Deutsch",
     notConnected: "Nicht verbunden",
+    settings: {
+        open: "Einstellungen",
+        title: "Einstellungen",
+        language: "Sprache",
+        appearance: "Erscheinungsbild",
+        auto: "Wie PPTB",
+        light: "Hell",
+        dark: "Dunkel",
+        close: "Schließen",
+    },
     defaults: { collection: "Neue Collection", scenario: "Szenario 1" },
     fileDialogs: { collectionType: "Testdata-Collection", importTitle: "Collection importieren" },
     explorer: {
@@ -24,8 +35,7 @@ export const de: Messages = {
         noMatch: (query) => `Keine Tabelle passt zu „${query}“.`,
         solutionLabel: "Lösung",
         allSolutions: "Alle Lösungen",
-        unmanagedSolutions: "Nicht verwaltet",
-        managedSolutions: "Verwaltet",
+        managedSolution: "verwaltet",
         solutionsFailed: "Die Lösungen konnten nicht geladen werden.",
         solutionLoading: "Tabellen dieser Lösung werden geladen …",
         solutionFailed: "Die Tabellen dieser Lösung konnten nicht geladen werden.",

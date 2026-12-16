@@ -41,16 +41,17 @@ describe("explorer store", () => {
         const store = createExplorerStore(client);
         const first = store.getState().load();
         await flush();
+        const firstRequests = pending.splice(0); // whatever the first load asked for, however many requests that is
         const second = store.getState().load();
         await flush();
-        expect(pending).toHaveLength(4); // the catalog and the solutions, once per load
+        const secondRequests = pending.splice(0);
+        expect(firstRequests.length).toBeGreaterThan(0);
+        expect(secondRequests.length).toBeGreaterThan(0);
 
-        pending[2]?.(); // the latest load answers first ...
-        pending[3]?.();
+        secondRequests.forEach((answer) => answer()); // the latest load answers first ...
         await second;
         store.setState({ catalog: [] }); // ... a marker, so an overwrite by the older load would show
-        pending[0]?.(); // ... then the stale one
-        pending[1]?.();
+        firstRequests.forEach((answer) => answer()); // ... then the stale one
         await first;
         expect(store.getState().catalog).toEqual([]);
         expect(store.getState().status).toBe("ready");

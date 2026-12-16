@@ -74,6 +74,8 @@ export interface PlanState {
     reseed(): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
     exportCollection(): Promise<void>;
+    /** Loads the metadata of every card again, for example after the language of the names changed. */
+    refreshTables(): Promise<void>;
     /** Replaces the plan with another scenario and loads the metadata of its tables. */
     loadPlan(name: string, scenario: Scenario, otherScenarios?: Scenario[]): Promise<void>;
     /** Replaces the plan with a collection file; a cancelled dialog or a broken file keeps the plan. */
@@ -105,14 +107,21 @@ export interface PlanDefaults {
 
 export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults) {
     return createStore<PlanState>()((set, get) => {
-        async function loadTables(tables: readonly string[]): Promise<void> {
-            const missing = [...new Set(tables)].filter((t) => !(t in get().tables));
-            const results = await Promise.allSettled(missing.map(async (t) => [t, await details.get(t)] as const));
+        /**
+         * Loads the metadata of tables. With `reload`, tables that are already known are read again and
+         * replaced (a failed reload keeps the old entry). A load that finishes after the language of the
+         * names changed is dropped: the refresh that came with the change loads the cards again.
+         */
+        async function loadTables(tables: readonly string[], reload = false): Promise<void> {
+            const language = details.languageCode;
+            const wanted = [...new Set(tables)].filter((t) => reload || !(t in get().tables));
+            const results = await Promise.allSettled(wanted.map(async (t) => [t, await details.get(t)] as const));
+            if (details.languageCode !== language) return;
             const loaded = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-            const failed = missing.filter((_, i) => results[i]?.status === "rejected");
+            const failed = wanted.filter((_, i) => results[i]?.status === "rejected");
             set((s) => ({
                 tables: { ...s.tables, ...Object.fromEntries(loaded) },
-                failedTables: [...s.failedTables.filter((t) => !missing.includes(t)), ...failed],
+                failedTables: [...s.failedTables.filter((t) => !wanted.includes(t)), ...failed.filter((t) => !(t in s.tables))],
             }));
         }
 
@@ -215,6 +224,12 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 }
                 const [scenario = emptyScenario(defaults.scenario), ...otherScenarios] = parsed.collection.scenarios;
                 await get().loadPlan(parsed.collection.name, scenario, otherScenarios);
+            },
+            async refreshTables() {
+                await loadTables(
+                    get().scenario.nodes.map((n) => n.table),
+                    true,
+                );
             },
             async loadPlan(name, scenario, otherScenarios = []) {
                 set({ name, scenario, otherScenarios, selected: null, problem: null });

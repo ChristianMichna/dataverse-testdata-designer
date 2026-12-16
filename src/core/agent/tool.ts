@@ -47,7 +47,7 @@ function optionalNames(input: Record<string, unknown>, key: string): string[] | 
     return value;
 }
 
-const isAction = (value: unknown): value is Action => ACTIONS.some((action) => action === value);
+export const isAction = (value: unknown): value is Action => ACTIONS.some((action) => action === value);
 
 function actionOf(input: unknown): { action: Action; fields: Record<string, unknown> } {
     if (!isObject(input) || !isAction(input.action)) throw new InputError(`action must be one of: ${ACTIONS.join(", ")}`);

@@ -64,7 +64,7 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 export type ExplorerStore = ReturnType<typeof createExplorerStore>;
 
-export function createExplorerStore(client: DataverseClient, languageCode?: number, details: TableDetails = createTableDetails(client, languageCode)) {
+export function createExplorerStore(client: DataverseClient, details: TableDetails = createTableDetails(client)) {
     // Only the latest load and the latest pick may write their result; older, slower responses are dropped.
     let latestLoad = 0;
     let latestPick = 0;
@@ -99,7 +99,7 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
                 }
                 // The solutions only narrow the list, so not being able to read them must not hide the tables.
                 const [catalog, solutions] = await Promise.all([
-                    loadTableCatalog(client, languageCode),
+                    loadTableCatalog(client, details.languageCode),
                     loadSolutions(client).then(
                         (items) => ({ items, error: null }),
                         (error: unknown) => ({ items: [] as SolutionSummary[], error: messageOf(error) }),

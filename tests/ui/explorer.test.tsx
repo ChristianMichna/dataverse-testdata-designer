@@ -11,6 +11,7 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
 import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
+import { pick } from "../support/pick";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
 
@@ -125,32 +126,31 @@ describe("solution filter in the explorer", () => {
     const listed = () => names(screen.getByRole("list", { name: "Tabellen" }));
     const solutionBox = () => screen.getByRole("combobox", { name: "Lösung" });
 
-    it("offers all solutions, unmanaged and managed apart, and starts on all tables", async () => {
-        await renderApp();
-        const box = within(solutionBox());
-        expect((solutionBox() as HTMLSelectElement).value).toBe("");
-        expect(box.getByRole("option", { name: "Alle Lösungen" })).toBeTruthy();
-        expect(box.getByRole("option", { name: "Anfragen-Verwaltung" })).toBeTruthy();
-        expect(box.getByRole("group", { name: "Verwaltet" })).toBeTruthy();
+    it("offers all solutions, marks managed ones, and starts on all tables", async () => {
+        const { user } = await renderApp();
+        expect(solutionBox().textContent).toContain("Alle Lösungen");
+        await user.click(solutionBox());
+        expect(screen.getByRole("option", { name: "Anfragen-Verwaltung" })).toBeTruthy();
+        expect(screen.getByRole("option", { name: "Dynamics 365 Sales (verwaltet)" })).toBeTruthy();
         expect(listed()).toContain("contact");
     });
 
     it("shows only the tables of the picked solution and counts them", async () => {
         const { user } = await renderApp();
-        await user.selectOptions(solutionBox(), "Anfragen-Verwaltung");
+        await pick(user, solutionBox(), "Anfragen-Verwaltung");
         await waitFor(() => expect(listed().sort()).toEqual(["account", "new_anfrage", "new_kampagnenkanal"]));
         expect(screen.getByRole("button", { name: /Alle/ }).textContent).toContain("3");
         expect(screen.getByRole("button", { name: /Eigene/ }).textContent).toContain("2");
         await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "kamp");
         expect(listed()).toEqual(["new_kampagnenkanal"]);
-        await user.selectOptions(solutionBox(), "Alle Lösungen");
+        await pick(user, solutionBox(), "Alle Lösungen");
         await user.clear(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
         await waitFor(() => expect(listed()).toContain("contact"));
     });
 
     it("says so when the solution holds no tables", async () => {
         const { user } = await renderApp();
-        await user.selectOptions(solutionBox(), "Leere Lösung");
+        await pick(user, solutionBox(), "Leere Lösung");
         expect(await screen.findByText("Diese Lösung enthält keine Tabellen.")).toBeTruthy();
     });
 
@@ -165,7 +165,7 @@ describe("solution filter in the explorer", () => {
             },
         };
         const { user } = await renderApp(flaky);
-        await user.selectOptions(solutionBox(), "Anfragen-Verwaltung");
+        await pick(user, solutionBox(), "Anfragen-Verwaltung");
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("Die Tabellen dieser Lösung konnten nicht geladen werden.");
         expect(alert.textContent).toContain("Zugriff verweigert");
