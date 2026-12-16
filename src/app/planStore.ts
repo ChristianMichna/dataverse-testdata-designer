@@ -10,17 +10,20 @@ import {
     connect,
     collectionFileName,
     connectFirstFree,
+    copyCards,
     createCollection,
     disconnect,
     emptyScenario,
     moveNode,
     parseCollection,
+    pasteCards,
     removeNode,
     serializeCollection,
     setAlias,
     setCount,
     setField,
     setStatus,
+    type CardClip,
     type CommandResult,
     type FieldSetting,
     type ImportError,
@@ -41,6 +44,13 @@ export interface PlanProblem {
     detail: string | null;
 }
 
+/** Copied cards, the lookups the user had opened on them, and how often they were pasted since. */
+interface Clipboard {
+    clip: CardClip;
+    shownLookups: Record<string, string[]>;
+    pastes: number;
+}
+
 export interface PlanState {
     name: string;
     scenario: Scenario;
@@ -48,7 +58,12 @@ export interface PlanState {
     otherScenarios: Scenario[];
     /** The library entry this plan was opened from or last saved to; null for a new, imported or AI-proposed plan. */
     source: string | null;
+    /** The card the fields tab and the preview follow: the last one of the selection. */
     selected: string | null;
+    /** Every selected card, in the order they were selected. */
+    selection: string[];
+    /** What was copied last; pasting can be repeated, each time a bit further away. Dropped when another plan is opened. */
+    clipboard: Clipboard | null;
     /**
      * The lookups the user opened on each card, in the order they were opened (see lookupRows). Only the
      * view of a card, not part of the plan: an opened lookup without a target creates nothing.
@@ -68,7 +83,17 @@ export interface PlanState {
     rename(name: string): void;
     addTable(table: string, position?: Position): Promise<void>;
     select(nodeId: string | null): void;
+    /** Selects several cards; the last one becomes `selected`. */
+    setSelection(nodeIds: readonly string[]): void;
     move(nodeId: string, position: Position): void;
+    /** Moves several cards in one change, for example after a selected group was dragged. */
+    moveNodes(positions: Record<string, Position>): void;
+    /** Remembers the selected cards for paste; without a selection the clipboard stays as it was. */
+    copySelection(): void;
+    /** Puts the copied cards on the plan: at `at` (the top left of the group) or a bit beside the original. */
+    paste(at?: Position): Promise<void>;
+    /** Copies the selected cards right away, beside the originals, without touching the clipboard. */
+    duplicateSelection(): Promise<void>;
     setCount(nodeId: string, count: number): void;
     setAlias(nodeId: string, alias: string): void;
     remove(nodeId: string): void;
@@ -105,6 +130,9 @@ export type PlanStore = ReturnType<typeof createPlanStore>;
 
 const CARD_SPACING = { x: 300, y: 180 };
 
+/** How far a pasted or duplicated group lands from the cards it was copied from; repeated pastes add up. */
+const PASTE_STEP = 40;
+
 /** Next free slot in a simple grid of four columns, used when a table is added without a drop position. */
 function freeSlot(scenario: Scenario): Position {
     const index = scenario.nodes.length;
@@ -113,6 +141,14 @@ function freeSlot(scenario: Scenario): Position {
 
 /** The record without one key. */
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
+const selectionOf = (ids: readonly string[]) => ({ selection: [...ids], selected: ids[ids.length - 1] ?? null });
+
+/** The top left corner of the group of cards. */
+const corner = (nodes: ReadonlyArray<{ position: Position }>): Position => ({
+    x: Math.min(...nodes.map((n) => n.position.x)),
+    y: Math.min(...nodes.map((n) => n.position.y)),
+});
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
@@ -166,12 +202,36 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             return true;
         }
 
+        /** Puts a clip on the plan moved by `offset`, selects the copies and loads the metadata of their tables. */
+        async function place(clipboard: Clipboard, offset: Position): Promise<void> {
+            const { scenario, copies } = pasteCards(get().scenario, clipboard.clip, offset);
+            const carried = copies.flatMap(({ from, to }) => (clipboard.shownLookups[from] ? [[to, clipboard.shownLookups[from]] as const] : []));
+            set((s) => ({
+                scenario,
+                ...selectionOf(copies.map((c) => c.to)),
+                shownLookups: { ...s.shownLookups, ...Object.fromEntries(carried) },
+                problem: null,
+            }));
+            await loadTables(clipboard.clip.nodes.map((n) => n.table));
+        }
+
+        /** The selected cards as a clip, or null when nothing is selected. */
+        function clipOfSelection(): Clipboard | null {
+            const { scenario, selection, shownLookups } = get();
+            const clip = copyCards(scenario, selection);
+            if (clip.nodes.length === 0) return null;
+            const shown = Object.fromEntries(clip.nodes.flatMap((n) => (shownLookups[n.id] ? [[n.id, shownLookups[n.id] as string[]] as const] : [])));
+            return { clip, shownLookups: shown, pastes: 0 };
+        }
+
         return {
             name: defaults.collection,
             scenario: emptyScenario(defaults.scenario),
             otherScenarios: [],
             source: null,
             selected: null,
+            selection: [],
+            clipboard: null,
             shownLookups: {},
             tables: {},
             failedTables: [],
@@ -182,14 +242,38 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             },
             async addTable(table, position) {
                 const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario));
-                set({ scenario, selected: node.id, problem: null });
+                set({ scenario, ...selectionOf([node.id]), problem: null });
                 await loadTables([table]);
             },
-            select(selected) {
-                set({ selected });
+            select(nodeId) {
+                set(selectionOf(nodeId === null ? [] : [nodeId]));
+            },
+            setSelection(nodeIds) {
+                set(selectionOf(nodeIds));
             },
             move(nodeId, position) {
                 change(moveNode(get().scenario, nodeId, position));
+            },
+            moveNodes(positions) {
+                change(Object.entries(positions).reduce((scenario, [id, position]) => moveNode(scenario, id, position), get().scenario));
+            },
+            copySelection() {
+                const clipboard = clipOfSelection();
+                if (clipboard) set({ clipboard });
+            },
+            async paste(at) {
+                const { clipboard } = get();
+                if (!clipboard) return;
+                const pastes = clipboard.pastes + 1;
+                set({ clipboard: { ...clipboard, pastes } });
+                const from = corner(clipboard.clip.nodes);
+                // Pasting again at the same spot must not pile the cards on top of each other.
+                const spread = PASTE_STEP * (pastes - 1);
+                await place(clipboard, at ? { x: at.x - from.x + spread, y: at.y - from.y + spread } : { x: PASTE_STEP * pastes, y: PASTE_STEP * pastes });
+            },
+            async duplicateSelection() {
+                const clipboard = clipOfSelection();
+                if (clipboard) await place(clipboard, { x: PASTE_STEP, y: PASTE_STEP });
             },
             setCount(nodeId, count) {
                 change(setCount(get().scenario, nodeId, count));
@@ -200,7 +284,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             remove(nodeId) {
                 set((s) => ({
                     scenario: removeNode(s.scenario, nodeId),
-                    selected: s.selected === nodeId ? null : s.selected,
+                    ...selectionOf(s.selection.filter((id) => id !== nodeId)),
                     shownLookups: without(s.shownLookups, nodeId),
                     problem: null,
                 }));
@@ -284,7 +368,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 );
             },
             async loadPlan(name, scenario, otherScenarios = [], source) {
-                set({ name, scenario, otherScenarios, source: source ?? null, selected: null, shownLookups: {}, problem: null });
+                set({ name, scenario, otherScenarios, source: source ?? null, ...selectionOf([]), clipboard: null, shownLookups: {}, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
             },
             setSource(source) {
@@ -296,7 +380,8 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                     scenario: emptyScenario(defaults.scenario),
                     otherScenarios: [],
                     source: null,
-                    selected: null,
+                    ...selectionOf([]),
+                    clipboard: null,
                     shownLookups: {},
                     problem: null,
                 });
