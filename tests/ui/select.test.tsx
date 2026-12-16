@@ -29,8 +29,8 @@ async function setup(hostMode: "light" | "dark" = "light") {
     );
     await screen.findByRole("list", { name: "Tabellen" });
     await user.click(await screen.findByRole("button", { name: "Auftrag zur Fläche hinzufügen" }));
-    const card = await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Karte Auftrag" });
-    const status = await within(card).findByRole("combobox", { name: "Status" });
+    const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+    const status = await within(inspector).findByRole("combobox", { name: "Status" });
     const savedStatus = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes[0]?.status;
@@ -139,7 +139,7 @@ describe("dropdown", () => {
 
     it("does not let Backspace reach the canvas, which would delete the selected card", async () => {
         const { user, status } = await setup();
-        await user.click(within(status.closest("[role=group]") as HTMLElement).getByRole("textbox", { name: "Name der Karte" }));
+        await user.click(within(screen.getByRole("complementary", { name: "Inspector" })).getByRole("textbox", { name: "Name der Karte" }));
         status.focus();
         await user.keyboard("{Backspace}");
         await user.click(status);

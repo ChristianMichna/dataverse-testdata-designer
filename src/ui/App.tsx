@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
 import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
-import { DOCK_HEIGHT, EXPLORER_WIDTH, createLayoutStore } from "../app/layoutStore";
+import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunLogStore } from "../app/runLogStore";
@@ -16,6 +16,7 @@ import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
 import { Dock, type DockTab } from "./components/Dock";
 import { Explorer } from "./components/Explorer";
+import { Inspector } from "./components/Inspector";
 import { CATALOGS, type Locale } from "./i18n";
 import { MessagesProvider } from "./i18n/useMessages";
 import { PlanBar } from "./components/PlanBar";
@@ -43,6 +44,8 @@ export interface AppProps {
 
 /** Room the rest of the window keeps: the canvas beside the explorer, and above the dock the plan bar and a strip of canvas. */
 const MAIN_COLUMN_MIN_WIDTH = 320;
+/** The width of a collapsed side area (the CSS variable `--rail-width`). */
+const RAIL_WIDTH = 36;
 const MAIN_COLUMN_RESERVE = 200;
 
 export function App({
@@ -81,6 +84,8 @@ export function App({
     const dockHeight = useStore(layout, (s) => s.dockHeight);
     const explorerOpen = useStore(layout, (s) => s.explorerOpen);
     const dockOpen = useStore(layout, (s) => s.dockOpen);
+    const inspectorWidth = useStore(layout, (s) => s.inspectorWidth);
+    const inspectorOpen = useStore(layout, (s) => s.inspectorOpen);
     const [tab, setTab] = useState<DockTab>("fields");
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
@@ -115,12 +120,13 @@ export function App({
         void library.getState().load({ quiet: true });
     }, [library]);
 
-    // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area (Cmd on a Mac), as in VS Code.
+    // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area, Ctrl+Alt+B the inspector (Cmd on a Mac), as in VS Code.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-            const key = event.key.toLowerCase();
-            if (key !== "b" && key !== "j") return;
+            if (!(event.ctrlKey || event.metaKey) || event.shiftKey) return;
+            // With Alt held a Mac types another character for B, so the key's place counts, not its letter.
+            const key = event.altKey ? (event.code === "KeyB" ? "alt-b" : "") : event.key.toLowerCase();
+            if (key !== "b" && key !== "j" && key !== "alt-b") return;
             // Behind an open dialog the layout is not the user's business.
             if (document.querySelector("dialog[open]")) return;
             // The browser's own shortcut stays away even when the key is held; only the first press toggles.
@@ -128,6 +134,7 @@ export function App({
             if (event.repeat) return;
             const state = layout.getState();
             if (key === "b") state.setExplorerOpen(!state.explorerOpen);
+            else if (key === "alt-b") state.setInspectorOpen(!state.inspectorOpen);
             else state.setDockOpen(!state.dockOpen);
         };
         document.addEventListener("keydown", onKeyDown);
@@ -198,7 +205,15 @@ export function App({
                         }}
                     />
                 </TopBar>
-                <div className="workspace" style={{ "--explorer-width": explorerOpen ? `${explorerWidth}px` : "var(--rail-width)" } as CSSProperties}>
+                <div
+                    className="workspace"
+                    style={
+                        {
+                            "--explorer-width": explorerOpen ? `${explorerWidth}px` : "var(--rail-width)",
+                            "--inspector-width": inspectorOpen ? `${inspectorWidth}px` : "var(--rail-width)",
+                        } as CSSProperties
+                    }
+                >
                     <Explorer
                         store={explorer}
                         onAdd={(table) => void plan.getState().addTable(table)}
@@ -207,13 +222,14 @@ export function App({
                     />
                     {explorerOpen && (
                         <Splitter
+                            className="splitter-left"
                             label={layoutLabels.explorerEdge}
                             orientation="vertical"
                             area="before"
                             value={explorerWidth}
                             min={EXPLORER_WIDTH.min}
                             max={EXPLORER_WIDTH.max}
-                            reserve={MAIN_COLUMN_MIN_WIDTH}
+                            reserve={MAIN_COLUMN_MIN_WIDTH + (inspectorOpen ? inspectorWidth : RAIL_WIDTH)}
                             onChange={(w) => layout.getState().setExplorerWidth(w)}
                             onReset={() => layout.getState().resetExplorerWidth()}
                         />
@@ -254,6 +270,27 @@ export function App({
                             onToggle={() => layout.getState().setDockOpen(!dockOpen)}
                         />
                     </div>
+                    {inspectorOpen && (
+                        <Splitter
+                            className="splitter-right"
+                            label={layoutLabels.inspectorEdge}
+                            orientation="vertical"
+                            area="after"
+                            value={inspectorWidth}
+                            min={INSPECTOR_WIDTH.min}
+                            max={INSPECTOR_WIDTH.max}
+                            reserve={MAIN_COLUMN_MIN_WIDTH + (explorerOpen ? explorerWidth : RAIL_WIDTH)}
+                            onChange={(w) => layout.getState().setInspectorWidth(w)}
+                            onReset={() => layout.getState().resetInspectorWidth()}
+                        />
+                    )}
+                    <Inspector
+                        plan={plan}
+                        labels={labels}
+                        displayName={displayName}
+                        open={inspectorOpen}
+                        onToggle={() => layout.getState().setInspectorOpen(!inspectorOpen)}
+                    />
                 </div>
             </div>
         </MessagesProvider>

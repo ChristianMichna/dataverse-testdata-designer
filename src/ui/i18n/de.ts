@@ -80,6 +80,8 @@ export const de: Messages = {
         addFieldPlaceholder: "Feld hinzufügen …",
         removeField: (column) => `Feld ${column} entfernen`,
         removeFieldTitle: "Feld entfernen",
+        lookupOpen: "nicht verknüpft",
+        statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {
         nameLabel: "Name der Collection",
@@ -100,6 +102,16 @@ export const de: Messages = {
         showExplorer: "Tabellen einblenden (Strg+B)",
         hideDock: "Unteren Bereich ausblenden (Strg+J)",
         showDock: "Unteren Bereich einblenden (Strg+J)",
+        inspectorEdge: "Breite des Inspectors",
+        hideInspector: "Inspector ausblenden (Strg+Alt+B)",
+        showInspector: "Inspector einblenden (Strg+Alt+B)",
+    },
+    inspector: {
+        label: "Inspector",
+        empty: "Wähle eine Karte auf der Fläche, um hier Anzahl, Status, Verweise und Felder zu bearbeiten.",
+        several: (shown: string, count: number) => `${count} Karten sind ausgewählt. Angezeigt wird ${shown}.`,
+        lookups: "Verweise",
+        fields: "Felder",
     },
     dock: {
         label: "Dock",

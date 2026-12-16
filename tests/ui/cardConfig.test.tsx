@@ -13,6 +13,7 @@ import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { bindLookup } from "../support/lookups";
+import { editCard } from "../support/inspector";
 import { pick } from "../support/pick";
 
 async function setup() {
@@ -43,15 +44,15 @@ describe("card configuration", () => {
     it("names a card with an alias", async () => {
         const { user, add, card } = await setup();
         await add("Kontakt");
-        const name = within(await card("Kontakt")).getByRole("textbox", { name: "Name der Karte" });
+        const name = within(await editCard(user, "Kontakt")).getByRole("textbox", { name: "Name der Karte" });
         await user.type(name, "Kunde{Enter}");
         expect(await card("Kunde")).toBeTruthy();
     });
 
     it("sets the status the records end in", async () => {
-        const { user, add, card, exported } = await setup();
+        const { user, add, exported } = await setup();
         await add("Auftrag");
-        const status = within(await card("Auftrag")).getByRole("combobox", { name: "Status" });
+        const status = within(await editCard(user, "Auftrag")).getByRole("combobox", { name: "Status" });
         await pick(user, status, "Erfüllt: Vollständig");
         expect((await exported())?.status).toEqual({ state: 3, reason: 100001 });
         await pick(user, status, "Standard");
@@ -96,18 +97,34 @@ describe("card configuration", () => {
         expect(name.value).toBe("Neue Collection");
     });
 
-    it("shows the count as a multiplier, per parent record once the card is linked, apart from the columns", async () => {
+    it("shows the count as a multiplier on the card, per parent record once linked, and edits it in the inspector", async () => {
         const { user, add, card } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        const anfrage = await card("Anfrage");
-        const count = within(anfrage).getByRole("spinbutton", { name: "Anzahl" });
-        expect(count.closest("label")?.textContent).toContain("Datensätze");
-        await bindLookup(user, anfrage, "Kunde", "Kontakt");
-        const badge = count.closest("label");
-        expect(badge?.textContent).toContain("je Kontakt");
-        expect(badge?.title).toBe("Wie viele Datensätze für jeden Datensatz von Kontakt angelegt werden.");
-        // The columns of the record have a heading of their own, below the controls.
-        expect(within(anfrage).getByText("Spalten jedes Datensatzes")).toBeTruthy();
+        const inspector = await editCard(user, "Anfrage");
+        const count = within(inspector).getByRole("spinbutton", { name: "Anzahl" });
+        const total = within(await card("Anfrage")).getByTitle("Wie viele Datensätze diese Karte anlegt.");
+        expect(total.textContent).toBe("×1Datensätze");
+        await bindLookup(user, inspector, "Kunde", "Kontakt");
+        const perParent = within(await card("Anfrage")).getByTitle("Wie viele Datensätze für jeden Datensatz von Kontakt angelegt werden.");
+        expect(perParent.textContent).toBe("×1je Kontakt");
+        await user.clear(count);
+        await user.type(count, "4{Enter}");
+        expect(perParent.textContent).toBe("×4je Kontakt");
+        // The card has no inputs; its columns have a heading of their own.
+        expect(within(await card("Anfrage")).queryByRole("spinbutton")).toBeNull();
+        expect(within(await card("Anfrage")).getByRole("list", { name: "Spalten jedes Datensatzes" })).toBeTruthy();
+    });
+
+    it("asks for a card in the inspector until one is selected, and follows the selection", async () => {
+        const { user, add } = await setup();
+        const inspector = screen.getByRole("complementary", { name: "Inspector" });
+        expect(inspector.textContent).toContain("Wähle eine Karte");
+        await add("Kontakt");
+        await add("Anfrage");
+        expect(within(inspector).getByText("new_anfrage")).toBeTruthy();
+        await editCard(user, "Kontakt");
+        expect(within(inspector).getByText("contact")).toBeTruthy();
+        expect(inspector.textContent).not.toContain("Wähle eine Karte");
     });
 });

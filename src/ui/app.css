@@ -175,9 +175,19 @@
     .workspace {
         display: grid;
 
-        /* The splitter sits in a zero-width column on the border; min() keeps the canvas visible when the window shrinks. */
-        grid-template-columns: min(var(--explorer-width, 240px), calc(100% - 320px)) 0 minmax(0, 1fr);
+        /* A splitter sits in a zero-width column on each border; min() keeps the canvas visible when the window shrinks. */
+        grid-template-columns:
+            min(var(--explorer-width, 240px), calc(100% - 320px - var(--inspector-width, 316px))) 0 minmax(0, 1fr) 0
+            min(var(--inspector-width, 316px), calc(100% - 320px - var(--explorer-width, 240px)));
         min-height: 0;
+    }
+
+    .splitter-left {
+        grid-column: 2;
+    }
+
+    .splitter-right {
+        grid-column: 4;
     }
 
     .explorer {
@@ -566,32 +576,13 @@
         color: var(--muted);
     }
 
-    /* The behaviour of the card sits on a recessed strip, apart from the columns of the record below it. */
-    .card-controls {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        padding: 8px 10px;
-        border-bottom: 1px solid var(--line-2);
-        background: var(--surface-2);
-    }
-
-    .card-control {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        color: var(--muted);
-    }
-
     /* "×3 per Customer": reads as a multiplier, not as a column. */
     .card-count-badge {
         display: flex;
         align-items: center;
-        align-self: flex-start;
         gap: 4px;
-        max-width: 100%;
-        padding: 2px 8px 2px 6px;
+        max-width: 112px;
+        padding: 1px 6px;
         border: 1px solid var(--ink);
         background: var(--surface);
         color: var(--ink);
@@ -600,34 +591,34 @@
 
         & .card-count-unit {
             overflow: hidden;
+            font-weight: 400;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-
-        & .card-count {
-            /* Room for 1000 and for the spinner that shows on hover and focus. */
-            width: 8ch;
-            min-height: 20px;
-            border-color: transparent;
-            background: transparent;
-            font-weight: 600;
-            text-align: center;
-
-            &:hover,
-            &:focus {
-                border-color: var(--line);
-                background: var(--bg);
-            }
-        }
     }
 
-    .card-section {
-        padding: 6px 10px 2px;
-        color: var(--muted);
-        font-size: 11px;
-        font-weight: 400;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
+    /* The columns of every record, one row each: lookups first, then the fields the user added. */
+    .card-rows {
+        display: flex;
+        flex-direction: column;
+        padding: 4px 0;
+    }
+
+    .card-status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-top: 1px solid var(--line-2);
+        background: var(--surface-2);
+    }
+
+    .card-status-dot {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
     }
 
     /* The tool's own dropdown: the closed button is framed by the class of its place (card, fields tab), the list is shared. */
@@ -689,40 +680,30 @@
         }
     }
 
-    /* The compact input of cards and the fields tab; each use only sets its width. */
-    .card-input,
-    .card-count,
-    .card-field-input,
-    .fields .field-input {
-        min-height: 24px;
-        padding: 0 4px;
+    /* The compact input of the inspector and the fields tab; each use only sets its width. */
+    .field-input {
+        min-height: 26px;
+        padding: 0 6px;
         border: 1px solid var(--line);
         border-radius: var(--radius);
         background: var(--bg);
         color: var(--ink);
     }
 
-    .card-input {
-        width: 150px;
-    }
-
     .card-count {
-        width: 64px;
+        width: 8ch;
         font-family: var(--font-mono);
         text-align: right;
     }
 
-    .card-note {
-        padding: 0 10px 6px;
-        color: var(--accent-text);
-    }
-
-    .card-field {
+    .card-field,
+    .card-lookup {
+        position: relative;
         display: flex;
         align-items: center;
-        gap: 6px;
-        min-height: 28px;
-        padding: 0 4px 0 10px;
+        gap: 8px;
+        min-height: 22px;
+        padding: 0 10px;
     }
 
     .field-name {
@@ -734,41 +715,20 @@
         text-overflow: ellipsis;
     }
 
-    .card-field-input {
-        flex: 1;
-        min-width: 0;
-        width: 100%;
-    }
-
-    .card-lookup {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        min-height: 28px;
-        padding: 0 4px 0 10px;
-    }
-
-    .lookup-text {
+    .card-value {
         flex: 1;
         min-width: 0;
         overflow: hidden;
+        font-family: var(--font-mono);
         white-space: nowrap;
         text-overflow: ellipsis;
-    }
 
-    .lookup-name {
-        flex: 0 1 84px;
-        min-width: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-
-    .lookup-target {
-        flex: 1;
-        min-width: 0;
-        width: auto;
+        /* "automatic" and "not bound" are not values the user chose. */
+        &.muted {
+            color: var(--muted);
+            font-family: var(--font-sans);
+            font-style: italic;
+        }
     }
 
     .lookup-hint {
@@ -781,6 +741,7 @@
     }
 
     .lookup-mode {
+        margin-left: 6px;
         padding: 0 4px;
         background: var(--ink);
         color: var(--surface);
@@ -796,14 +757,145 @@
 
     .card-add {
         display: flex;
-        width: calc(100% - 16px);
-        min-height: 26px;
-        margin: 6px 8px 8px;
+        width: 100%;
+        min-height: 28px;
+        padding: 0 8px;
         border: 1px dashed var(--line);
         border-radius: var(--radius);
         background: transparent;
         color: var(--muted);
         font-size: 12px;
+    }
+
+    /* The inspector: the selected card's settings in a column of its own, like the properties panel of a design tool. */
+    .inspector,
+    .inspector-rail {
+        grid-column: 5;
+        min-height: 0;
+        background: var(--surface);
+        border-left: 1px solid var(--line);
+    }
+
+    .inspector {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .inspector-rail {
+        display: flex;
+        justify-content: center;
+        padding-top: 10px;
+    }
+
+    .inspector-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 12px 10px 14px;
+        border-bottom: 1px solid var(--line-2);
+    }
+
+    .inspector-body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 0 14px 14px;
+    }
+
+    .inspector-note {
+        padding: 10px 14px 0;
+        color: var(--muted);
+    }
+
+    .inspector-body .inspector-note {
+        padding: 10px 0 0;
+    }
+
+    .inspector-title {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding-top: 12px;
+    }
+
+    .inspector-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line-2);
+    }
+
+    .inspector-row {
+        display: grid;
+        grid-template-columns: 76px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+
+        & .field-input {
+            width: 100%;
+        }
+    }
+
+    .inspector-count {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        & .card-count {
+            width: 10ch;
+        }
+    }
+
+    .inspector-unit {
+        color: var(--muted);
+    }
+
+    .inspector-section {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+    }
+
+    .inspector-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .inspector-item {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+
+        & .field-input {
+            width: 100%;
+        }
+
+        /* Name and value of a bound lookup sit in the same columns as the field inputs. */
+        & .lookup-hint,
+        & .inspector-value {
+            grid-column: 2;
+        }
+    }
+
+    .inspector-name {
+        overflow: hidden;
+        color: var(--muted);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .inspector-value {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .icon-btn {

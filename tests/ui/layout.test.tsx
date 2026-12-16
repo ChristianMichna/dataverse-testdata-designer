@@ -33,6 +33,7 @@ async function renderApp(preferences: Preferences = memoryPreferences().preferen
 }
 
 const explorerEdge = () => screen.getByRole("separator", { name: "Breite des Tabellen-Explorers" });
+const inspectorEdge = () => screen.getByRole("separator", { name: "Breite des Inspectors" });
 const dockEdge = () => screen.getByRole("separator", { name: "Höhe des unteren Bereichs" });
 const size = (edge: HTMLElement) => Number(edge.getAttribute("aria-valuenow"));
 
@@ -55,6 +56,16 @@ describe("resizable areas", () => {
         expect(wide - start).toBeGreaterThan(step * 2);
         await user.keyboard("{ArrowLeft}{ArrowLeft}");
         expect(size(explorerEdge())).toBe(wide - step * 2);
+    });
+
+    it("widens the inspector with the left arrow, because its border is on the left", async () => {
+        const { user } = await renderApp();
+        const start = size(inspectorEdge());
+        inspectorEdge().focus();
+        await user.keyboard("{ArrowLeft}");
+        expect(size(inspectorEdge())).toBeGreaterThan(start);
+        await user.keyboard("{ArrowRight}{ArrowRight}");
+        expect(size(inspectorEdge())).toBeLessThan(start);
     });
 
     it("makes the dock taller with the up arrow, because its border is on top", async () => {
@@ -319,6 +330,34 @@ describe("collapsing the areas", () => {
         fireEvent.scroll(list);
         await user.keyboard("{Control>}b{/Control}");
         expect(screen.getByRole("list", { name: "Tabellen" }).scrollTop).toBe(120);
+    });
+
+    it("hides and shows the inspector with Ctrl+Alt+B, and remembers it", async () => {
+        const memory = memoryPreferences();
+        const { user } = await renderApp(memory.preferences);
+        expect(screen.getByRole("complementary", { name: "Inspector" })).toBeTruthy();
+        await user.keyboard("{Control>}{Alt>}b{/Alt}{/Control}");
+        expect(screen.queryByRole("separator", { name: "Breite des Inspectors" })).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Inspector einblenden (Strg+Alt+B)" }));
+        expect(screen.getByRole("button", { name: "Inspector ausblenden (Strg+Alt+B)" })).toBeTruthy();
+        // Ctrl+B alone still belongs to the explorer.
+        await user.keyboard("{Control>}b{/Control}");
+        expect(explorerList()).toBeNull();
+        expect(screen.getByRole("separator", { name: "Breite des Inspectors" })).toBeTruthy();
+    });
+
+    it("opens with the inspector collapsed when the last window was left that way", async () => {
+        await renderApp(memoryPreferences({ layout: { inspectorOpen: false } }).preferences);
+        expect(await screen.findByRole("button", { name: "Inspector einblenden (Strg+Alt+B)" })).toBeTruthy();
+        expect(screen.queryByRole("separator", { name: "Breite des Inspectors" })).toBeNull();
+    });
+
+    it("moves the focus to the button that is left when the inspector collapses or opens", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("button", { name: "Inspector ausblenden (Strg+Alt+B)" }));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Inspector einblenden (Strg+Alt+B)" }));
+        await user.keyboard("{Enter}");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Inspector ausblenden (Strg+Alt+B)" }));
     });
 
     it("ignores a saved value that is not a yes or no", async () => {

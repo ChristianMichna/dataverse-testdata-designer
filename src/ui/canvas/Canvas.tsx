@@ -49,18 +49,18 @@ function Flow({ store, displayName }: CanvasProps) {
                 scenario.nodes.map((n) => ({
                     id: n.id,
                     // Must list everything `make` reads; a value missing here would leave the card showing stale data.
-                    inputs: [n, selection.includes(n.id), labels, store, displayName, live[n.id]],
+                    inputs: [n, selection.includes(n.id), labels, store, live[n.id]],
                     make: () => ({
                         id: n.id,
                         type: "table" as const,
                         position: n.position,
                         selected: selection.includes(n.id),
-                        data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels, displayName },
+                        data: { store, label: labels[n.id] ?? n.table, logicalName: n.table, labels },
                         ...live[n.id],
                     }),
                 })),
             ),
-        [stableNodes, scenario, selection, labels, store, live, displayName],
+        [stableNodes, scenario, selection, labels, store, live],
     );
     const onNodesChange = (changes: NodeChangeset<TableCardNode>) => {
         const next = changes.applyTo(nodes);

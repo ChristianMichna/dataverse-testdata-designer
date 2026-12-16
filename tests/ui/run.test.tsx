@@ -11,6 +11,7 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { editCard } from "../support/inspector";
 
 async function setup() {
     const user = userEvent.setup();
@@ -33,10 +34,10 @@ async function setup() {
     /** Adds a contact card with `count` records and waits until its metadata is there. */
     const addContacts = async (count = 3) => {
         await add("Kontakt");
-        const input = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        const input = within(await editCard(user, "Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(input);
         await user.type(input, `${String(count)}{Enter}`);
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
     };
     return { user, writer, add, card, startButton, addContacts };
 }
@@ -48,9 +49,9 @@ describe("run", () => {
     });
 
     it("cannot start while the plan has problems", async () => {
-        const { add, card, startButton } = await setup();
+        const { user, add, startButton } = await setup();
         await add("Anfrage");
-        await within(await card("Anfrage")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Anfrage")).findByRole("combobox", { name: "Status" });
         expect(startButton()).toHaveProperty("disabled", true);
     });
 
@@ -129,9 +130,9 @@ describe("run", () => {
     });
 
     it("names the table next to the alias of a card, so the confirmation says what gets created", async () => {
-        const { user, startButton, addContacts, card } = await setup();
+        const { user, startButton, addContacts } = await setup();
         await addContacts();
-        await user.type(within(await card("Kontakt")).getByRole("textbox", { name: "Name der Karte" }), "inactive{Enter}");
+        await user.type(within(await editCard(user, "Kontakt")).getByRole("textbox", { name: "Name der Karte" }), "inactive{Enter}");
         await user.click(startButton());
 
         const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });

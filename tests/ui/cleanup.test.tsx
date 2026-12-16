@@ -12,6 +12,7 @@ import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { bindLookup } from "../support/lookups";
 import { memoryFiles } from "../support/memoryFiles";
+import { editCard } from "../support/inspector";
 
 async function setup() {
     const user = userEvent.setup();
@@ -43,11 +44,11 @@ describe("cleanup tab", () => {
     });
 
     it("lists the tables in delete order with a query for every run before the first run", async () => {
-        const { user, add, card, openCleanup, steps } = await setup();
+        const { user, add, openCleanup, steps } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
-        await bindLookup(user, await card("Anfrage"), "Kunde", "Kontakt");
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kontakt");
         await openCleanup();
 
         expect(steps().map((li) => within(li).getByRole("heading").textContent)).toEqual(["1. Anfrage", "2. Kontakt"]);
@@ -55,9 +56,9 @@ describe("cleanup tab", () => {
     });
 
     it("narrows the queries to the last run and copies one", async () => {
-        const { user, copied, add, card, openCleanup, steps } = await setup();
+        const { user, copied, add, openCleanup, steps } = await setup();
         await add("Kontakt");
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
         await user.click(screen.getByRole("button", { name: "Anlegen" }));
         await screen.findByText("1 von 1 angelegt");
@@ -75,7 +76,7 @@ describe("cleanup tab", () => {
     it("keeps the queries of the last run when the plan changes afterwards", async () => {
         const { user, add, card, openCleanup, steps } = await setup();
         await add("Kontakt");
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
         await user.click(screen.getByRole("button", { name: "Anlegen" }));
         await screen.findByText("1 von 1 angelegt");

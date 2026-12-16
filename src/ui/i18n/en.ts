@@ -88,6 +88,8 @@ export const en = {
         addFieldPlaceholder: "Add field …",
         removeField: (column: string) => `Remove field ${column}`,
         removeFieldTitle: "Remove field",
+        lookupOpen: "not bound",
+        statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {
         nameLabel: "Collection name",
@@ -108,6 +110,16 @@ export const en = {
         showExplorer: "Show tables (Ctrl+B)",
         hideDock: "Hide bottom area (Ctrl+J)",
         showDock: "Show bottom area (Ctrl+J)",
+        inspectorEdge: "Width of the inspector",
+        hideInspector: "Hide inspector (Ctrl+Alt+B)",
+        showInspector: "Show inspector (Ctrl+Alt+B)",
+    },
+    inspector: {
+        label: "Inspector",
+        empty: "Select a card on the canvas to edit its count, status, lookups and fields here.",
+        several: (shown: string, count: number) => `${count} cards are selected. Showing ${shown}.`,
+        lookups: "Lookups",
+        fields: "Fields",
     },
     dock: {
         label: "Dock",

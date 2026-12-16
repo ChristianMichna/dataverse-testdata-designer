@@ -58,7 +58,7 @@ describe("copy and paste with the keyboard", () => {
         const { user, add, cards, press } = await setup();
         await add("Kontakt");
         await press("{Control>}c{/Control}");
-        const name = within(await screen.findByRole("group", { name: "Karte Kontakt" })).getByRole("textbox", { name: "Name der Karte" });
+        const name = within(await screen.findByRole("complementary", { name: "Inspector" })).getByRole("textbox", { name: "Name der Karte" });
         await user.click(name);
         await press("{Control>}v{/Control}");
         expect(cards()).toHaveLength(1);

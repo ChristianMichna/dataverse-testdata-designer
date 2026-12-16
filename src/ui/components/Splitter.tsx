@@ -2,6 +2,8 @@ import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 
 interface SplitterProps {
     label: string;
+    /** Extra classes; the workspace uses one to say which grid column the line sits in. */
+    className?: string;
     /** "vertical" is a line between left and right areas, "horizontal" one between top and bottom. */
     orientation: "vertical" | "horizontal";
     /** Where the area it resizes lies: the explorer is "before" the splitter, the dock is "after" it. */
@@ -31,7 +33,7 @@ const BIG_STEP = 64;
  * The border between two areas, like VS Code's sash: drag it, use the arrow keys (Shift for big steps,
  * Home and End for the extremes) or double-click to restore the default.
  */
-export function Splitter({ label, orientation, area, value, min, max, reserve, onChange, onReset }: SplitterProps) {
+export function Splitter({ label, className, orientation, area, value, min, max, reserve, onChange, onReset }: SplitterProps) {
     const ref = useRef<HTMLDivElement>(null);
     const drag = useRef<{ pointer: number; from: number; start: number; limit: number } | null>(null);
     const vertical = orientation === "vertical";
@@ -86,7 +88,7 @@ export function Splitter({ label, orientation, area, value, min, max, reserve, o
             ref={ref}
             role="separator"
             tabIndex={0}
-            className="splitter"
+            className={className ? `splitter ${className}` : "splitter"}
             data-orientation={orientation}
             aria-label={label}
             aria-orientation={orientation}
