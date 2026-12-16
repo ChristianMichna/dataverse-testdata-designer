@@ -155,11 +155,12 @@ export const A = {
             OptionSet: { TrueOption: { Value: 1, Label: label(yes) }, FalseOption: { Value: 0, Label: label(no) } },
         };
     },
-    date(logical: string, display: string, dateOnly: boolean, o: AttrOpts = {}): Raw {
+    /** behavior defaults to DateOnly for dates and UserLocal for date-times; a date can also be UserLocal (e.g. estimatedclosedate). */
+    date(logical: string, display: string, dateOnly: boolean, o: AttrOpts = {}, behavior = dateOnly ? "DateOnly" : "UserLocal"): Raw {
         return {
             ...base("DateTimeAttributeMetadata", "DateTime", "DateTimeType", logical, display, o),
             Format: dateOnly ? "DateOnly" : "DateAndTime",
-            DateTimeBehavior: { Value: dateOnly ? "DateOnly" : "UserLocal" },
+            DateTimeBehavior: { Value: behavior },
         };
     },
     choice(logical: string, display: string, list: Array<[number, string]>, o: AttrOpts = {}): Raw {

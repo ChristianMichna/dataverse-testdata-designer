@@ -3,7 +3,7 @@
  * `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`
  * Sign-in: the Azure CLI login (`az login` once, MFA works), or the client credentials of a
  * test-only app registration in DATAVERSE_TENANT_ID / DATAVERSE_CLIENT_ID / DATAVERSE_CLIENT_SECRET.
- * The write contract creates a few TDG-CONTR- records in account and contact and deletes them again.
+ * The write contract creates a few TDG-CONTR- records in account, contact and opportunity and deletes them again.
  * Variables may also live in a gitignored `.env.local`.
  */
 import { existsSync } from "node:fs";

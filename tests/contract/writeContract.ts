@@ -3,8 +3,8 @@
  * Runs against the fake writer and, opt-in, a live environment, so the fake's rules for
  * bindings and status changes cannot drift from the real service.
  *
- * Live runs create a few records in standard tables (account, contact) with the prefix
- * TDG-CONTR- and delete them again afterwards.
+ * Live runs create a few records with the prefix TDG-CONTR- in the standard tables account,
+ * contact and opportunity and delete them again afterwards.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { DataverseWriter } from "../../src/core/ports";
@@ -55,6 +55,17 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
         it("rejects a column the table does not have", async () => {
             const target = await createTarget();
             await expect(target.writer.create("account", { name: "TDG-CONTR-Firma", tdg_gibtesnicht: "x" })).rejects.toThrow();
+        });
+
+        it("takes a plain date for a date-only column and a UTC date-time for a user-local date column", async () => {
+            const target = await createTarget();
+            expect(await create(target, "contact", { lastname: "TDG-CONTR-Kontakt", birthdate: "1990-05-17" })).toMatch(GUID);
+            expect(await create(target, "opportunity", { name: "TDG-CONTR-Chance", estimatedclosedate: "2026-12-16T00:00:00Z" })).toMatch(GUID);
+        });
+
+        it("rejects a time on a column with the date-only behaviour", async () => {
+            const target = await createTarget();
+            await expect(target.writer.create("contact", { lastname: "TDG-CONTR-Kontakt", birthdate: "1990-05-17T10:00:00Z" })).rejects.toThrow();
         });
 
         it("creates a record with a status reason of the active state", async () => {

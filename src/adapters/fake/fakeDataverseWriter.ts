@@ -30,9 +30,13 @@ export interface FakeDataverseWriter extends DataverseWriter {
     readonly requests: FakeRequest[];
     /** Rejects the next request of this kind on the table with the message, like a plug-in or a lock would. */
     failNext(table: string, message: string, method?: FakeRequest["method"]): void;
+    /** Keeps every create waiting until the returned release function is called, like a slow environment. */
+    hold(): () => void;
 }
 
 const BIND = "@odata.bind";
+const EDM_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const EDM_DATE_TIME_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 /** The state a new record starts in. */
 const INITIAL_STATE = 0;
 
@@ -41,6 +45,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
     const requests: FakeRequest[] = [];
     const failures: Array<{ table: string; message: string; method: FakeRequest["method"] }> = [];
     let counter = 0;
+    let held: Promise<void> = Promise.resolve();
 
     const attributes = (table: string) => {
         const list = env.attributes[table];
@@ -67,11 +72,25 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         if (record?.table !== relationship.ReferencedEntity) throw new Error(`${String(relationship.ReferencedEntity)} With Id = ${m[2] ?? ""} Does Not Exist`);
     }
 
+    /** DateOnly behaviour is Edm.Date, every other date column Edm.DateTimeOffset. */
+    function checkDate(attribute: Json, value: unknown) {
+        const dateOnly = (attribute.DateTimeBehavior as { Value: string }).Value === "DateOnly";
+        const pattern = dateOnly ? EDM_DATE : EDM_DATE_TIME_OFFSET;
+        if (typeof value !== "string" || !pattern.test(value)) {
+            throw new Error(`Cannot convert the literal '${String(value)}' to the expected type '${dateOnly ? "Edm.Date" : "Edm.DateTimeOffset"}'.`);
+        }
+    }
+
     function checkValues(table: string, values: Json) {
-        const known = new Set(attributes(table).map((a) => a.LogicalName));
+        const known = new Map(attributes(table).map((a) => [a.LogicalName, a]));
         for (const [key, value] of Object.entries(values)) {
-            if (key.endsWith(BIND)) checkBinding(table, key, value);
-            else if (!known.has(key)) throw new Error(`Invalid property '${key}' was found in entity 'Microsoft.Dynamics.CRM.${table}'.`);
+            if (key.endsWith(BIND)) {
+                checkBinding(table, key, value);
+                continue;
+            }
+            const attribute = known.get(key);
+            if (!attribute) throw new Error(`Invalid property '${key}' was found in entity 'Microsoft.Dynamics.CRM.${table}'.`);
+            if (attribute.AttributeType === "DateTime") checkDate(attribute, value);
         }
     }
 
@@ -93,31 +112,29 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         failNext(table, message, method = "create") {
             failures.push({ table, message, method });
         },
-        create(table, values) {
-            try {
-                receive("create", table, values);
-                const state = typeof values.statecode === "number" ? values.statecode : INITIAL_STATE;
-                checkStatus(table, state, values.statuscode);
-                const id = `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
-                records.set(id, { table, values, state, reason: typeof values.statuscode === "number" ? values.statuscode : null });
-                return Promise.resolve(id);
-            } catch (error) {
-                return Promise.reject(error as Error);
-            }
+        hold() {
+            let release = () => {};
+            held = new Promise((resolve) => (release = resolve));
+            return release;
         },
-        update(table, id, values) {
-            try {
-                receive("update", table, values);
-                const record = records.get(id);
-                if (record?.table !== table) throw new Error(`${table} With Id = ${id} Does Not Exist`);
-                const state = typeof values.statecode === "number" ? values.statecode : record.state;
-                checkStatus(table, state, values.statuscode);
-                const reason = typeof values.statuscode === "number" ? values.statuscode : record.reason;
-                records.set(id, { ...record, values: { ...record.values, ...values }, state, reason });
-                return Promise.resolve();
-            } catch (error) {
-                return Promise.reject(error as Error);
-            }
+        async create(table, values) {
+            await held;
+            receive("create", table, values);
+            const state = typeof values.statecode === "number" ? values.statecode : INITIAL_STATE;
+            checkStatus(table, state, values.statuscode);
+            const id = `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
+            records.set(id, { table, values, state, reason: typeof values.statuscode === "number" ? values.statuscode : null });
+            return id;
+        },
+        async update(table, id, values) {
+            await Promise.resolve();
+            receive("update", table, values);
+            const record = records.get(id);
+            if (record?.table !== table) throw new Error(`${table} With Id = ${id} Does Not Exist`);
+            const state = typeof values.statecode === "number" ? values.statecode : record.state;
+            checkStatus(table, state, values.statuscode);
+            const reason = typeof values.statuscode === "number" ? values.statuscode : record.reason;
+            records.set(id, { ...record, values: { ...record.values, ...values }, state, reason });
         },
     };
 }

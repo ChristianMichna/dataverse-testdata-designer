@@ -7,7 +7,7 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { previewRun } from "../../src/core/generate";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
-import { addNode, connect, emptyScenario, setCount, setStatus, type Scenario } from "../../src/core/plan";
+import { addNode, connect, emptyScenario, setCount, setField, setStatus, type Scenario } from "../../src/core/plan";
 import { executeRun, type RunEvent } from "../../src/core/run";
 
 const tables: Record<string, TableDetail> = {};
@@ -15,7 +15,7 @@ const now = new Date("2026-12-16T09:00:00Z");
 
 beforeAll(async () => {
     const client = createFakeDataverseClient();
-    for (const table of ["account", "contact", "new_anfrage"]) tables[table] = await loadTableDetail(client, table);
+    for (const table of ["account", "contact", "new_anfrage", "opportunity"]) tables[table] = await loadTableDetail(client, table);
 });
 
 function ok(result: { ok: true; scenario: Scenario } | { ok: false; error: string }): Scenario {
@@ -47,6 +47,10 @@ async function run(scenario: Scenario, writer = createFakeDataverseWriter(), opt
     return { result, events, writer };
 }
 
+function fail(what: string): never {
+    throw new Error(`missing ${what}`);
+}
+
 const key = (nodeId: string, number: number) => `${nodeId}#${String(number)}`;
 
 describe("run", () => {
@@ -54,7 +58,7 @@ describe("run", () => {
         const { result, events, writer } = await run(plan());
         expect(result).toMatchObject({ created: 9, failed: 0, skipped: 0, aborted: false });
 
-        const ids = new Map(events.map((e) => [key(e.nodeId, e.number), e.id]));
+        const ids = new Map(events.flatMap((e) => (e.outcome === "created" ? [[key(e.nodeId, e.number), e.id] as const] : [])));
         const { runId, records } = previewRun(plan(), tables, { seed: 7, now });
         expect(result.runId).toBe(runId);
         for (const record of records) {
@@ -113,7 +117,19 @@ describe("run", () => {
 
         expect(result).toMatchObject({ created: 1, failed: 1, skipped: 0 });
         expect(events[0]).toMatchObject({ outcome: "failed", message: "Statuswechsel nicht erlaubt." });
-        expect(events[0]?.id).toBeTruthy();
+        expect(events[0]).toHaveProperty("id");
+    });
+
+    it("sends dates as Edm.Date to date-only columns and as UTC midnight to user-local date columns", async () => {
+        let s = addNode(emptyScenario(), "contact", { x: 0, y: 0 }).scenario;
+        s = addNode(s, "opportunity", { x: 0, y: 0 }).scenario;
+        const column = (table: string, name: string) => tables[table]?.columns.find((c) => c.logicalName === name) ?? fail(name);
+        s = ok(setField(s, "n1", column("contact", "birthdate"), { kind: "fixed", value: "1990-05-17" }));
+        s = ok(setField(s, "n2", column("opportunity", "estimatedclosedate"), { kind: "fixed", value: "2026-12-20" }));
+        const { result, writer } = await run(s);
+
+        expect(result.failed).toBe(0);
+        expect(writer.requests.map((r) => r.values.birthdate ?? r.values.estimatedclosedate)).toEqual(["1990-05-17", "2026-12-20T00:00:00Z"]);
     });
 
     it("stops starting new records once the run is aborted", async () => {

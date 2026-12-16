@@ -4,21 +4,26 @@
  * level a few requests run side by side. A record whose parent failed is skipped, and an
  * abort stops new requests while the ones in flight finish.
  */
-import { previewRun, type PreviewRecord } from "../generate";
-import type { TableDetail } from "../metadata";
+import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
+import type { ColumnInfo, TableDetail } from "../metadata";
 import { buildPlan, type PlanNode, type Scenario } from "../plan";
 import type { DataverseWriter } from "../ports";
 
-export interface RunEvent {
+interface RecordRef {
     nodeId: string;
     /** 1-based number of the record within its card. */
     number: number;
-    outcome: "created" | "failed" | "skipped";
-    /** Set when the record exists, also when only its status update failed. */
-    id?: string;
-    /** The Dataverse error of a failed record. */
-    message?: string;
 }
+
+export type CreatedEvent = RecordRef & { outcome: "created"; id: string };
+
+/**
+ * What happened to one record. A failed record has an id when it was created and only its
+ * status update failed; it stays in Dataverse and the records pointing to it are still created.
+ */
+export type FailureEvent = (RecordRef & { outcome: "failed"; message: string; id?: string }) | (RecordRef & { outcome: "skipped" });
+
+export type RunEvent = CreatedEvent | FailureEvent;
 
 export interface RunResult {
     runId: string;
@@ -51,14 +56,25 @@ async function inParallel<T>(items: readonly T[], limit: number, work: (item: T)
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
-/** Web API values: date-times without a zone are the UTC times the preview shows. */
+/**
+ * A value as the Web API expects it. Columns with the DateOnly behaviour are Edm.Date ("2026-12-16");
+ * every other date column is Edm.DateTimeOffset, so dates become midnight UTC and date-times
+ * ("2026-12-16T10:30", the UTC time the preview shows) get seconds and a zone.
+ */
+function webApiValue(column: ColumnInfo | undefined, value: GeneratedValue): unknown {
+    if (column?.type !== "datetime" || column.behavior === "DateOnly" || typeof value !== "string") return value;
+    return value.length === "YYYY-MM-DD".length ? `${value}T00:00:00Z` : `${value}:00Z`;
+}
+
 function webApiValues(values: PreviewRecord["values"], detail: TableDetail): Record<string, unknown> {
     return Object.fromEntries(
-        Object.entries(values).map(([name, value]) => {
-            const column = detail.columns.find((c) => c.logicalName === name);
-            const isDateTime = column?.type === "datetime" && !column.dateOnly && typeof value === "string";
-            return [name, isDateTime ? `${value}:00Z` : value];
-        }),
+        Object.entries(values).map(([name, value]) => [
+            name,
+            webApiValue(
+                detail.columns.find((c) => c.logicalName === name),
+                value,
+            ),
+        ]),
     );
 }
 
@@ -92,9 +108,9 @@ export async function executeRun(
 
     async function createRecord(record: PreviewRecord): Promise<RunEvent> {
         const ref = { nodeId: record.nodeId, number: record.number };
-        const node = nodes.get(record.nodeId);
-        const detail = node && tables[node.table];
-        if (!node || !detail) return { ...ref, outcome: "failed", message: "Tabelle nicht geladen." };
+        // previewRun only returns records of cards whose node and metadata exist.
+        const node = nodes.get(record.nodeId) as PlanNode;
+        const detail = tables[node.table] as TableDetail;
         let id: string | undefined;
         try {
             const links = bindings(node, record);

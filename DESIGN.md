@@ -108,7 +108,7 @@ apply here). Dense lists use 28 to 30px rows.
 ## Elevation & Depth
 
 Hard offset shadows without blur are a deliberate workbench choice: cards cast `3px 3px 0` in `rule`, the selected
-card `4px 4px 0` in `rust`. Nothing else has shadows. No blur, glass, gradients or glow.
+card `4px 4px 0` in `rust`. The confirmation dialog uses the card shadow; nothing else has shadows. No blur, glass, gradients or glow.
 
 ## Shapes
 

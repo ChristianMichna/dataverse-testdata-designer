@@ -226,7 +226,12 @@ const attributes: Record<string, Raw[]> = {
     ],
     systemuser: [...minimal("systemuserid", null, "Benutzer"), A.text("fullname", "Vollständiger Name", 200, { primaryName: true, create: false })],
     team: minimal("teamid", "name", "Team"),
-    opportunity: [...minimal("opportunityid", "name", "Verkaufschance"), A.customer("customerid", "Potenzieller Kunde"), ...ownerColumns()],
+    opportunity: [
+        ...minimal("opportunityid", "name", "Verkaufschance"),
+        A.customer("customerid", "Potenzieller Kunde"),
+        A.date("estimatedclosedate", "Voraussichtlicher Abschluss", true, {}, "UserLocal"),
+        ...ownerColumns(),
+    ],
     lead: [
         ...minimal("leadid", null, "Lead"),
         A.text("fullname", "Name", 160, { primaryName: true, create: false }),

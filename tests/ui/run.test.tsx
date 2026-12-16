@@ -18,12 +18,12 @@ async function setup() {
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
     const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
     const startButton = () => screen.getByRole("button", { name: "Lauf starten" });
-    /** Adds a contact card with three records and waits until its metadata is there. */
-    const addContacts = async () => {
+    /** Adds a contact card with `count` records and waits until its metadata is there. */
+    const addContacts = async (count = 3) => {
         await add("Kontakt");
-        const count = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
-        await user.clear(count);
-        await user.type(count, "3{Enter}");
+        const input = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        await user.clear(input);
+        await user.type(input, `${String(count)}{Enter}`);
         await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
     };
     return { user, writer, add, card, startButton, addContacts };
@@ -91,5 +91,20 @@ describe("run", () => {
         expect(await screen.findByText("2 von 3 angelegt")).toBeTruthy();
         const failures = screen.getByRole("list", { name: "Fehler" });
         expect(within(failures).getByRole("listitem").textContent).toContain("Der Datensatz ist gesperrt.");
+    });
+
+    it("aborts a running run: the requests in flight finish, no new ones start", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        await addContacts(8);
+        const release = writer.hold();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await user.click(await screen.findByRole("button", { name: "Lauf abbrechen" }));
+        release();
+
+        expect(await screen.findByText("Abgebrochen")).toBeTruthy();
+        expect(writer.records.size).toBeGreaterThan(0);
+        expect(writer.records.size).toBeLessThan(8);
+        expect(screen.getByRole("status").textContent).toBe(`${String(writer.records.size)} von 8 angelegt`);
     });
 });

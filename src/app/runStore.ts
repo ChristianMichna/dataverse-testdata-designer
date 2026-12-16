@@ -5,9 +5,9 @@
  */
 import { createStore } from "zustand/vanilla";
 import { createRunId } from "../core/generate";
-import { recordTotals } from "../core/plan";
+import { totalRecords } from "../core/plan";
 import type { DataverseWriter } from "../core/ports";
-import { executeRun, type RunEvent, type RunResult } from "../core/run";
+import { executeRun, type CreatedEvent, type FailureEvent, type RunResult } from "../core/run";
 import type { PlanStore } from "./planStore";
 
 /** Created records listed in the log; failures and skipped records are always kept. */
@@ -20,10 +20,12 @@ export interface RunState {
     total: number;
     created: number;
     /** Failed and skipped records, in the order they happened. */
-    failures: RunEvent[];
+    failures: FailureEvent[];
     /** The most recently created records, newest last. */
-    recent: RunEvent[];
+    recent: CreatedEvent[];
     result: RunResult | null;
+    /** Set when the run stopped on an unexpected error rather than a failed record. */
+    error: string | null;
     start(): Promise<void>;
     abort(): void;
 }
@@ -41,12 +43,13 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
         failures: [],
         recent: [],
         result: null,
+        error: null,
         async start() {
             if (get().status === "running") return;
             const { scenario, tables, seed } = plan.getState();
-            const total = [...recordTotals(scenario).values()].reduce((sum, n) => sum + n, 0);
+            const total = totalRecords(scenario);
             controller = new AbortController();
-            set({ status: "running", runId: createRunId(seed), total, created: 0, failures: [], recent: [], result: null });
+            set({ status: "running", runId: createRunId(seed), total, created: 0, failures: [], recent: [], result: null, error: null });
             const running = executeRun(scenario, tables, writer, {
                 seed,
                 now: now(),
@@ -59,9 +62,14 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                     ),
             });
             plan.getState().reseed();
-            const result = await running;
-            controller = null;
-            set({ status: "finished", result });
+            try {
+                set({ result: await running });
+            } catch (error) {
+                set({ error: error instanceof Error ? error.message : String(error) });
+            } finally {
+                controller = null;
+                set({ status: "finished" });
+            }
         },
         abort() {
             controller?.abort();

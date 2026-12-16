@@ -4,7 +4,7 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import type { EnvironmentInfo } from "../../core/ports";
-import { recordTotals } from "../../core/plan";
+import { recordTotals, totalRecords } from "../../core/plan";
 import { Icon } from "./Icon";
 
 interface RunButtonProps {
@@ -29,7 +29,7 @@ export function RunButton({ plan, run, environment, labels, ready, onStarted }: 
     const scenario = useStore(plan, (s) => s.scenario);
     const running = useStore(run, (s) => s.status === "running");
     const totals = recordTotals(scenario);
-    const total = [...totals.values()].reduce((sum, n) => sum + n, 0);
+    const total = totalRecords(scenario);
     const disabled = !ready || !environment || total === 0 || running;
 
     const openDialog = () => {

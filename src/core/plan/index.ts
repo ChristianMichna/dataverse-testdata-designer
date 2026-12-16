@@ -18,5 +18,5 @@ export {
 export { editableKind, fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices } from "./fields";
 export type * from "./model";
 export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, runPrefix } from "./identifier";
-export { buildPlan, recordTotals } from "./planner";
+export { buildPlan, recordTotals, totalRecords } from "./planner";
 export { validateScenario, type Issue, type IssueCode } from "./validation";
