@@ -1,35 +1,30 @@
-/** Which language the tool speaks: the system's preferences against the languages the tool has. */
+/** Which language the tool speaks: English, unless the user saved another language the tool has. */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { CATALOGS, resolveLocale } from "../../src/ui/i18n";
+import { CATALOGS, chooseLocale } from "../../src/ui/i18n";
 
-describe("resolveLocale", () => {
-    it("takes the system language when the tool speaks it", () => {
-        expect(resolveLocale(["de"])).toBe("de");
-        expect(resolveLocale(["en"])).toBe("en");
+describe("chooseLocale", () => {
+    it("starts in English for everyone, whatever the system language is", () => {
+        expect(chooseLocale(undefined)).toBe("en");
     });
 
-    it("matches regional variants by their language", () => {
-        expect(resolveLocale(["de-AT"])).toBe("de");
-        expect(resolveLocale(["en-GB"])).toBe("en");
-        expect(resolveLocale(["DE_ch"])).toBe("de");
+    it("keeps a language the user chose and the tool speaks", () => {
+        expect(chooseLocale("de")).toBe("de");
+        expect(chooseLocale("en")).toBe("en");
     });
 
-    it("takes the first preference the tool speaks", () => {
-        expect(resolveLocale(["fr-FR", "de-DE", "en-US"])).toBe("de");
-        expect(resolveLocale(["en-US", "de-DE"])).toBe("en");
-    });
-
-    it("falls back to English when no preference is supported or none is given", () => {
-        expect(resolveLocale(["fr-FR", "ja"])).toBe("en");
-        expect(resolveLocale([])).toBe("en");
-        expect(resolveLocale([""])).toBe("en");
+    it("ignores a saved value that is not a language of the tool", () => {
+        expect(chooseLocale("fr")).toBe("en");
+        expect(chooseLocale("")).toBe("en");
+        expect(chooseLocale(7)).toBe("en");
+        expect(chooseLocale(null)).toBe("en");
+        expect(chooseLocale("__proto__")).toBe("en");
     });
 
     it("always answers with a language that has a catalog", () => {
         fc.assert(
-            fc.property(fc.array(fc.string({ maxLength: 12 }), { maxLength: 5 }), (preferred) => {
-                expect(Object.keys(CATALOGS)).toContain(resolveLocale(preferred));
+            fc.property(fc.anything(), (saved) => {
+                expect(Object.keys(CATALOGS)).toContain(chooseLocale(saved));
             }),
         );
     });
