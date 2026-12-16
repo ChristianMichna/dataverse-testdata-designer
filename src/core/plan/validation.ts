@@ -3,7 +3,7 @@
  * against the metadata of the target environment. Collections may come from another
  * environment, so nothing here trusts what the file says.
  */
-import type { TableDetail } from "../metadata";
+import { isLookupRequired, type TableDetail } from "../metadata";
 import { fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
 import type { FieldSetting, PlanNode, Scenario } from "./model";
@@ -68,9 +68,7 @@ function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, tot
         else if (!lookup.targets.some((t) => t.table === edge.targetTable)) issue("lookup-target", edge.column);
     }
     for (const lookup of detail.lookups) {
-        // The owner defaults to the user who runs the plan.
-        const required = lookup.requiredLevel === "required" || lookup.requiredLevel === "system";
-        if (required && lookup.type !== "owner" && !bound.some((e) => e.column === lookup.column)) issue("required-lookup", lookup.column);
+        if (isLookupRequired(lookup) && !bound.some((e) => e.column === lookup.column)) issue("required-lookup", lookup.column);
     }
 
     if (!prefix) issue("no-prefix-column");
