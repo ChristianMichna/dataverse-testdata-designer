@@ -67,6 +67,7 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
 
     useEffect(() => {
         void layout.getState().restore();
+        return () => layout.getState().flush();
     }, [layout]);
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);

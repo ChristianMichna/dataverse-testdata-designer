@@ -4,7 +4,7 @@
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
@@ -134,8 +134,11 @@ describe("resizable areas", () => {
         });
 
         it("keeps the default sizes when the saved value is unreadable", async () => {
-            await renderApp(memoryPreferences({ layout: { explorerWidth: "wide", dockHeight: null } }).preferences);
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            const { preferences } = memoryPreferences({ layout: { explorerWidth: "wide", dockHeight: null } });
+            const read = vi.spyOn(preferences, "get");
+            await renderApp(preferences);
+            await waitFor(() => expect(read).toHaveBeenCalled());
+            await read.mock.results[0]?.value;
             expect(size(explorerEdge())).toBe(240);
             expect(size(dockEdge())).toBe(300);
         });
@@ -162,7 +165,8 @@ describe("resizable areas", () => {
             await user.keyboard("{ArrowRight}");
             const changed = size(explorerEdge());
             release({ explorerWidth: 500 });
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            // A macrotask runs after every pending promise step of the restore.
+            await new Promise((resolve) => setTimeout(resolve, 0));
             expect(size(explorerEdge())).toBe(changed);
         });
     });

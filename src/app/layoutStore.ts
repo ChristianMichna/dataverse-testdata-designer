@@ -30,22 +30,33 @@ interface LayoutState {
     resetDockHeight(): void;
     /** Applies the remembered sizes, unless the user has already resized something. */
     restore(): Promise<void>;
+    /** Writes a pending save right away; called when the window goes away within the save delay. */
+    flush(): void;
 }
 
 export function createLayoutStore(preferences?: Preferences) {
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     let touched = false;
 
+    /** A host may throw instead of rejecting (an older PPTB without settings), so both count as "not saved". */
+    const attempt = (action: () => Promise<unknown> | undefined): Promise<unknown> =>
+        Promise.resolve()
+            .then(action)
+            .catch(() => undefined);
+
     return createStore<LayoutState>()((set, get) => {
+        const save = () => {
+            saveTimer = undefined;
+            const { explorerWidth, dockHeight } = get();
+            void attempt(() => preferences?.set(PREFERENCE_KEY, { explorerWidth, dockHeight }));
+        };
+
         const change = (sizes: Partial<Pick<LayoutState, "explorerWidth" | "dockHeight">>) => {
             touched = true;
             set(sizes);
             if (!preferences) return;
             clearTimeout(saveTimer);
-            saveTimer = setTimeout(() => {
-                const { explorerWidth, dockHeight } = get();
-                preferences.set(PREFERENCE_KEY, { explorerWidth, dockHeight }).catch(() => undefined);
-            }, SAVE_DELAY_MS);
+            saveTimer = setTimeout(save, SAVE_DELAY_MS);
         };
 
         return {
@@ -55,8 +66,13 @@ export function createLayoutStore(preferences?: Preferences) {
             setDockHeight: (height) => change({ dockHeight: clamp(height, DOCK_HEIGHT) }),
             resetExplorerWidth: () => change({ explorerWidth: EXPLORER_WIDTH.initial }),
             resetDockHeight: () => change({ dockHeight: DOCK_HEIGHT.initial }),
+            flush() {
+                if (saveTimer === undefined) return;
+                clearTimeout(saveTimer);
+                save();
+            },
             async restore() {
-                const saved = await preferences?.get(PREFERENCE_KEY).catch(() => undefined);
+                const saved = await attempt(() => preferences?.get(PREFERENCE_KEY));
                 if (touched || typeof saved !== "object" || saved === null) return;
                 const { explorerWidth, dockHeight } = saved as Record<string, unknown>;
                 set({

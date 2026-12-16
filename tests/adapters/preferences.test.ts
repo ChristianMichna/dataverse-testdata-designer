@@ -52,3 +52,21 @@ describe("PPTB preferences", () => {
         expect(await prefs.get("other")).toBeUndefined();
     });
 });
+
+describe("browser preferences without usable storage", () => {
+    it("is created and reads nothing even when touching local storage throws", async () => {
+        const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+        Object.defineProperty(globalThis, "localStorage", {
+            configurable: true,
+            get() {
+                throw new Error("SecurityError");
+            },
+        });
+        try {
+            const prefs = createBrowserPreferences();
+            expect(await prefs.get("layout")).toBeUndefined();
+        } finally {
+            if (original) Object.defineProperty(globalThis, "localStorage", original);
+        }
+    });
+});
