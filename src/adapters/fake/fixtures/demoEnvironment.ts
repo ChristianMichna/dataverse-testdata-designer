@@ -244,7 +244,11 @@ const attributes: Record<string, Raw[]> = {
     ],
     product: minimal("productid", "name", "Produkt"),
     quote: [...minimal("quoteid", "name", "Angebot"), A.customer("customerid", "Potenzieller Kunde"), A.lookup("pricelevelid", "Preisliste", ["pricelevel"])],
-    task: [A.id("activityid", "Aufgabe"), A.text("subject", "Betreff", 200, { primaryName: true, required: "ApplicationRequired" })],
+    task: [
+        A.id("activityid", "Aufgabe"),
+        A.text("subject", "Betreff", 200, { primaryName: true, required: "ApplicationRequired" }),
+        A.date("scheduledend", "Fälligkeitsdatum", false),
+    ],
     new_kampagnenkanal: minimal("new_kampagnenkanalid", "new_name", "Kampagnenkanal"),
     new_anfrage_product: [A.id("new_anfrage_productid", "Anfrage-Produkt"), A.guid("new_anfrageid", "Anfrage"), A.guid("productid", "Produkt")],
     msdyn_privateconfig: minimal("msdyn_privateconfigid", "name", "Interne Konfiguration"),

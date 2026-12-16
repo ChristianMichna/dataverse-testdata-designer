@@ -63,7 +63,7 @@ async function inParallel<T>(items: readonly T[], limit: number, work: (item: T)
  */
 function webApiValue(column: ColumnInfo | undefined, value: GeneratedValue): unknown {
     if (column?.type !== "datetime" || column.behavior === "DateOnly" || typeof value !== "string") return value;
-    return value.length === "YYYY-MM-DD".length ? `${value}T00:00:00Z` : `${value}:00Z`;
+    return column.dateOnly ? `${value}T00:00:00Z` : `${value}:00Z`;
 }
 
 function webApiValues(values: PreviewRecord["values"], detail: TableDetail): Record<string, unknown> {
