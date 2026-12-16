@@ -147,6 +147,7 @@ export const de: Messages = {
         start: "Lauf starten",
         confirmTitle: "Datensätze anlegen?",
         confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${plural(total, "Datensatz", "Datensätze")} angelegt.`],
+        more: (n) => `… und ${n} weitere`,
         cancel: "Abbrechen",
         create: "Anlegen",
         idle: "Noch kein Lauf. „Lauf starten“ legt die Datensätze der Vorschau an.",

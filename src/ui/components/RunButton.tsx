@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import type { EnvironmentInfo } from "../../core/ports";
-import { recordTotals, totalRecords } from "../../core/plan";
+import { previewRun } from "../../core/generate";
+import { prefixColumn, recordTotals, totalRecords } from "../../core/plan";
 import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
 
@@ -21,9 +22,13 @@ interface RunButtonProps {
     onStarted: () => void;
 }
 
+/** A large card lists only its first records; the run creates all of them. */
+const LISTED_RECORDS = 100;
+
 /**
  * "Start run" and the confirmation before anything is written: which environment, how many
- * records per card (an alias comes with its table). Cancel comes first and gets the focus, so Enter alone never writes to an environment.
+ * records per card (an alias comes with its table). A card expands to the names of its records.
+ * Cancel comes first and gets the focus, so Enter alone never writes to an environment.
  */
 export function RunButton({ plan, run, environment, labels, displayName, ready, onStarted }: RunButtonProps) {
     const m = useMessages();
@@ -33,8 +38,30 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
     const scenario = useStore(plan, (s) => s.scenario);
     const running = useStore(run, (s) => s.status === "running");
     const totals = recordTotals(scenario);
+    const tables = useStore(plan, (s) => s.tables);
+    const seed = useStore(plan, (s) => s.seed);
+    const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
     const total = totalRecords(scenario);
     const [before, after] = m.run.confirmBody(total);
+    // The run builds its records with the same function and seed, so these are the names it creates.
+    const names = useMemo(() => {
+        if (!open) return new Map<string, string[]>();
+        const { records } = previewRun(scenario, tables, { seed, now: new Date(), maxPerCard: LISTED_RECORDS });
+        const byCard = new Map<string, string[]>();
+        for (const r of records) {
+            const table = scenario.nodes.find((n) => n.id === r.nodeId)?.table;
+            const detail = table ? tables[table] : undefined;
+            const column = detail && prefixColumn(detail);
+            byCard.set(r.nodeId, [...(byCard.get(r.nodeId) ?? []), column ? String(r.values[column] ?? "") : ""]);
+        }
+        return byCard;
+    }, [open, scenario, tables, seed]);
+    const toggle = (id: string) =>
+        setExpanded((current) => {
+            const next = new Set(current);
+            if (!next.delete(id)) next.add(id);
+            return next;
+        });
     const disabled = !ready || !environment || total === 0 || running;
 
     const openDialog = () => {
@@ -45,6 +72,7 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
 
     const onClose = () => {
         setOpen(false);
+        setExpanded(new Set());
         const confirmed = dialog.current?.returnValue === "run";
         if (dialog.current) dialog.current.returnValue = "";
         if (!confirmed) return;
@@ -69,12 +97,26 @@ export function RunButton({ plan, run, environment, labels, displayName, ready, 
                         </p>
                         <code className="confirm-url">{environment?.url}</code>
                         <ul className="confirm-cards">
-                            {scenario.nodes.map((n) => (
-                                <li key={n.id}>
-                                    <span>{n.alias ? `${labels[n.id] ?? n.alias} (${displayName(n.table)})` : labels[n.id]}</span>
-                                    <span className="count">{totals.get(n.id)}</span>
-                                </li>
-                            ))}
+                            {scenario.nodes.map((n) => {
+                                const count = totals.get(n.id) ?? 0;
+                                const isOpen = expanded.has(n.id);
+                                return (
+                                    <li key={n.id}>
+                                        <button type="button" className="confirm-card" aria-expanded={isOpen} onClick={() => toggle(n.id)}>
+                                            <span>{n.alias ? `${labels[n.id] ?? n.alias} (${displayName(n.table)})` : labels[n.id]}</span>
+                                            <span className="count">{count}</span>
+                                        </button>
+                                        {isOpen && (
+                                            <ol className="confirm-records">
+                                                {(names.get(n.id) ?? []).map((name, index) => (
+                                                    <li key={index}>{name}</li>
+                                                ))}
+                                                {count > LISTED_RECORDS && <li className="more">{m.run.more(count - LISTED_RECORDS)}</li>}
+                                            </ol>
+                                        )}
+                                    </li>
+                                );
+                            })}
                         </ul>
                         <div className="confirm-actions">
                             <button type="button" className="btn" onClick={() => dialog.current?.close("")}>

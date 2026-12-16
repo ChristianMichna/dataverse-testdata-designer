@@ -155,6 +155,8 @@ export const en = {
         confirmTitle: "Create records?",
         /** The text before and after the environment name, which the dialog shows in bold in between. */
         confirmBody: (total: number): [before: string, after: string] => [`${total} ${plural(total, "record", "records")} will be created in `, "."],
+        /** The line under a long record list: how many records are not listed. */
+        more: (n: number) => `… and ${n} more`,
         cancel: "Cancel",
         create: "Create",
         idle: "No run yet. “Start run” creates the records of the preview.",

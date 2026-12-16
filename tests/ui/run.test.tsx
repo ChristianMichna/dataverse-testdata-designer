@@ -61,9 +61,44 @@ describe("run", () => {
 
         const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
         expect(dialog.textContent).toContain("Contoso DEV (Demo)");
-        expect(within(dialog).getByRole("listitem").textContent).toBe("Kontakt3");
+        expect(within(dialog).getByRole("button", { name: /Kontakt/ }).textContent).toBe("Kontakt3");
         await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
         expect(writer.records.size).toBe(0);
+    });
+
+    it("lists the records of a card by name once it is expanded, collapsed at first", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(dialog.textContent).not.toContain("TDG-");
+        const card = within(dialog).getByRole("button", { name: /Kontakt/, expanded: false });
+        await user.click(card);
+
+        expect(card.getAttribute("aria-expanded")).toBe("true");
+        const names = within(dialog)
+            .getAllByRole("listitem")
+            .map((li) => li.textContent)
+            .filter((text) => text.startsWith("TDG-"));
+        expect(names).toHaveLength(3);
+        expect(new Set(names).size).toBe(3);
+        await user.click(card);
+        expect(within(dialog).queryByText(names[0] ?? "")).toBeNull();
+    });
+
+    it("lists only the first records of a large card and says how many more there are", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts(150);
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        await user.click(within(dialog).getByRole("button", { name: /Kontakt/ }));
+        const names = within(dialog)
+            .getAllByRole("listitem")
+            .filter((li) => li.textContent.startsWith("TDG-"));
+        expect(names).toHaveLength(100);
+        expect(within(dialog).getByText("… und 50 weitere")).toBeTruthy();
     });
 
     it("names the table next to the alias of a card, so the confirmation says what gets created", async () => {
@@ -73,7 +108,7 @@ describe("run", () => {
         await user.click(startButton());
 
         const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
-        expect(within(dialog).getByRole("listitem").textContent).toBe("inactive (Kontakt)3");
+        expect(within(dialog).getByRole("button", { name: /inactive/ }).textContent).toBe("inactive (Kontakt)3");
     });
 
     it("creates the records and shows the run in the Lauf tab", async () => {
