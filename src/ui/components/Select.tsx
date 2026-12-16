@@ -43,6 +43,8 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     const button = useRef<HTMLButtonElement>(null);
     const list = useRef<HTMLUListElement>(null);
     const search = useRef({ text: "", at: 0 });
+    /** Where the button was when the list was placed; the list is only right while the button stays there. */
+    const placedAt = useRef<{ top: number; left: number } | null>(null);
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const [placement, setPlacement] = useState<Placement | null>(null);
@@ -76,6 +78,7 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     useLayoutEffect(() => {
         if (!open || !button.current) return;
         const rect = button.current.getBoundingClientRect();
+        placedAt.current = { top: rect.top, left: rect.left };
         const width = Math.max(rect.width, list.current?.getBoundingClientRect().width ?? 0);
         const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - MARGIN - width));
         const room = { below: window.innerHeight - rect.bottom - MARGIN, above: rect.top - MARGIN };
@@ -91,23 +94,28 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
         if (open) list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
     }, [open, current]);
 
-    // The list is placed once; anything that moves the page under it (zoom, resize, scrolling) closes it instead.
+    // The list is placed once; anything that moves the button (zoom, resize, a scrolled area) closes it instead.
+    // Scroll events alone do not: focusing inside the canvas makes the browser scroll a container without moving the button.
     useEffect(() => {
         if (!open) return;
+        const inside = (event: Event) => event.target instanceof Node && (list.current?.contains(event.target) || button.current?.contains(event.target));
         const away = (event: Event) => {
-            if (event.target instanceof Node && (list.current?.contains(event.target) || button.current?.contains(event.target))) return;
-            close();
+            if (!inside(event)) close();
+        };
+        const scrolled = (event: Event) => {
+            const now = button.current?.getBoundingClientRect();
+            if (!inside(event) && (now?.top !== placedAt.current?.top || now?.left !== placedAt.current?.left)) close();
         };
         // A press on something that keeps the focus (a splitter, say) gives no blur, and may move the button.
         document.addEventListener("pointerdown", away, true);
         window.addEventListener("resize", away);
         document.addEventListener("wheel", away, { capture: true, passive: true });
-        document.addEventListener("scroll", away, true);
+        document.addEventListener("scroll", scrolled, true);
         return () => {
             document.removeEventListener("pointerdown", away, true);
             window.removeEventListener("resize", away);
             document.removeEventListener("wheel", away, true);
-            document.removeEventListener("scroll", away, true);
+            document.removeEventListener("scroll", scrolled, true);
         };
     }, [open]);
 
