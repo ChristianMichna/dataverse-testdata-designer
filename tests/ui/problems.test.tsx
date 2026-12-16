@@ -96,4 +96,15 @@ describe("problems tab", () => {
         await user.type(perParent, "3{Enter}");
         expect(screen.getByText(/2 Karten · 1 Verweis · 8 Datensätze/)).toBeTruthy();
     });
+
+    it("tells in the inspector when the lookups of a card could not be loaded", async () => {
+        const fake = createFakeDataverseClient();
+        const offline: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: (url) => (url.includes("'contact'") ? Promise.reject(new Error("offline")) : fake.getJson(url)),
+        };
+        const { user, add } = await setup(offline);
+        await add("Kontakt");
+        expect(within(await editCard(user, "Kontakt")).getByText("Verweise konnten nicht geladen werden.")).toBeTruthy();
+    });
 });

@@ -40,9 +40,9 @@ interface LayoutState {
     explorerOpen: boolean;
     dockOpen: boolean;
     inspectorOpen: boolean;
-    setInspectorOpen(open: boolean): void;
     setExplorerOpen(open: boolean): void;
     setDockOpen(open: boolean): void;
+    setInspectorOpen(open: boolean): void;
     /** Applies the remembered sizes, unless the user has already resized something. */
     restore(): Promise<void>;
     /** Writes a pending save right away; called when the window goes away within the save delay. */
@@ -66,7 +66,9 @@ export function createLayoutStore(preferences?: Preferences) {
             void attempt(() => preferences?.set(PREFERENCE_KEY, { explorerWidth, dockHeight, inspectorWidth, explorerOpen, dockOpen, inspectorOpen }));
         };
 
-        const change = (changes: Partial<Omit<LayoutState, `set${string}` | `reset${string}` | "restore" | "flush">>) => {
+        const change = (
+            changes: Partial<Pick<LayoutState, "explorerWidth" | "dockHeight" | "inspectorWidth" | "explorerOpen" | "dockOpen" | "inspectorOpen">>,
+        ) => {
             touched = true;
             set(changes);
             if (!preferences) return;

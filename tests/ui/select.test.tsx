@@ -147,6 +147,14 @@ describe("dropdown", () => {
         expect(screen.getByRole("group", { name: "Karte Auftrag" })).toBeTruthy();
     });
 
+    it("does not let Backspace on a button of the inspector delete the selected card either", async () => {
+        const { user } = await setup();
+        const inspector = screen.getByRole("complementary", { name: "Inspector" });
+        within(inspector).getByRole("button", { name: "Inspector ausblenden (Strg+Alt+B)" }).focus();
+        await user.keyboard("{Backspace}");
+        expect(screen.getByRole("group", { name: "Karte Auftrag" })).toBeTruthy();
+    });
+
     it("keeps the list inside the window when its button sits near the right edge", async () => {
         const { user, status } = await setup();
         const rect = (left: number, width: number) => ({ left, width, right: left + width, top: 200, bottom: 224, height: 24, x: left, y: 200 }) as DOMRect;

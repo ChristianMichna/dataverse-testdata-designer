@@ -72,4 +72,12 @@ describe("copy and paste with the keyboard", () => {
         await press("{Control>}d{/Control}");
         expect(cards()).toHaveLength(4);
     });
+
+    it("tells in the inspector which of several selected cards it shows", async () => {
+        const { add, press } = await setup();
+        await add("Kontakt");
+        await add("Firma");
+        await press("{Control>}a{/Control}");
+        expect((await screen.findByRole("complementary", { name: "Inspector" })).textContent).toContain("2 Karten sind ausgewählt. Angezeigt wird Firma.");
+    });
 });

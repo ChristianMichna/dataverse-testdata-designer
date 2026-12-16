@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import { cardModel } from "../cardModel";
 import { Icon } from "../components/Icon";
-import { settingText } from "../fieldFormat";
+import { isChosen, settingText } from "../fieldFormat";
 import { useMessages } from "../i18n/useMessages";
 
 interface TableCardData extends Record<string, unknown> {
@@ -102,10 +102,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                 <span className="field-name" title={name}>
                                     {column?.displayName ?? name}
                                 </span>
-                                <span
-                                    className={`card-value${node.fields[name]?.kind === "fixed" || node.fields[name]?.kind === "pattern" ? "" : " muted"}`}
-                                    title={text}
-                                >
+                                <span className={`card-value${isChosen(node.fields[name]) ? "" : " muted"}`} title={text}>
                                     {text}
                                 </span>
                             </li>

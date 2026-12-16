@@ -105,3 +105,8 @@ export function settingText(column: ColumnInfo, setting: FieldSetting | undefine
     if (column.type === "choice") return column.options.find((o) => o.value === setting.value)?.label ?? String(setting.value);
     return String(setting.value);
 }
+
+/** True when the user gave the column a value or a pattern; "automatic" and a column without a setting are not chosen values. */
+export function isChosen(setting: FieldSetting | undefined): boolean {
+    return setting?.kind === "fixed" || setting?.kind === "pattern";
+}

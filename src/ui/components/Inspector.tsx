@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import { MAX_COUNT, MIN_COUNT } from "../../core/plan";
-import { cardModel } from "../cardModel";
+import { addableOf, cardModel } from "../cardModel";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
 import { DraftInput } from "./DraftInput";
@@ -54,7 +54,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
 
     if (!open) {
         return (
-            <aside className="inspector-rail" aria-label={t.label}>
+            <aside className="inspector-rail nokey" aria-label={t.label}>
                 <button ref={rail} type="button" className="icon-btn" aria-label={layout.showInspector} title={layout.showInspector} onClick={onToggle}>
                     <Icon name="panelRight" size={16} />
                 </button>
@@ -64,21 +64,23 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
 
     const state = plan.getState();
     const model = node && cardModel(scenario, node, table, shown);
+    const addable = node && model && addableOf(node, table, model.rows);
     const perParent = node && scenario.edges.find((e) => e.from === node.id && e.mode === "perParent");
     const id = node?.id ?? "";
 
+    // "nokey": React Flow ignores keys typed in inputs and selects; without it Backspace on a button in here would delete the selected card.
     return (
-        <aside ref={root} className="inspector" aria-label={t.label}>
+        <aside ref={root} className="inspector nokey" aria-label={t.label}>
             <div className="inspector-head">
                 <h2 className="label">{t.label}</h2>
                 <button ref={hide} type="button" className="icon-btn" aria-label={layout.hideInspector} title={layout.hideInspector} onClick={onToggle}>
                     <Icon name="panelRight" size={16} />
                 </button>
             </div>
-            {!node || !model ? (
+            {!node || !model || !addable ? (
                 <p className="inspector-note">{t.empty}</p>
             ) : (
-                <div className="inspector-body">
+                <div className="inspector-body" key={node.id}>
                     {selection.length > 1 && <p className="inspector-note">{t.several(labels[node.id] ?? node.table, selection.length)}</p>}
                     <div className="inspector-title">
                         <div>
@@ -196,15 +198,12 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                             })}
                         </ul>
                     )}
-                    {model.addableLookups.length > 0 && (
+                    {addable.lookups.length > 0 && (
                         <Select
                             className="card-add card-add-lookup"
                             label={m.addLookup}
                             value=""
-                            options={[
-                                { value: "", label: m.addLookupPlaceholder },
-                                ...model.addableLookups.map((l) => ({ value: l.column, label: l.displayName })),
-                            ]}
+                            options={[{ value: "", label: m.addLookupPlaceholder }, ...addable.lookups.map((l) => ({ value: l.column, label: l.displayName }))]}
                             onChange={(column) => {
                                 focusNext.current = `[data-lookup="${column}"] button`;
                                 state.showLookup(id, column);
@@ -249,14 +248,14 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                             ))}
                         </ul>
                     )}
-                    {model.addableFields.length > 0 && (
+                    {addable.fields.length > 0 && (
                         <Select
                             className="card-add card-add-field"
                             label={m.addField}
                             value=""
                             options={[
                                 { value: "", label: m.addFieldPlaceholder },
-                                ...model.addableFields.map((c) => ({ value: c.logicalName, label: `${c.displayName} (${c.logicalName})` })),
+                                ...addable.fields.map((c) => ({ value: c.logicalName, label: `${c.displayName} (${c.logicalName})` })),
                             ]}
                             onChange={(column) => {
                                 focusNext.current = `[data-field="${column}"] input, [data-field="${column}"] button`;
