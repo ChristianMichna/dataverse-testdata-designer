@@ -8,6 +8,21 @@ interface FieldValueProps {
     onChange: (setting: FieldSetting | null) => void;
 }
 
+/** The choices of a yes/no or choice column; empty for every other column. */
+function optionsOf(column: ColumnInfo): Array<{ value: string; label: string }> {
+    switch (column.type) {
+        case "boolean":
+            return [
+                { value: "true", label: column.trueOption.label },
+                { value: "false", label: column.falseOption.label },
+            ];
+        case "choice":
+            return column.options.map((o) => ({ value: String(o.value), label: o.label }));
+        default:
+            return [];
+    }
+}
+
 /** Why a column takes no value here. */
 function noValueText(column: ColumnInfo): string {
     if (column.type === "lookup" || column.type === "customer" || column.type === "owner") return "über Verweis";
@@ -68,15 +83,7 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
         }
         case "boolean":
         case "choice": {
-            const options =
-                column.type === "boolean"
-                    ? [
-                          { value: "true", label: column.trueOption.label },
-                          { value: "false", label: column.falseOption.label },
-                      ]
-                    : column.type === "choice"
-                      ? column.options.map((o) => ({ value: String(o.value), label: o.label }))
-                      : [];
+            const options = optionsOf(column);
             return (
                 <select
                     className="field-input"

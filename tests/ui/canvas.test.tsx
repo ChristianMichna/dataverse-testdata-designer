@@ -128,6 +128,6 @@ describe("canvas", () => {
         expect(unknown.closest("li")?.textContent).toContain("new_altervermittlerid → Vermittler");
 
         await user.click(within(bound).getByRole("button", { name: "Verweis new_altervermittlerid lösen" }));
-        expect(screen.getByText("3 Karten · 1 Verweis")).toBeTruthy();
+        expect(screen.getByText(/^3 Karten · 1 Verweis · /)).toBeTruthy();
     });
 });
