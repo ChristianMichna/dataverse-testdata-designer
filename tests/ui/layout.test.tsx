@@ -2,7 +2,7 @@
  * Resizing the work areas like in VS Code: drag or arrow keys on the border between two areas,
  * double-click to restore the default. Real React tree, fake environment.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
@@ -11,8 +11,10 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { memoryPreferences } from "../support/memoryPreferences";
+import type { Preferences } from "../../src/core/ports";
 
-async function renderApp() {
+async function renderApp(preferences: Preferences = memoryPreferences().preferences) {
     const user = userEvent.setup();
     render(
         <App
@@ -23,6 +25,7 @@ async function renderApp() {
             locale="de"
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
+            preferences={preferences}
         />,
     );
     await within(await screen.findByRole("list", { name: "Tabellen" })).findByText("Kontakt");
@@ -112,5 +115,55 @@ describe("resizable areas", () => {
         const taller = size(dockEdge());
         await user.click(screen.getByRole("tab", { name: /Probleme/ }));
         expect(size(dockEdge())).toBe(taller);
+    });
+
+    describe("remembered between sessions", () => {
+        it("opens with the sizes the user chose last time", async () => {
+            await renderApp(memoryPreferences({ layout: { explorerWidth: 333, dockHeight: 250 } }).preferences);
+            await waitFor(() => expect(size(explorerEdge())).toBe(333));
+            expect(size(dockEdge())).toBe(250);
+        });
+
+        it("saves a new size, so the next window opens with it", async () => {
+            const { preferences, saved } = memoryPreferences();
+            const { user } = await renderApp(preferences);
+            explorerEdge().focus();
+            await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+            const width = size(explorerEdge());
+            await waitFor(() => expect(saved.get("layout")).toMatchObject({ explorerWidth: width }));
+        });
+
+        it("keeps the default sizes when the saved value is unreadable", async () => {
+            await renderApp(memoryPreferences({ layout: { explorerWidth: "wide", dockHeight: null } }).preferences);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(size(explorerEdge())).toBe(240);
+            expect(size(dockEdge())).toBe(300);
+        });
+
+        it("pulls saved sizes that are out of range back into range", async () => {
+            await renderApp(memoryPreferences({ layout: { explorerWidth: 99999, dockHeight: 1 } }).preferences);
+            await waitFor(() => expect(size(explorerEdge())).toBe(Number(explorerEdge().getAttribute("aria-valuemax"))));
+            expect(size(dockEdge())).toBe(Number(dockEdge().getAttribute("aria-valuemin")));
+        });
+
+        it("works without remembering when the host cannot read or write preferences", async () => {
+            const { user } = await renderApp({ get: () => Promise.reject(new Error("no")), set: () => Promise.reject(new Error("no")) });
+            const start = size(explorerEdge());
+            explorerEdge().focus();
+            await user.keyboard("{ArrowRight}");
+            expect(size(explorerEdge())).toBeGreaterThan(start);
+        });
+
+        it("does not overwrite a size the user changed while the saved one was still loading", async () => {
+            let release: (value: unknown) => void = () => undefined;
+            const slow: Preferences = { get: () => new Promise((resolve) => (release = resolve)), set: () => Promise.resolve() };
+            const { user } = await renderApp(slow);
+            explorerEdge().focus();
+            await user.keyboard("{ArrowRight}");
+            const changed = size(explorerEdge());
+            release({ explorerWidth: 500 });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(size(explorerEdge())).toBe(changed);
+        });
     });
 });
