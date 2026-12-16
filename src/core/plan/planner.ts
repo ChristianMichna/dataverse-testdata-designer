@@ -1,0 +1,43 @@
+/**
+ * The execution plan: in which order the cards' records are created and how many there are.
+ * Parents come first because children need their ids. Assumes a scenario that keeps the plan
+ * rules (no cycles), as every command and the collection reader guarantee.
+ */
+import type { Scenario } from "./model";
+
+export interface PlanStep {
+    nodeId: string;
+    table: string;
+    /** Records of this card in the whole run: its count, times the parent's total for a per-parent lookup. */
+    total: number;
+}
+
+/** Levels of cards; every card's lookups point to cards of earlier levels. */
+export function buildPlan(scenario: Scenario): PlanStep[][] {
+    const level = new Map<string, number>();
+    const total = new Map<string, number>();
+    const levelOf = (nodeId: string): number => {
+        const known = level.get(nodeId);
+        if (known !== undefined) return known;
+        const parents = scenario.edges.filter((e) => e.from === nodeId).map((e) => levelOf(e.to) + 1);
+        const result = Math.max(0, ...parents);
+        level.set(nodeId, result);
+        return result;
+    };
+    const totalOf = (nodeId: string): number => {
+        const known = total.get(nodeId);
+        if (known !== undefined) return known;
+        const count = scenario.nodes.find((n) => n.id === nodeId)?.count ?? 0;
+        const perParent = scenario.edges.find((e) => e.from === nodeId && e.mode === "perParent");
+        const result = perParent ? count * totalOf(perParent.to) : count;
+        total.set(nodeId, result);
+        return result;
+    };
+
+    const levels: PlanStep[][] = [];
+    for (const node of scenario.nodes) {
+        const steps = (levels[levelOf(node.id)] ??= []);
+        steps.push({ nodeId: node.id, table: node.table, total: totalOf(node.id) });
+    }
+    return levels.filter(Boolean);
+}

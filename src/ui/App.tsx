@@ -4,6 +4,7 @@ import { createExplorerStore } from "../app/explorerStore";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createTableDetails } from "../app/tableDetails";
+import { validateScenario } from "../core/plan";
 import type { DataverseClient, FileStore } from "../core/ports";
 import { Canvas } from "./canvas/Canvas";
 import { Dock } from "./components/Dock";
@@ -34,6 +35,10 @@ export function App({ client, files, hostMode }: AppProps) {
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);
 
+    const scenario = useStore(plan, (s) => s.scenario);
+    const tables = useStore(plan, (s) => s.tables);
+    const issues = useMemo(() => validateScenario(scenario, tables), [scenario, tables]);
+
     return (
         <div className="app" data-theme={resolveTheme(hostMode)}>
             <TopBar environment={environment} collectionName={collectionName} />
@@ -42,7 +47,7 @@ export function App({ client, files, hostMode }: AppProps) {
                 <div className="main-column">
                     <PlanBar store={plan} />
                     <Canvas store={plan} displayName={displayName} />
-                    <Dock store={explorer} plan={plan} />
+                    <Dock store={explorer} plan={plan} issues={issues} />
                 </div>
             </div>
         </div>

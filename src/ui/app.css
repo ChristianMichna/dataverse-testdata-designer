@@ -675,6 +675,30 @@
         color: var(--muted);
     }
 
+    .problems {
+        overflow: auto;
+    }
+
+    .problem {
+        display: block;
+        width: 100%;
+        padding: 6px 14px;
+        border: 0;
+        border-bottom: 1px solid var(--line-2);
+        background: transparent;
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--surface-2);
+        }
+    }
+
+    .problem-card {
+        font-weight: 600;
+    }
+
     .dock-filters {
         display: flex;
         align-items: center;

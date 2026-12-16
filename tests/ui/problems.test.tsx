@@ -1,0 +1,63 @@
+/**
+ * The "Probleme" tab: what would make a run fail, named per card, and the plan size in the plan bar.
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { App } from "../../src/ui/App";
+import { memoryFiles } from "../support/memoryFiles";
+
+async function setup() {
+    const user = userEvent.setup();
+    render(<App client={createFakeDataverseClient()} hostMode="light" files={memoryFiles().files} />);
+    await screen.findByRole("list", { name: "Tabellen" });
+    const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
+    const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
+    const problemsTab = () => screen.getByRole("tab", { name: /^Probleme/ });
+    return { user, add, card, problemsTab };
+}
+
+describe("problems tab", () => {
+    it("lists required lookups that are not bound and clears them once bound", async () => {
+        const { user, add, card, problemsTab } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" });
+        expect(problemsTab().textContent).toBe("Probleme1");
+
+        await user.click(problemsTab());
+        const list = screen.getByRole("list", { name: "Probleme" });
+        expect(within(list).getByRole("listitem").textContent).toContain("Anfrage: Der Pflicht-Verweis „Kunde“ ist nicht belegt.");
+
+        await user.selectOptions(within(await card("Anfrage")).getByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
+        expect(problemsTab().textContent).toBe("Probleme0");
+        expect(screen.getByText("Keine Probleme. Der Plan kann laufen.")).toBeTruthy();
+    });
+
+    it("selects the card of a problem", async () => {
+        const { user, add, card, problemsTab } = await setup();
+        await add("Anfrage");
+        await add("Kontakt");
+        await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" });
+        await user.click(problemsTab());
+        await user.click(within(screen.getByRole("list", { name: "Probleme" })).getByRole("button", { name: /Kunde/ }));
+        await user.click(screen.getByRole("tab", { name: /^Felder/ }));
+        expect(await screen.findByRole("table", { name: "Felder von Anfrage" })).toBeTruthy();
+    });
+
+    it("shows how many records the plan creates", async () => {
+        const { user, add, card } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        await user.selectOptions(await within(anfrage).findByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
+        const count = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        await user.clear(count);
+        await user.type(count, "2{Enter}");
+        const perParent = within(anfrage).getByRole("spinbutton", { name: "Anzahl" });
+        await user.clear(perParent);
+        await user.type(perParent, "3{Enter}");
+        expect(screen.getByText(/2 Karten · 1 Verweis · 8 Datensätze/)).toBeTruthy();
+    });
+});

@@ -55,31 +55,26 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
     const kind = editableKind(column);
     if (setting.kind === "pattern") return kind === "text" && fitsLength(column, setting.pattern.replaceAll(PATTERN_NUMBER, "1"));
     const { value } = setting;
-    switch (column.type) {
+    switch (kind) {
         case "text":
-        case "memo":
             return typeof value === "string" && fitsLength(column, value);
-        case "integer":
-        case "bigint":
-        case "decimal":
-        case "double":
-        case "money":
-            return (
-                typeof value === "number" &&
-                Number.isFinite(value) &&
-                (column.type !== "integer" && column.type !== "bigint" ? true : Number.isInteger(value)) &&
-                (column.min === null || value >= column.min) &&
-                (column.max === null || value <= column.max)
-            );
+        case "number":
+            return typeof value === "number" && Number.isFinite(value) && fitsNumber(column, value);
         case "boolean":
             return typeof value === "boolean";
         case "choice":
-            return column.options.some((o) => o.value === value);
-        case "datetime":
-            return typeof value === "string" && (column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value);
-        default:
+            return column.type === "choice" && column.options.some((o) => o.value === value);
+        case "date":
+            return typeof value === "string" && column.type === "datetime" && (column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value);
+        case null:
             return false;
     }
+}
+
+function fitsNumber(column: ColumnInfo, value: number): boolean {
+    if (column.type !== "integer" && column.type !== "bigint" && column.type !== "decimal" && column.type !== "double" && column.type !== "money") return false;
+    const needsWhole = column.type === "integer" || column.type === "bigint";
+    return (!needsWhole || Number.isInteger(value)) && (column.min === null || value >= column.min) && (column.max === null || value <= column.max);
 }
 
 export interface StatusChoice extends TargetStatus {
