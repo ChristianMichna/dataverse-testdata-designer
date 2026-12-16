@@ -2,7 +2,7 @@
  * Plan commands: pure functions from one scenario to the next. The canvas, the keyboard
  * path and later the MCP tools all change a plan only through these.
  */
-import type { ColumnInfo, LookupInfo } from "../metadata";
+import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
 import { editableKind, fitsColumn, statusChoices } from "./fields";
 import type { CommandResult, FieldSetting, PlanEdge, PlanNode, Position, Scenario, TargetStatus } from "./model";
 
@@ -200,14 +200,16 @@ export interface LookupRow extends Omit<LookupChoice, "lookup"> {
 }
 
 /**
- * The lookups a card shows, top to bottom: first the ones the user opened (bound or not, in the order they
- * were opened), then edges the user never opened, such as those of an imported plan. Without metadata only
+ * The lookups a card shows, top to bottom: the required ones (a record cannot be created without them, so they
+ * are always there), then the ones the user opened (bound or not, in the order they were opened), then edges
+ * the user never opened, such as those of an imported plan. Without metadata only
  * edges have rows. Opened columns the environment does not know and that hold no edge are left out.
  */
 export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly LookupInfo[] | undefined, shown: readonly string[]): LookupRow[] {
     const choices = lookupChoices(scenario, nodeId, lookups ?? []);
     const edges = scenario.edges.filter((e) => e.from === nodeId);
-    const columns = [...new Set([...shown, ...edges.map((e) => e.column)])];
+    const required = (lookups ?? []).filter(isLookupRequired).map((l) => l.column);
+    const columns = [...new Set([...required, ...shown, ...edges.map((e) => e.column)])];
     return columns.flatMap((column): LookupRow[] => {
         const choice = choices.find((c) => c.lookup.column === column);
         if (choice) return [{ ...choice, column }];
