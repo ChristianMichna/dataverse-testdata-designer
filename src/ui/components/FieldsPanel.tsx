@@ -1,9 +1,11 @@
+import { useDeferredValue, useMemo, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { visibleColumns, type ExplorerStore } from "../../app/explorerStore";
 import type { PlanNode } from "../../core/plan";
 import type { PlanStore } from "../../app/planStore";
 import { detailsLabel, requiredLabel, typeLabel } from "../fieldFormat";
 import { useMessages } from "../i18n/useMessages";
+import { useWindowedRows } from "../useWindowedRows";
 import { FieldValue } from "./FieldValue";
 
 interface FieldsPanelProps {
@@ -13,6 +15,9 @@ interface FieldsPanelProps {
     card: PlanNode | undefined;
     tableName: (logicalName: string) => string;
 }
+
+/** Height of one row in px. Every row has it (CSS reads it from `--field-row-height`), so rows can be drawn on demand. */
+const ROW_HEIGHT = 34;
 
 /** The fields tab: the columns of the explorer's table, and the values of the selected card. */
 export function FieldsPanel({ store, plan, card, tableName }: FieldsPanelProps) {
@@ -25,7 +30,14 @@ export function FieldsPanel({ store, plan, card, tableName }: FieldsPanelProps) 
     ] as const;
     const state = useStore(store);
     const { detail } = state;
-    const columns = detail.status === "ready" ? visibleColumns(detail.data, state) : [];
+    // The search box shows what was typed at once; the rows catch up when the browser has a moment.
+    const columnQuery = useDeferredValue(state.columnQuery);
+    const columns = useMemo(
+        () => (detail.status === "ready" ? visibleColumns(detail.data, { columnQuery, columnFilter: state.columnFilter }) : []),
+        [detail, columnQuery, state.columnFilter],
+    );
+    const { attach, start, end, before, after } = useWindowedRows(columns.length, ROW_HEIGHT, `${detail.table}|${columnQuery}|${state.columnFilter}`);
+    const columnCount = card ? 6 : 5;
     return (
         <>
             {detail.status === "idle" && <p className="dock-note">{m.pickTable}</p>}
@@ -63,10 +75,23 @@ export function FieldsPanel({ store, plan, card, tableName }: FieldsPanelProps) 
                             </button>
                         ))}
                     </div>
-                    <div className="fields-scroll">
-                        <table className="fields" aria-label={m.tableLabel(tableName(detail.table))}>
+                    <div className="fields-scroll" ref={attach}>
+                        <table
+                            className="fields"
+                            aria-label={m.tableLabel(tableName(detail.table))}
+                            aria-rowcount={columns.length + 1}
+                            style={{ "--field-row-height": `${ROW_HEIGHT}px` } as CSSProperties}
+                        >
+                            <colgroup>
+                                <col className="col-column" />
+                                <col className="col-display" />
+                                <col className="col-type" />
+                                <col className="col-required" />
+                                <col className="col-rules" />
+                                {card && <col className="col-value" />}
+                            </colgroup>
                             <thead>
-                                <tr>
+                                <tr aria-rowindex={1}>
                                     <th scope="col">{m.columnHeader}</th>
                                     <th scope="col">{m.displayNameHeader}</th>
                                     <th scope="col">{m.typeHeader}</th>
@@ -76,13 +101,20 @@ export function FieldsPanel({ store, plan, card, tableName }: FieldsPanelProps) 
                                 </tr>
                             </thead>
                             <tbody>
-                                {columns.map((c) => (
-                                    <tr key={c.logicalName}>
-                                        <td className="mono">{c.logicalName}</td>
-                                        <td>{c.displayName}</td>
+                                <tr aria-hidden="true" className="fields-spacer" style={{ height: before }}>
+                                    <td colSpan={columnCount} />
+                                </tr>
+                                {columns.slice(start, end).map((c, i) => (
+                                    <tr key={c.logicalName} aria-rowindex={start + i + 2}>
+                                        <td className="mono" title={c.logicalName}>
+                                            {c.logicalName}
+                                        </td>
+                                        <td title={c.displayName}>{c.displayName}</td>
                                         <td>{typeLabel(c, tableName, messages)}</td>
                                         <td className="required">{requiredLabel(c, messages)}</td>
-                                        <td className="rules">{detailsLabel(c, detail.data, messages)}</td>
+                                        <td className="rules" title={detailsLabel(c, detail.data, messages)}>
+                                            {detailsLabel(c, detail.data, messages)}
+                                        </td>
                                         {card && (
                                             <td className="value">
                                                 <FieldValue
@@ -94,6 +126,9 @@ export function FieldsPanel({ store, plan, card, tableName }: FieldsPanelProps) 
                                         )}
                                     </tr>
                                 ))}
+                                <tr aria-hidden="true" className="fields-spacer" style={{ height: after }}>
+                                    <td colSpan={columnCount} />
+                                </tr>
                             </tbody>
                         </table>
                         {columns.length === 0 && <p className="dock-note">{m.noMatch}</p>}
