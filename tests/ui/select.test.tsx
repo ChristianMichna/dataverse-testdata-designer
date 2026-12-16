@@ -206,4 +206,23 @@ describe("dropdown", () => {
         fireEvent.pointerDown(screen.getAllByRole("option")[0] as HTMLElement, { button: 0, pointerId: 2 });
         expect(screen.getByRole("listbox")).toBeTruthy();
     });
+
+    it("stays open when a scroll event fires but the dropdown did not move, and closes when it did", async () => {
+        const { user, status } = await setup();
+        let top = 200;
+        const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return { left: 100, width: 150, right: 250, top, bottom: top + 24, height: 24, x: 100, y: top } as DOMRect;
+        });
+        try {
+            await user.click(status);
+            // The browser scrolls a container while focusing inside the canvas; the button stays where it was.
+            fireEvent.scroll(document.body);
+            expect(screen.getByRole("listbox")).toBeTruthy();
+            top = 140;
+            fireEvent.scroll(document.body);
+            expect(screen.queryByRole("listbox")).toBeNull();
+        } finally {
+            spy.mockRestore();
+        }
+    });
 });
