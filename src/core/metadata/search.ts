@@ -20,7 +20,7 @@ function rank(names: readonly string[], q: string): number | null {
  * word prefixes, then any substring. Within a rank the original order is kept. An empty
  * query returns the items unchanged.
  */
-function searchByName<T>(items: readonly T[], query: string, namesOf: (item: T) => readonly string[]): T[] {
+export function searchByName<T>(items: readonly T[], query: string, namesOf: (item: T) => readonly string[]): T[] {
     const q = fold(query.trim());
     if (!q) return [...items];
     return items

@@ -27,7 +27,7 @@ creation script again.
 
 Metadata-driven and generic: it works on every table, custom or standard, with every lookup (several lookups to
 the same table, polymorphic lookups, aliases of one table) and every state, instead of shipping templates for a few
-standard entities. Plans are portable collection files, like Postman collections.
+standard entities. Plans are portable collection files, like Postman collections, and the tool keeps the ones you save in its library, so they are still there next session.
 
 ## Operating Context
 
@@ -40,7 +40,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 - MVP: correct extraction of tables and metadata; drag-and-drop plan designer; execution with tagging; FetchXML for
   bulk-delete in delete order.
 - No backend, no telemetry, no external endpoints, self-hosted fonts; tokens never touched by the tool.
-- Plans are never stored in the repository; they are exported and imported as files.
+- Plans are never stored in the repository; they are exported and imported as files. Saved collections live in the tool's preferences on the user's machine (the library), nowhere else.
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
 - MCP access: an AI describes tables, checks plans and proposes a run through the PPTB MCP server; the plan appears
   in the UI and the user confirms before anything is created. Built, not yet verified in the PPTB desktop app.

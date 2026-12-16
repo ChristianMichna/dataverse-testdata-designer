@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import type { ExplorerStore } from "../../app/explorerStore";
+import type { LibraryStore } from "../../app/libraryStore";
 import type { PlanStore } from "../../app/planStore";
 import type { RunLogStore } from "../../app/runLogStore";
 import type { RunStore } from "../../app/runStore";
@@ -8,19 +9,21 @@ import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { useMessages } from "../i18n/useMessages";
 import { FieldsPanel } from "./FieldsPanel";
+import { LibraryPanel } from "./LibraryPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { CleanupPanel } from "./CleanupPanel";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { RunLogPanel } from "./RunLogPanel";
 import { RunPanel } from "./RunPanel";
 
-export type DockTab = "fields" | "problems" | "preview" | "run" | "runlog" | "cleanup";
+export type DockTab = "fields" | "problems" | "preview" | "run" | "runlog" | "cleanup" | "library";
 
 interface DockProps {
     store: ExplorerStore;
     plan: PlanStore;
     run: RunStore;
     log: RunLogStore;
+    library: LibraryStore;
     clipboard: Clipboard;
     issues: Issue[];
     tab: DockTab;
@@ -30,7 +33,7 @@ interface DockProps {
 /**
  * The bottom dock with its tabs. Counts are plain text, the name of the card or table sits on the right.
  */
-export function Dock({ store, plan, run, log, clipboard, issues, tab, onTab }: DockProps) {
+export function Dock({ store, plan, run, log, library, clipboard, issues, tab, onTab }: DockProps) {
     const m = useMessages().dock;
     const detail = useStore(store, (s) => s.detail);
     const catalog = useStore(store, (s) => s.catalog);
@@ -39,6 +42,7 @@ export function Dock({ store, plan, run, log, clipboard, issues, tab, onTab }: D
     const tables = useStore(plan, (s) => s.tables);
     const tableName = (logicalName: string) => catalog.find((t) => t.logicalName === logicalName)?.displayName ?? logicalName;
     const loggedRuns = useStore(log, (s) => s.entries.length);
+    const savedCollections = useStore(library, (s) => s.entries.length);
     const labels = cardLabels(scenario, tableName);
     const card = scenario.nodes.find((n) => n.id === selected && n.table === detail.table);
     const contextName = card ? labels[card.id] : detail.table && tableName(detail.table);
@@ -55,6 +59,7 @@ export function Dock({ store, plan, run, log, clipboard, issues, tab, onTab }: D
         { id: "run", label: m.tabs.run, count: null },
         { id: "runlog", label: m.tabs.runLog, count: loggedRuns },
         { id: "cleanup", label: m.tabs.cleanup, count: null },
+        { id: "library", label: m.tabs.library, count: savedCollections },
     ];
 
     return (
@@ -87,6 +92,7 @@ export function Dock({ store, plan, run, log, clipboard, issues, tab, onTab }: D
                 {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
                 {tab === "run" && <RunPanel run={run} labels={labels} />}
                 {tab === "runlog" && <RunLogPanel log={log} clipboard={clipboard} tableName={tableName} />}
+                {tab === "library" && <LibraryPanel library={library} plan={plan} />}
                 {tab === "cleanup" && <CleanupPanel plan={plan} run={run} clipboard={clipboard} tableName={tableName} />}
             </div>
         </section>

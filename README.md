@@ -13,7 +13,7 @@ and clean them up later with a bulk-delete job.
   an alias, and a table can have any number of lookups, including several to the same table.
 - Creates the records in dependency order, including any status and status reason and special state transitions.
 - Puts a run prefix `TDG-<RunID>-` in the primary name of every record and shows the FetchXML for a bulk-delete job.
-- Saves plans as collection files that you export, import and share yourself.
+- Keeps your collections between sessions in the tab "Collections" (save, open, search, duplicate, delete) and exports and imports them as files that you share yourself.
 - Lets an AI assistant design and run a plan through the ToolBox MCP server (see below).
 
 ## Use it from an AI assistant (MCP)
@@ -42,7 +42,7 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 
 - **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
   solution, changes no schema and writes no configuration.
-- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas and the log of your last 20 runs
+- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas, the collections you saved with Save or Ctrl+S (up to 200; the whole plan, including fixed field values and patterns you typed, never metadata or tokens) and the log of your last 20 runs
   (run id, time, environment, the ids and names of the records each run created and error messages, which can quote values; never other column values or tokens).
   The tab "Recent runs" shows it.
 - **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
