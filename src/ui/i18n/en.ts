@@ -42,6 +42,13 @@ export const en = {
         addToCanvas: (table: string) => `Add ${table} to the canvas`,
         addTitle: "Add to the canvas",
         noMatch: (query: string) => `No table matches “${query}”.`,
+        solutionLabel: "Solution",
+        allSolutions: "All solutions",
+        managedSolution: "managed",
+        solutionsFailed: "The solutions could not be loaded.",
+        solutionLoading: "Loading the tables of this solution …",
+        solutionFailed: "The tables of this solution could not be loaded.",
+        solutionEmpty: "This solution contains no tables.",
     },
     canvas: {
         label: "Plan",

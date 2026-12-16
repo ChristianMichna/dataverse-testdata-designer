@@ -173,6 +173,45 @@ export function describeDataverseContract(name: string, createClient: () => Prom
             });
         });
 
+        describe("solutions", () => {
+            it("lists solutions with the columns the explorer filter reads", async () => {
+                const client = await createClient();
+                const solutions = await collection(client, "solutions?$select=solutionid,uniquename,friendlyname,ismanaged&$filter=isvisible eq true");
+                expect(solutions.length).toBeGreaterThan(0);
+                for (const s of solutions) {
+                    expect(typeof s.solutionid).toBe("string");
+                    expect(typeof s.uniquename).toBe("string");
+                    expect(typeof s.friendlyname).toBe("string");
+                    expect(typeof s.ismanaged).toBe("boolean");
+                }
+            });
+
+            it("lists the table components of a solution as metadata ids of real tables", async () => {
+                const client = await createClient();
+                const solutions = await collection(client, "solutions?$select=solutionid,uniquename&$filter=isvisible eq true");
+                const tableIds = new Set((await collection(client, "EntityDefinitions?$select=LogicalName")).map((t) => t.MetadataId));
+                const tableComponentsOf = async (solutionId: unknown) =>
+                    (
+                        await collection(
+                            client,
+                            `solutioncomponents?$select=objectid&$filter=_solutionid_value eq ${String(solutionId)} and componenttype eq 1`,
+                        )
+                    ).map((c) => c.objectid);
+                // Every environment has solutions with tables (the system ones); take the first that lists any.
+                let objectIds: unknown[] = [];
+                for (const s of solutions) {
+                    objectIds = await tableComponentsOf(s.solutionid);
+                    if (objectIds.length > 0) break;
+                }
+                expect(objectIds.length, "no visible solution lists a table component").toBeGreaterThan(0);
+                for (const id of objectIds) expect(typeof id).toBe("string");
+                expect(
+                    objectIds.some((id) => tableIds.has(id)),
+                    "a table component should be the MetadataId of a table in EntityDefinitions",
+                ).toBe(true);
+            });
+        });
+
         it("tells whether a table enforces status transitions", async () => {
             const client = await createClient();
             const contact = (await client.getJson("EntityDefinitions(LogicalName='contact')?$select=LogicalName,EnforceStateTransitions")) as Json;

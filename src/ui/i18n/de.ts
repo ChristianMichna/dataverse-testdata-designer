@@ -34,6 +34,13 @@ export const de: Messages = {
         addToCanvas: (table) => `${table} zur Fläche hinzufügen`,
         addTitle: "Zur Fläche hinzufügen",
         noMatch: (query) => `Keine Tabelle passt zu „${query}“.`,
+        solutionLabel: "Lösung",
+        allSolutions: "Alle Lösungen",
+        managedSolution: "verwaltet",
+        solutionsFailed: "Die Lösungen konnten nicht geladen werden.",
+        solutionLoading: "Tabellen dieser Lösung werden geladen …",
+        solutionFailed: "Die Tabellen dieser Lösung konnten nicht geladen werden.",
+        solutionEmpty: "Diese Lösung enthält keine Tabellen.",
     },
     canvas: {
         label: "Plan",
