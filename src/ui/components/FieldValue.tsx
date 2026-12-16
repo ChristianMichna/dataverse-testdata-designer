@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { isRequired, type ColumnInfo } from "../../core/metadata";
 import { editableKind, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
 import type { Messages } from "../i18n";
@@ -33,6 +34,35 @@ function noValueText(column: ColumnInfo, m: Messages["fieldValue"]): string {
     if (column.type === "lookup" || column.type === "customer" || column.type === "owner") return m.viaLookup;
     if (column.type === "state" || column.type === "status") return m.onCard;
     return "–";
+}
+
+interface DateValueProps {
+    dateOnly: boolean;
+    className: string;
+    label: string;
+    placeholder: string;
+    value: string;
+    onCommit: (text: string) => void;
+}
+
+/**
+ * A date input that says what empty means. A native date input cannot show a placeholder (it shows the
+ * browser's mask), so an empty one is a text input with the placeholder until it gets the focus.
+ */
+function DateValue({ dateOnly, className, label, placeholder, value, onCommit }: DateValueProps) {
+    const [focused, setFocused] = useState(false);
+    return (
+        <DraftInput
+            type={focused || value !== "" ? (dateOnly ? "date" : "datetime-local") : "text"}
+            className={className}
+            aria-label={label}
+            placeholder={placeholder}
+            value={value}
+            onFocus={() => setFocused(true)}
+            onLeave={() => setFocused(false)}
+            onCommit={onCommit}
+        />
+    );
 }
 
 /**
@@ -75,19 +105,17 @@ export function FieldValue({ column, setting, onChange, className = "field-input
                     onCommit={(text) => (text === "" ? onChange(null) : fixed(Number(text)))}
                 />
             );
-        case "date": {
-            const dateOnly = column.type === "datetime" && column.dateOnly;
+        case "date":
             return (
-                <DraftInput
-                    type={dateOnly ? "date" : "datetime-local"}
+                <DateValue
+                    dateOnly={column.type === "datetime" && column.dateOnly}
                     className={className}
-                    aria-label={label}
-                    title={placeholder}
+                    label={label}
+                    placeholder={placeholder}
                     value={current}
                     onCommit={(text) => (text === "" ? onChange(null) : fixed(text))}
                 />
             );
-        }
         case "boolean":
         case "choice": {
             const options = optionsOf(column);

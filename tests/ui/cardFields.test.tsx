@@ -88,8 +88,13 @@ describe("fields on a card", () => {
 
         const table = await screen.findByRole("table", { name: "Felder von Kontakt" });
         const tabValue = within(table).getByLabelText<HTMLInputElement>("Wert für Geburtstag");
-        // Date inputs have no placeholder; their title says what an empty value means.
-        expect(tabValue.title).toBe("automatisch");
+        // An empty date shows "automatisch" like a text field does, not the browser's date mask.
+        expect(tabValue.placeholder).toBe("automatisch");
+        // Leaving an empty date field goes back to the text with "automatisch".
+        await user.click(tabValue);
+        expect(tabValue.type).toBe("date");
+        await user.tab();
+        expect(tabValue.type).toBe("text");
         await user.type(tabValue, "1990-05-17{Enter}");
         expect(within(await card("Kontakt")).getByLabelText<HTMLInputElement>("Wert für Geburtstag").value).toBe("1990-05-17");
 
@@ -109,5 +114,15 @@ describe("fields on a card", () => {
         await addField("Kontakt", "Geburtstag (birthdate)");
         await user.click(within(await card("Kontakt")).getByRole("button", { name: "Feld Beschreibung entfernen" }));
         expect((await exported())?.fields).toEqual({ birthdate: { kind: "generated" } });
+    });
+
+    it("moves the focus to the new row's value, and back to the add field list after a removal", async () => {
+        const { user, add, card, addField } = await setup();
+        await add("Kontakt");
+        await addField("Kontakt", "Beschreibung (description)");
+        expect(document.activeElement).toBe(within(await card("Kontakt")).getByRole("textbox", { name: "Wert für Beschreibung" }));
+
+        await user.click(within(await card("Kontakt")).getByRole("button", { name: "Feld Beschreibung entfernen" }));
+        expect(document.activeElement).toBe(within(await card("Kontakt")).getByRole("combobox", { name: "Feld hinzufügen" }));
     });
 });

@@ -101,7 +101,7 @@ describe("canvas", () => {
                 .map((li) => li.textContent),
         ).toEqual([expect.stringContaining("Kunde → Kontakt (1)"), expect.stringContaining("Vermittler → Kontakt (2)")]);
 
-        await user.click(within(rows).getByRole("button", { name: "Verweis Kunde lösen" }));
+        await user.click(within(rows).getByRole("button", { name: "Verweis Vermittler lösen" }));
         expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
     });
 
@@ -109,9 +109,10 @@ describe("canvas", () => {
         const { user, add, card } = await setup();
         await add("Anfrage");
         const anfrage = await card("Anfrage");
-        await openLookup(user, anfrage, "Kunde");
-        const row = within(within(anfrage).getByRole("list", { name: "Verweise" })).getByRole("listitem");
-        expect(row.textContent).toContain("Kunde");
+        await openLookup(user, anfrage, "Vermittler");
+        const rows = within(anfrage).getByRole("list", { name: "Verweise" });
+        const row = within(rows).getAllByRole("listitem")[1] as HTMLElement;
+        expect(row.textContent).toContain("Vermittler");
         expect(within(row).getByText("Erst Karte hinzufügen: Kontakt")).toBeTruthy();
         expect(within(row).queryByRole("combobox")).toBeNull();
 
@@ -119,21 +120,47 @@ describe("canvas", () => {
         await add("Auftrag");
         expect(within(row).queryByRole("combobox")).toBeNull();
         await add("Kontakt");
-        await pick(user, await within(row).findByRole("combobox", { name: "Ziel von Kunde" }), "Kontakt");
-        expect(row.textContent).toContain("Kunde → Kontakt");
-        // The lookup is open once; it no longer shows up in the list to open.
+        await pick(user, await within(row).findByRole("combobox", { name: "Ziel von Vermittler" }), "Kontakt");
+        expect(row.textContent).toContain("Vermittler → Kontakt");
+        // A lookup is open once; it no longer shows up in the list to open.
         await user.click(within(anfrage).getByRole("combobox", { name: "Verweis hinzufügen" }));
-        expect(screen.queryByRole("option", { name: "Kunde" })).toBeNull();
-        expect(screen.getByRole("option", { name: "Vermittler" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: "Vermittler" })).toBeNull();
+        expect(screen.getByRole("option", { name: "Ansprechpartner" })).toBeTruthy();
     });
 
     it("closes an open lookup without a target", async () => {
         const { user, add, card } = await setup();
         await add("Anfrage");
         const anfrage = await card("Anfrage");
-        await openLookup(user, anfrage, "Kunde");
-        await user.click(within(anfrage).getByRole("button", { name: "Verweis Kunde lösen" }));
-        expect(within(anfrage).queryByRole("list", { name: "Verweise" })).toBeNull();
+        await openLookup(user, anfrage, "Vermittler");
+        await user.click(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
+        expect(within(anfrage).queryByRole("combobox", { name: "Ziel von Vermittler" })).toBeNull();
+    });
+
+    it("opens a required lookup on its own, so it cannot be forgotten, and keeps it open when it is unbound", async () => {
+        const { user, add, card } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        const rows = await within(anfrage).findByRole("list", { name: "Verweise" });
+        expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
+        // An empty required row cannot be closed; it is unbound instead once it has a target.
+        expect(within(rows).queryByRole("button", { name: "Verweis Kunde lösen" })).toBeNull();
+        await pick(user, within(rows).getByRole("combobox", { name: "Ziel von Kunde" }), "Kontakt");
+        await user.click(within(rows).getByRole("button", { name: "Verweis Kunde lösen" }));
+        expect(within(rows).getByRole("combobox", { name: "Ziel von Kunde" })).toBeTruthy();
+        expect(within(rows).queryByRole("button", { name: "Verweis Kunde lösen" })).toBeNull();
+    });
+
+    it("moves the focus to the opened lookup, and back to the add lookup list after closing it", async () => {
+        const { user, add, card } = await setup();
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        await openLookup(user, anfrage, "Vermittler");
+        // No card fits yet, so the row has no dropdown; its close button takes the focus.
+        expect(document.activeElement).toBe(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
+        await user.click(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
+        expect(document.activeElement).toBe(within(anfrage).getByRole("combobox", { name: "Verweis hinzufügen" }));
     });
 
     it("removes a card", async () => {

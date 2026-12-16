@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Handle, Position, useConnection, type ConnectionState, type InternalNode, type Node, type NodeProps } from "@xyflow/react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
@@ -37,6 +38,14 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     const failed = useStore(store, (s) => s.failedTables.includes(logicalName));
     const shown = useStore(store, (s) => s.shownLookups[id]) ?? NONE;
     const dragged = useConnection(draggedFrom);
+    // Where the focus goes after the next render: a row that was just added, or an add list after a removal.
+    const article = useRef<HTMLElement>(null);
+    const focusNext = useRef<string | null>(null);
+    useEffect(() => {
+        const selector = focusNext.current;
+        focusNext.current = null;
+        if (selector) article.current?.querySelector<HTMLElement>(selector)?.focus();
+    });
     const node = scenario.nodes.find((n) => n.id === id);
     if (!node) return null;
     const [dragType = "", dragNode = "", dragHandle = ""] = dragged.split("|");
@@ -61,7 +70,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
             : "";
 
     return (
-        <article className={`card${selected ? " selected" : ""}${cardDrop}`} role="group" aria-label={m.label(label)}>
+        <article ref={article} className={`card${selected ? " selected" : ""}${cardDrop}`} role="group" aria-label={m.label(label)}>
             <Handle type="target" position={Position.Right} id="in" className="port port-in" title={m.dragPortTitle} />
             <Handle type="source" position={Position.Left} id="out" className="port port-out" />
             <header className="card-head">
@@ -122,7 +131,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                         const edge = row.current;
                         const drop = dragFrom?.type === "target" ? (state.canConnect(id, row.column, dragFrom.nodeId) ? " drop-ok" : " drop-no") : "";
                         return (
-                            <li key={row.column} className={`card-lookup${edge ? "" : " open"}${drop}`}>
+                            <li key={row.column} data-lookup={row.column} className={`card-lookup${edge ? "" : " open"}${drop}`}>
                                 <Handle
                                     type="source"
                                     position={Position.Left}
@@ -163,15 +172,21 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                     </span>
                                 )}
                                 {edge?.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
-                                <button
-                                    type="button"
-                                    className="nodrag icon-btn"
-                                    aria-label={m.unlink(name)}
-                                    title={m.unlinkTitle}
-                                    onClick={() => state.hideLookup(id, row.column)}
-                                >
-                                    <Icon name="close" size={12} />
-                                </button>
+                                {/* A required lookup that is empty stays: it is unbound, never closed. */}
+                                {(edge || !row.required) && (
+                                    <button
+                                        type="button"
+                                        className="nodrag icon-btn"
+                                        aria-label={m.unlink(name)}
+                                        title={m.unlinkTitle}
+                                        onClick={() => {
+                                            focusNext.current = edge && row.required ? `[data-lookup="${row.column}"] button` : "button.card-add-lookup";
+                                            state.hideLookup(id, row.column);
+                                        }}
+                                    >
+                                        <Icon name="close" size={12} />
+                                    </button>
+                                )}
                             </li>
                         );
                     })}
@@ -179,17 +194,20 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
             )}
             {addableLookups.length > 0 && (
                 <Select
-                    className="nodrag card-add"
+                    className="nodrag card-add card-add-lookup"
                     label={m.addLookup}
                     value=""
                     options={[{ value: "", label: m.addLookupPlaceholder }, ...addableLookups.map((l) => ({ value: l.column, label: l.displayName }))]}
-                    onChange={(column) => state.showLookup(id, column)}
+                    onChange={(column) => {
+                        focusNext.current = `[data-lookup="${column}"] button`;
+                        state.showLookup(id, column);
+                    }}
                 />
             )}
             {fieldRows.length > 0 && (
                 <ul className="card-fields" aria-label={m.fieldsLabel}>
                     {fieldRows.map(({ name, column }) => (
-                        <li key={name} className="card-field">
+                        <li key={name} data-field={name} className="card-field">
                             <span className="field-name" title={name}>
                                 {column?.displayName ?? name}
                             </span>
@@ -211,7 +229,10 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                 className="nodrag icon-btn"
                                 aria-label={m.removeField(column?.displayName ?? name)}
                                 title={m.removeFieldTitle}
-                                onClick={() => state.setField(id, name, null)}
+                                onClick={() => {
+                                    focusNext.current = "button.card-add-field";
+                                    state.setField(id, name, null);
+                                }}
                             >
                                 <Icon name="close" size={12} />
                             </button>
@@ -221,14 +242,17 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
             )}
             {addableFields.length > 0 && (
                 <Select
-                    className="nodrag card-add"
+                    className="nodrag card-add card-add-field"
                     label={m.addField}
                     value=""
                     options={[
                         { value: "", label: m.addFieldPlaceholder },
                         ...addableFields.map((c) => ({ value: c.logicalName, label: `${c.displayName} (${c.logicalName})` })),
                     ]}
-                    onChange={(column) => state.setField(id, column, { kind: "generated" })}
+                    onChange={(column) => {
+                        focusNext.current = `[data-field="${column}"] input, [data-field="${column}"] button`;
+                        state.setField(id, column, { kind: "generated" });
+                    }}
                 />
             )}
         </article>
