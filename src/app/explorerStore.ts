@@ -40,7 +40,7 @@ export interface ExplorerState {
 
 export type ExplorerStore = ReturnType<typeof createExplorerStore>;
 
-export function createExplorerStore(client: DataverseClient, details: TableDetails = createTableDetails(client), languageCode?: number) {
+export function createExplorerStore(client: DataverseClient, languageCode?: number, details: TableDetails = createTableDetails(client, languageCode)) {
     // Only the latest load and the latest pick may write their result; older, slower responses are dropped.
     let latestLoad = 0;
     let latestPick = 0;

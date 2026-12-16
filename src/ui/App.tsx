@@ -46,7 +46,7 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
         return {
-            explorer: createExplorerStore(client, details, CATALOGS[locale].languageCode),
+            explorer: createExplorerStore(client, CATALOGS[locale].languageCode, details),
             layout: createLayoutStore(preferences),
             plan,
             run,
