@@ -93,6 +93,7 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
                         run={run}
                         environment={environment}
                         labels={labels}
+                        displayName={displayName}
                         ready={loaded && issues.length === 0}
                         onStarted={() => setTab("run")}
                     />
