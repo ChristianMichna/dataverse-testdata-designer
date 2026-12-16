@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
+import { A } from "../../src/adapters/fake/fixtures/rawBuilders";
 import { checkPlan, describeTables, findTables, readAgentPlan } from "../../src/core/agent";
 import { createCollection, serializeCollection, type Scenario } from "../../src/core/plan";
 
@@ -159,6 +161,69 @@ describe("finding and describing tables", () => {
         const { tables, unavailable } = await describeTables(client, ["contact", "new_gibtesnicht"]);
         expect(tables.map((t) => t.name)).toEqual(["contact"]);
         expect(unavailable).toEqual([{ table: "new_gibtesnicht", message: containing("new_gibtesnicht") }]);
+    });
+});
+
+describe("describing a wide table", () => {
+    /** A contact with 80 more text columns and a choice with 40 options, like a long-grown real table. */
+    const wide = createFakeDataverseClient({
+        ...demoEnvironment,
+        attributes: {
+            ...demoEnvironment.attributes,
+            contact: [
+                ...(demoEnvironment.attributes.contact ?? []),
+                A.choice(
+                    "new_branche",
+                    "Branche",
+                    Array.from({ length: 40 }, (_, i): [number, string] => [100000000 + i, `Branche ${String(i)}`]),
+                ),
+                ...Array.from({ length: 80 }, (_, i) => A.text(`new_extra${String(i).padStart(2, "0")}`, `Zusatz ${String(i)}`, 50)),
+            ],
+        },
+    });
+
+    it("shows the required columns first and says how many columns there are when it cuts the list", async () => {
+        const { tables } = await describeTables(wide, ["contact"]);
+        const contact = tables[0];
+        expect(contact?.columns).toHaveLength(60);
+        expect(contact?.columnsTruncated).toBe(true);
+        expect(contact?.columnCount).toBeGreaterThan(80);
+        expect(contact?.columns[0]?.name).toBe("lastname");
+    });
+
+    it("narrows the columns by a text found in their logical or display name", async () => {
+        const { tables } = await describeTables(wide, ["contact"], { columns: "zusatz 7" });
+        const contact = tables[0];
+        expect(contact?.columns.map((c) => c.name)).toEqual([
+            "new_extra07",
+            "new_extra70",
+            "new_extra71",
+            "new_extra72",
+            "new_extra73",
+            "new_extra74",
+            "new_extra75",
+            "new_extra76",
+            "new_extra77",
+            "new_extra78",
+            "new_extra79",
+        ]);
+        expect(contact?.columnsTruncated).toBe(false);
+        expect(contact?.columnCount).toBe(11);
+        const byLogicalName = await describeTables(wide, ["contact"], { columns: "EMAILADDRESS" });
+        expect(byLogicalName.tables[0]?.columns.map((c) => c.name)).toEqual(["emailaddress1"]);
+    });
+
+    it("lists the first options of a long choice and says how many there are", async () => {
+        const { tables } = await describeTables(wide, ["contact"], { columns: "new_branche" });
+        const branche = tables[0]?.columns[0];
+        expect(branche?.options).toHaveLength(25);
+        expect(branche?.optionCount).toBe(40);
+    });
+
+    it("leaves the short lists of the demo tables whole", async () => {
+        const { tables } = await describeTables(client, ["contact"]);
+        expect(tables[0]).toMatchObject({ columnsTruncated: false });
+        expect(tables[0]?.columns.find((c) => c.name === "gendercode")).not.toHaveProperty("optionCount");
     });
 });
 

@@ -26,6 +26,13 @@ describe("describe", () => {
         const described = await run({ action: "describe", tables: ["contact"] });
         expect(described).toMatchObject({ status: "success", result: { tables: [{ name: "contact" }], unavailable: [] } });
     });
+
+    it("narrows the columns of described tables", async () => {
+        const answer = await run({ action: "describe", tables: ["contact"], columns: "mail" });
+        const contact = (answer as { result: { tables: Array<{ columns: Array<{ name: string }>; columnCount: number }> } }).result.tables[0];
+        expect(contact?.columns.map((c) => c.name).sort()).toEqual(["donotemail", "emailaddress1"]);
+        expect(contact?.columnCount).toBe(2);
+    });
 });
 
 describe("check", () => {
@@ -64,6 +71,7 @@ describe("what the tool refuses", () => {
         ["an unknown action", { action: "delete" }, "describe, check, run"],
         ["a check without a plan", { action: "check" }, "plan"],
         ["tables that are not a list of names", { action: "describe", tables: "contact" }, "tables"],
+        ["a column filter that is not a text", { action: "describe", tables: ["contact"], columns: ["mail"] }, "columns"],
     ])("names what is wrong for %s", async (_what, input, expected) => {
         const answer = await run(input);
         expect(answer.status).toBe("error");
