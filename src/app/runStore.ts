@@ -5,7 +5,8 @@
  */
 import { createStore } from "zustand/vanilla";
 import { createRunId } from "../core/generate";
-import { totalRecords } from "../core/plan";
+import type { TableDetail } from "../core/metadata";
+import { totalRecords, type Scenario } from "../core/plan";
 import type { DataverseWriter } from "../core/ports";
 import { executeRun, type CreatedEvent, type FailureEvent, type RunResult } from "../core/run";
 import type { PlanStore } from "./planStore";
@@ -16,6 +17,8 @@ const RECENT_LIMIT = 50;
 export interface RunState {
     status: "idle" | "running" | "finished";
     runId: string | null;
+    /** The plan and metadata the last run used, so its cleanup still matches after the plan changes. */
+    ran: { scenario: Scenario; tables: Record<string, TableDetail> } | null;
     /** Records the run will create. */
     total: number;
     created: number;
@@ -38,6 +41,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
     return createStore<RunState>()((set, get) => ({
         status: "idle",
         runId: null,
+        ran: null,
         total: 0,
         created: 0,
         failures: [],
@@ -49,7 +53,17 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             const { scenario, tables, seed } = plan.getState();
             const total = totalRecords(scenario);
             controller = new AbortController();
-            set({ status: "running", runId: createRunId(seed), total, created: 0, failures: [], recent: [], result: null, error: null });
+            set({
+                status: "running",
+                runId: createRunId(seed),
+                ran: { scenario, tables },
+                total,
+                created: 0,
+                failures: [],
+                recent: [],
+                result: null,
+                error: null,
+            });
             const running = executeRun(scenario, tables, writer, {
                 seed,
                 now: now(),

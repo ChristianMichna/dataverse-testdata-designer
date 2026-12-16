@@ -48,6 +48,8 @@ describe("cleanup queries", () => {
 
     it("leaves out tables without metadata or without a prefix column", () => {
         const s = addNode(plan(), "salesorder", { x: 0, y: 0 }).scenario;
-        expect(cleanupQueries(s, tables, "ABCDE").map((q) => q.table)).not.toContain("salesorder");
+        const account = tables.account as TableDetail;
+        const withoutText = { ...tables, account: { ...account, columns: account.columns.filter((c) => c.type !== "text") } };
+        expect(cleanupQueries(s, withoutText, "ABCDE").map((q) => q.table)).toEqual(["new_anfrage", "contact"]);
     });
 });

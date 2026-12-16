@@ -20,15 +20,21 @@ export function CleanupPanel({ plan, run, clipboard, tableName }: CleanupPanelPr
     const scenario = useStore(plan, (s) => s.scenario);
     const tables = useStore(plan, (s) => s.tables);
     const lastRunId = useStore(run, (s) => s.runId);
+    const ran = useStore(run, (s) => s.ran);
     const [allRuns, setAllRuns] = useState(false);
-    const [copied, setCopied] = useState<string | null>(null);
-    if (scenario.nodes.length === 0) return <p className="dock-note">Noch keine Karten auf der Fläche.</p>;
+    /** The query last copied, or the one whose copy failed. */
+    const [copy, setCopy] = useState<{ fetchXml: string; ok: boolean } | null>(null);
+    if (scenario.nodes.length === 0 && !ran) return <p className="dock-note">Noch keine Karten auf der Fläche.</p>;
 
-    const runId = allRuns ? null : lastRunId;
-    const queries = cleanupQueries(scenario, tables, runId);
-    const copy = (table: string, fetchXml: string) => {
-        void clipboard.copyText(fetchXml).then(() => setCopied(table));
+    // The last run is cleaned up with the plan it ran, even when the plan has changed since.
+    const queries = !allRuns && ran && lastRunId ? cleanupQueries(ran.scenario, ran.tables, lastRunId) : cleanupQueries(scenario, tables, null);
+    const copyQuery = (fetchXml: string) => {
+        clipboard.copyText(fetchXml).then(
+            () => setCopy({ fetchXml, ok: true }),
+            () => setCopy({ fetchXml, ok: false }),
+        );
     };
+    const copyLabel = (fetchXml: string) => (copy?.fetchXml !== fetchXml ? "Kopieren" : copy.ok ? "Kopiert" : "Kopieren fehlgeschlagen");
 
     return (
         <>
@@ -61,9 +67,9 @@ export function CleanupPanel({ plan, run, clipboard, tableName }: CleanupPanelPr
                                 type="button"
                                 className="btn"
                                 aria-label={`FetchXML für ${tableName(q.table)} kopieren`}
-                                onClick={() => copy(q.table, q.fetchXml)}
+                                onClick={() => copyQuery(q.fetchXml)}
                             >
-                                {copied === q.table ? "Kopiert" : "Kopieren"}
+                                {copyLabel(q.fetchXml)}
                             </button>
                         </div>
                         <pre>{q.fetchXml}</pre>

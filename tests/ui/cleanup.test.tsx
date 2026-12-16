@@ -59,5 +59,19 @@ describe("cleanup tab", () => {
         expect(copied).toEqual([expect.stringContaining(`value="TDG-${runId}-%"`)]);
         await user.click(screen.getByRole("radio", { name: "Alle Läufe" }));
         expect(steps()[0]?.textContent).toContain('value="TDG-%"');
+        expect(within(steps()[0] as HTMLElement).getByRole("button").textContent).toBe("Kopieren");
+    });
+
+    it("keeps the queries of the last run when the plan changes afterwards", async () => {
+        const { user, add, card, openCleanup, steps } = await setup();
+        await add("Kontakt");
+        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await screen.findByText("1 von 1 angelegt");
+        await user.click(within(await card("Kontakt")).getByRole("button", { name: /entfernen/ }));
+        await openCleanup();
+
+        expect(steps().map((li) => within(li).getByRole("heading").textContent)).toEqual(["1. Kontakt"]);
     });
 });
