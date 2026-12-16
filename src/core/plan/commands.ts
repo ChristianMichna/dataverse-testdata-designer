@@ -219,3 +219,48 @@ export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly
         return edge ? [{ column, lookup: null, required: false, candidates: [], current: edge }] : [];
     });
 }
+
+/** Cards taken off a plan to put them on it again, here or later: their settings and the lookups they hold. */
+export interface CardClip {
+    nodes: PlanNode[];
+    /** Every edge that starts at a copied card, also those pointing to cards that were not copied. */
+    edges: PlanEdge[];
+}
+
+/** Takes the cards with these ids and the edges that start at them. Ids that no card has are ignored. */
+export function copyCards(scenario: Scenario, nodeIds: readonly string[]): CardClip {
+    const nodes = scenario.nodes.filter((n) => nodeIds.includes(n.id));
+    const copied = new Set(nodes.map((n) => n.id));
+    return { nodes, edges: scenario.edges.filter((e) => copied.has(e.from)) };
+}
+
+/**
+ * Puts the cards of a clip on the plan under new ids, moved by `offset`. Links between the copied cards
+ * point to the copies. A link to a card that was not copied stays if that card is still there (a copied
+ * request still points to the same customer), else it is dropped. Nothing ever points to a copy from
+ * outside, so no cycle can arise. `copies` pairs every original id of the clip with the id of its copy.
+ */
+export function pasteCards(scenario: Scenario, clip: CardClip, offset: Position): { scenario: Scenario; copies: Array<{ from: string; to: string }> } {
+    // nextId only reads the ids, so the copies made so far are listed as bare ids to keep it from handing one out twice.
+    const taken: Array<{ id: string }> = [...scenario.nodes];
+    const copies = clip.nodes.map((node) => {
+        const to = nextId("n", taken);
+        taken.push({ id: to });
+        return { from: node.id, to };
+    });
+    const renamed = new Map(copies.map((c) => [c.from, c.to]));
+    const nodes = clip.nodes.map((n, i) => ({
+        ...n,
+        id: copies[i]?.to ?? n.id,
+        fields: { ...n.fields },
+        position: { x: n.position.x + offset.x, y: n.position.y + offset.y },
+    }));
+    const edges: PlanEdge[] = [...scenario.edges];
+    for (const edge of clip.edges) {
+        const from = renamed.get(edge.from);
+        const to = renamed.get(edge.to) ?? edge.to;
+        const stays = renamed.has(edge.to) || scenario.nodes.some((n) => n.id === edge.to && n.table === edge.targetTable);
+        if (from !== undefined && stays) edges.push({ ...edge, id: nextId("e", edges), from, to });
+    }
+    return { scenario: { ...scenario, nodes: [...scenario.nodes, ...nodes], edges: keepPerParent(edges) }, copies };
+}
