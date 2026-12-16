@@ -8,7 +8,7 @@ import { createRunLogStore } from "../app/runLogStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, SettingsStore } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, LinkOpener, SettingsStore } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
@@ -28,6 +28,8 @@ export interface AppProps {
     clipboard: Clipboard;
     /** The tool's settings; the run log lives there. */
     settings: SettingsStore;
+    /** Opens the records of the run log in the environment. */
+    links: LinkOpener;
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
@@ -35,7 +37,7 @@ export interface AppProps {
     locale: Locale;
 }
 
-export function App({ client, writer, files, clipboard, settings, invocation, hostMode, locale }: AppProps) {
+export function App({ client, writer, files, clipboard, settings, links, invocation, hostMode, locale }: AppProps) {
     const { explorer, plan, run, log, agent } = useMemo(() => {
         const details = createTableDetails(client);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
@@ -98,7 +100,7 @@ export function App({ client, writer, files, clipboard, settings, invocation, ho
                             <PlanBar store={plan} />
                         </div>
                         <Canvas store={plan} displayName={displayName} />
-                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
+                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} links={links} issues={issues} tab={tab} onTab={setTab} />
                     </div>
                 </div>
             </div>

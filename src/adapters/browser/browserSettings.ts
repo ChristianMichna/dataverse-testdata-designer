@@ -11,7 +11,8 @@ export function createBrowserSettings(storage: Pick<Storage, "getItem" | "setIte
             try {
                 return Promise.resolve(JSON.parse(stored) as unknown);
             } catch {
-                return Promise.resolve(undefined);
+                // Rejecting, not pretending the key is empty: the next save would overwrite what is there.
+                return Promise.reject(new Error(`The stored value of ${key} is damaged.`));
             }
         },
         set(key, value) {

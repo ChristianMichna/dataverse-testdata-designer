@@ -2,5 +2,5 @@
 import type { SettingsStore } from "../../core/ports";
 
 export function createPptbSettings(settings: Pick<ToolBoxAPI.SettingsAPI, "get" | "set">): SettingsStore {
-    return { get: (key) => settings.get(key) as Promise<unknown>, set: (key, value) => settings.set(key, value) };
+    return { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value) };
 }

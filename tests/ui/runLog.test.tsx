@@ -10,10 +10,12 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
+import { memoryLinks } from "../support/memoryLinks";
 import { memorySettings } from "../support/memorySettings";
 
 async function setup(settings = memorySettings().settings, writer = createFakeDataverseWriter()) {
     const user = userEvent.setup();
+    const { links, opened } = memoryLinks();
     const view = render(
         <App
             invocation={createNoInvocation()}
@@ -24,6 +26,7 @@ async function setup(settings = memorySettings().settings, writer = createFakeDa
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
             settings={settings}
+            links={links}
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });
@@ -50,7 +53,7 @@ async function setup(settings = memorySettings().settings, writer = createFakeDa
             .filter((item) => item.parentElement === list);
     };
     const openLog = () => user.click(screen.getByRole("tab", { name: /^Letzte Läufe/ }));
-    return { user, writer, view, addContacts, run, entries, openLog };
+    return { user, writer, view, addContacts, run, entries, openLog, opened };
 }
 
 describe("run log tab", () => {
@@ -81,7 +84,71 @@ describe("run log tab", () => {
         const [id, record] = [...writer.records][0] ?? ["", undefined];
         const link = within(entry).getByRole("link", { name: `${String(record?.values.lastname)} in Dynamics öffnen` });
         expect(link.getAttribute("href")).toBe(`https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=${id}`);
-        expect(link.getAttribute("rel")).toContain("noopener");
+    });
+
+    it("opens a record through the host, not by following the link itself", async () => {
+        const { user, addContacts, run, openLog, opened } = await setup();
+        await addContacts(1);
+        await run();
+        await openLog();
+        await user.click(await screen.findByRole("link", { name: /in Dynamics öffnen$/ }));
+        expect(opened).toHaveLength(1);
+        expect(opened[0]).toMatch(/^https:\/\/contoso-dev\.crm4\.dynamics\.com\/main\.aspx\?pagetype=entityrecord&etn=contact&id=/);
+    });
+
+    it("marks an aborted run", async () => {
+        const writer = createFakeDataverseWriter();
+        const { user, addContacts, openLog } = await setup(memorySettings().settings, writer);
+        await addContacts(8);
+        const release = writer.hold();
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await user.click(await screen.findByRole("button", { name: "Lauf abbrechen" }));
+        release();
+        await screen.findByText("Abgebrochen");
+        await openLog();
+        expect(within((await screen.findAllByRole("button", { name: /^Lauf [2-9A-Z]{5}/ }))[0] as HTMLElement).getByText("Abgebrochen")).toBeTruthy();
+    });
+
+    it("shows an interrupted run of an unknown environment without links, and says how many records are not listed", async () => {
+        const entry = {
+            runId: "ABCDE",
+            at: "2026-12-16T09:00:00.000Z",
+            environment: null,
+            outcome: "error",
+            error: "Out of memory",
+            created: 3,
+            failed: 0,
+            skipped: 0,
+            cards: [
+                {
+                    nodeId: "n1",
+                    table: "contact",
+                    alias: null,
+                    status: null,
+                    createdCount: 3,
+                    created: [{ number: 1, id: "id-1", name: "TDG-ABCDE-Test" }],
+                    failed: [],
+                    skipped: 0,
+                },
+            ],
+        };
+        const { openLog } = await setup(memorySettings({ runLog: [entry] }).settings);
+        await openLog();
+        const head = await screen.findByRole("button", { name: /^Lauf ABCDE/ });
+        expect(head.textContent).toContain("Umgebung unbekannt");
+        expect(head.textContent).toContain("Unterbrochen");
+        expect(screen.getByText("Der Lauf wurde unterbrochen: Out of memory")).toBeTruthy();
+        expect(screen.getByText("TDG-ABCDE-Test")).toBeTruthy();
+        expect(screen.queryByRole("link")).toBeNull();
+        expect(screen.getByText("und 2 weitere")).toBeTruthy();
+    });
+
+    it("tells when the saved runs could not be read", async () => {
+        const unreadable = { get: () => Promise.reject(new Error("Gesperrt")), set: () => Promise.resolve() };
+        const { openLog } = await setup(unreadable);
+        await openLog();
+        expect((await screen.findByRole("alert")).textContent).toContain("konnten nicht gelesen werden");
     });
 
     it("lists the newest run first, opened, and opens an older one on request", async () => {

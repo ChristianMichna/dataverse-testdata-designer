@@ -9,6 +9,7 @@ import { App } from "../../src/ui/App";
 import type { Locale } from "../../src/ui/i18n";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
+import { memoryLinks } from "../support/memoryLinks";
 import { memorySettings } from "../support/memorySettings";
 
 async function setup(locale: Locale) {
@@ -24,6 +25,7 @@ async function setup(locale: Locale) {
             files={saved.files}
             clipboard={memoryClipboard().clipboard}
             settings={memorySettings().settings}
+            links={memoryLinks().links}
         />,
     );
     // The fake environment's table names are environment data and stay German in both languages.

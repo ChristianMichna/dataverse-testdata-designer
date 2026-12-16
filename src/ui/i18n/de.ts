@@ -173,6 +173,7 @@ export const de: Messages = {
         status: (status) => `Status: ${status}`,
         openRecord: (name) => `${name} in Dynamics öffnen`,
         more: (n) => `und ${n} weitere`,
+        loadFailed: (reason) => `Die gespeicherten Läufe konnten nicht gelesen werden; neue Läufe stehen nur in dieser Sitzung: ${reason}`,
         saveFailed: (reason) => `Das Laufprotokoll konnte nicht gespeichert werden und ist nach einem Neustart weg: ${reason}`,
     },
     agent: {

@@ -63,6 +63,11 @@ export interface SettingsStore {
     set(key: string, value: unknown): Promise<void>;
 }
 
+/** Opens a web address for the user, in the browser the host uses for the environment's connection. */
+export interface LinkOpener {
+    open(url: string): Promise<void>;
+}
+
 /** The system clipboard, e.g. for the cleanup FetchXML. */
 export interface Clipboard {
     copyText(text: string): Promise<void>;

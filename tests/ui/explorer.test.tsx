@@ -12,6 +12,7 @@ import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironmen
 import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
+import { memoryLinks } from "../support/memoryLinks";
 import { memorySettings } from "../support/memorySettings";
 import { memoryClipboard } from "../support/memoryClipboard";
 
@@ -27,6 +28,7 @@ async function renderApp(client: DataverseClient = createFakeDataverseClient(), 
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
             settings={memorySettings().settings}
+            links={memoryLinks().links}
         />,
     );
     const list = await screen.findByRole("list", { name: "Tabellen" });
@@ -94,6 +96,7 @@ describe("table explorer", () => {
                 files={memoryFiles().files}
                 clipboard={memoryClipboard().clipboard}
                 settings={memorySettings().settings}
+                links={memoryLinks().links}
             />,
         );
         const alert = await screen.findByRole("alert");
@@ -116,6 +119,7 @@ describe("table explorer", () => {
                 files={memoryFiles().files}
                 clipboard={memoryClipboard().clipboard}
                 settings={memorySettings().settings}
+                links={memoryLinks().links}
             />,
         );
         expect((await screen.findByRole("status")).textContent).toContain("Keine Verbindung ausgewählt");

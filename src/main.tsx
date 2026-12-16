@@ -11,6 +11,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserClipboard } from "./adapters/browser/browserClipboard";
 import { createNoInvocation } from "./adapters/browser/noInvocation";
+import { createBrowserLinks } from "./adapters/browser/browserLinks";
 import { createBrowserSettings } from "./adapters/browser/browserSettings";
 import { createBrowserFileStore } from "./adapters/browser/browserFileStore";
 import { createFakeDataverseClient } from "./adapters/fake/fakeDataverseClient";
@@ -18,6 +19,7 @@ import { createFakeDataverseWriter } from "./adapters/fake/fakeDataverseWriter";
 import { createPptbDataverseClient, createPptbDataverseWriter, hasPptbHost, pptbThemeMode } from "./adapters/pptb/pptbDataverseClient";
 import { createPptbInvocation } from "./adapters/pptb/pptbInvocation";
 import { createPptbClipboard } from "./adapters/pptb/pptbClipboard";
+import { createPptbLinks } from "./adapters/pptb/pptbLinks";
 import { createPptbSettings } from "./adapters/pptb/pptbSettings";
 import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
 import { App } from "./ui/App";
@@ -34,6 +36,7 @@ async function start() {
     const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem, CATALOGS[locale].fileDialogs) : createBrowserFileStore();
     const clipboard = inPptb ? createPptbClipboard(window.toolboxAPI.utils) : createBrowserClipboard();
     const settings = inPptb ? createPptbSettings(window.toolboxAPI.settings) : createBrowserSettings();
+    const links = inPptb ? createPptbLinks(window.toolboxAPI.utils) : createBrowserLinks();
     const invocation = inPptb ? createPptbInvocation(window.toolboxAPI.invocation) : createNoInvocation();
     const hostMode = await pptbThemeMode();
     const root = document.getElementById("root");
@@ -47,6 +50,7 @@ async function start() {
                 files={files}
                 clipboard={clipboard}
                 settings={settings}
+                links={links}
                 hostMode={hostMode}
                 locale={locale}
             />

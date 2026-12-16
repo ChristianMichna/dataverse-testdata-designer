@@ -10,6 +10,7 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
+import { memoryLinks } from "../support/memoryLinks";
 import { memorySettings } from "../support/memorySettings";
 import { memoryClipboard } from "../support/memoryClipboard";
 
@@ -25,6 +26,7 @@ async function pickTable(name: string, client: DataverseClient = createFakeDatav
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
             settings={memorySettings().settings}
+            links={memoryLinks().links}
         />,
     );
     const list = await screen.findByRole("list", { name: "Tabellen" });
@@ -58,6 +60,7 @@ describe("fields dock", () => {
                 files={memoryFiles().files}
                 clipboard={memoryClipboard().clipboard}
                 settings={memorySettings().settings}
+                links={memoryLinks().links}
             />,
         );
         expect(await screen.findByText("Wähle links eine Tabelle, um ihre Felder zu sehen.")).toBeTruthy();

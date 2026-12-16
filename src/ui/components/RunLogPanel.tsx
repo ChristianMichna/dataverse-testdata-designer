@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useStore } from "zustand";
 import type { RunLogStore } from "../../app/runLogStore";
+import type { LinkOpener } from "../../core/ports";
 import { recordLink, type RunLogEntry } from "../../core/run";
 import { cardLabels } from "../cardLabels";
 import { useMessages } from "../i18n/useMessages";
@@ -8,6 +9,7 @@ import { Icon } from "./Icon";
 
 interface RunLogPanelProps {
     log: RunLogStore;
+    links: LinkOpener;
     tableName: (table: string) => string;
 }
 
@@ -15,16 +17,22 @@ interface RunLogPanelProps {
  * The tab "Letzte Läufe": every run with the records it created per card, each with a link to its
  * form in the environment the run wrote to. The newest run starts open, older ones open on request.
  */
-export function RunLogPanel({ log, tableName }: RunLogPanelProps) {
+export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
     const m = useMessages();
     const entries = useStore(log, (s) => s.entries);
     const saveError = useStore(log, (s) => s.saveError);
+    const loadError = useStore(log, (s) => s.loadError);
     /** Runs the user opened or closed; every other run follows the default (only the newest is open). */
     const [toggled, setToggled] = useState<Record<string, boolean>>({});
-    if (entries.length === 0 && !saveError) return <p className="dock-note">{m.runLog.empty}</p>;
+    if (entries.length === 0 && !saveError && !loadError) return <p className="dock-note">{m.runLog.empty}</p>;
 
     return (
         <div className="fields-scroll">
+            {loadError && (
+                <p className="dock-note" role="alert">
+                    {m.runLog.loadFailed(loadError)}
+                </p>
+            )}
             {saveError && (
                 <p className="dock-note" role="alert">
                     {m.runLog.saveFailed(saveError)}
@@ -36,7 +44,7 @@ export function RunLogPanel({ log, tableName }: RunLogPanelProps) {
                     return (
                         <li key={entry.runId}>
                             <RunLogHead entry={entry} open={open} onToggle={() => setToggled({ ...toggled, [entry.runId]: !open })} />
-                            {open && <RunLogBody entry={entry} tableName={tableName} />}
+                            {open && <RunLogBody entry={entry} links={links} tableName={tableName} />}
                         </li>
                     );
                 })}
@@ -64,7 +72,7 @@ function RunLogHead({ entry, open, onToggle }: { entry: RunLogEntry; open: boole
     );
 }
 
-function RunLogBody({ entry, tableName }: { entry: RunLogEntry; tableName: (table: string) => string }) {
+function RunLogBody({ entry, links, tableName }: { entry: RunLogEntry; links: LinkOpener; tableName: (table: string) => string }) {
     const messages = useMessages();
     const m = messages.runLog;
     const labels = cardLabels({ nodes: entry.cards.map((c) => ({ id: c.nodeId, table: c.table, alias: c.alias })) }, tableName);
@@ -108,8 +116,11 @@ function RunLogBody({ entry, tableName }: { entry: RunLogEntry; tableName: (tabl
                                         {entry.environment ? (
                                             <a
                                                 href={recordLink(entry.environment.url, card.table, record.id)}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
+                                                onClick={(event) => {
+                                                    // The host opens it in the browser profile of the connection; a bare link would not.
+                                                    event.preventDefault();
+                                                    if (entry.environment) void links.open(recordLink(entry.environment.url, card.table, record.id));
+                                                }}
                                                 aria-label={m.openRecord(name)}
                                             >
                                                 {name}

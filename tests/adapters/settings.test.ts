@@ -25,8 +25,8 @@ describe("browser settings", () => {
         expect(await settings.get("other")).toBeUndefined();
     });
 
-    it("treats a damaged value as missing and rejects when the storage is full", async () => {
-        expect(await createBrowserSettings(storage({ "tdg:runLog": "{oops" })).get("runLog")).toBeUndefined();
+    it("rejects a damaged value and a full storage instead of passing them off as empty", async () => {
+        await expect(createBrowserSettings(storage({ "tdg:runLog": "{oops" })).get("runLog")).rejects.toThrow("damaged");
         await expect(createBrowserSettings(storage({}, true)).set("runLog", [])).rejects.toThrow("Quota exceeded");
     });
 });

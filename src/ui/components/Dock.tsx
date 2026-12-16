@@ -4,7 +4,7 @@ import type { PlanStore } from "../../app/planStore";
 import type { RunLogStore } from "../../app/runLogStore";
 import type { RunStore } from "../../app/runStore";
 import type { Issue } from "../../core/plan";
-import type { Clipboard } from "../../core/ports";
+import type { Clipboard, LinkOpener } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { useMessages } from "../i18n/useMessages";
 import { FieldsPanel } from "./FieldsPanel";
@@ -22,6 +22,7 @@ interface DockProps {
     run: RunStore;
     log: RunLogStore;
     clipboard: Clipboard;
+    links: LinkOpener;
     issues: Issue[];
     tab: DockTab;
     onTab: (tab: DockTab) => void;
@@ -30,7 +31,7 @@ interface DockProps {
 /**
  * The bottom dock with its tabs. Counts are plain text, the name of the card or table sits on the right.
  */
-export function Dock({ store, plan, run, log, clipboard, issues, tab, onTab }: DockProps) {
+export function Dock({ store, plan, run, log, clipboard, links, issues, tab, onTab }: DockProps) {
     const m = useMessages().dock;
     const detail = useStore(store, (s) => s.detail);
     const catalog = useStore(store, (s) => s.catalog);
@@ -86,7 +87,7 @@ export function Dock({ store, plan, run, log, clipboard, issues, tab, onTab }: D
                 )}
                 {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
                 {tab === "run" && <RunPanel run={run} labels={labels} />}
-                {tab === "runlog" && <RunLogPanel log={log} tableName={tableName} />}
+                {tab === "runlog" && <RunLogPanel log={log} links={links} tableName={tableName} />}
                 {tab === "cleanup" && <CleanupPanel plan={plan} run={run} clipboard={clipboard} tableName={tableName} />}
             </div>
         </section>

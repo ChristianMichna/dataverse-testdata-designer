@@ -169,7 +169,7 @@ describe("run log", () => {
         await run.getState().start();
         await log.getState().flush();
         expect(writes).toEqual([]);
-        expect(log.getState()).toMatchObject({ saveError: "Settings are locked." });
+        expect(log.getState()).toMatchObject({ loadError: "Settings are locked.", saveError: null });
         expect(log.getState().entries).toHaveLength(1);
 
         readable = true;
@@ -184,7 +184,7 @@ describe("run log", () => {
                 .map((e) => e.runId),
         ]);
         expect(log.getState().entries).toHaveLength(3);
-        expect(log.getState().saveError).toBeNull();
+        expect(log.getState()).toMatchObject({ loadError: null, saveError: null });
     });
 
     it("names the environment the run started in, even when the connection changes during the run", async () => {
@@ -222,6 +222,24 @@ describe("run log", () => {
         ];
         expect(parseRunLog(stored).map((e) => e.runId)).toEqual([good.runId]);
         expect(parseRunLog("nope")).toEqual([]);
+    });
+
+    it("logs a run that broke off with an error as interrupted, with what it had created", async () => {
+        const { plan, run, log } = await setup();
+        await plan.getState().addTable("contact");
+        const { scenario, tables } = plan.getState();
+        // The executor itself fails after one record was created (not a record failing, which the run reports);
+        // the fake writer cannot make it throw, so the run store is put into that state directly.
+        run.setState({
+            status: "running",
+            runId: "ABCDE",
+            startedAt: now,
+            ran: { scenario, tables },
+            records: [{ nodeId: "n1", number: 1, name: "TDG-ABCDE-Test", outcome: "created", id: "id-1" }],
+        });
+        run.setState({ status: "finished", error: "Out of memory", result: null });
+        await log.getState().flush();
+        expect(log.getState().entries[0]).toMatchObject({ runId: "ABCDE", outcome: "error", error: "Out of memory", created: 1 });
     });
 
     it("links a record to its form in the environment", () => {

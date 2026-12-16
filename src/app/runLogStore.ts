@@ -6,8 +6,7 @@
  */
 import { createStore } from "zustand/vanilla";
 import { addRunLogEntry, buildRunLogEntry, parseRunLog, RUN_LOG_LIMIT, type RunLogEntry } from "../core/run";
-import type { EnvironmentInfo } from "../core/ports";
-import type { DataverseClient, SettingsStore } from "../core/ports";
+import type { DataverseClient, EnvironmentInfo, SettingsStore } from "../core/ports";
 import type { RunState, RunStore } from "./runStore";
 
 const SETTINGS_KEY = "runLog";
@@ -15,8 +14,10 @@ const SETTINGS_KEY = "runLog";
 export interface RunLogState {
     /** Newest first. */
     entries: RunLogEntry[];
-    /** Why the log could not be saved or read, or null. */
+    /** Why the last save failed, or null. */
     saveError: string | null;
+    /** Why the saved runs could not be read, or null. */
+    loadError: string | null;
     /** Reads the saved runs once; later calls wait for the first. */
     load(): Promise<void>;
     /**
@@ -53,13 +54,25 @@ export function createRunLogStore({ settings, client, run }: RunLogDeps) {
                     // Runs added to the log of this session before the saved ones could be read stay first.
                     const session = get().entries;
                     const saved = parseRunLog(stored).filter((e) => !session.some((s) => s.runId === e.runId));
-                    set({ entries: [...session, ...saved].slice(0, RUN_LOG_LIMIT), saveError: null });
+                    set({ entries: [...session, ...saved].slice(0, RUN_LOG_LIMIT), loadError: null });
                 },
                 (reason: unknown) => {
                     unreadable = true;
-                    set({ saveError: errorText(reason) });
+                    set({ loadError: errorText(reason) });
                 },
             );
+        }
+
+        /**
+         * Saving writes the whole log, so it must not start from a log that could not be read. Every save therefore
+         * reads again first while the log is unreadable; it returns false when it still cannot be read.
+         */
+        async function ensureReadable(): Promise<boolean> {
+            if (unreadable) {
+                loading = read();
+                await loading;
+            }
+            return !unreadable;
         }
 
         /** Adds the run as the run store held it when it finished. */
@@ -69,11 +82,7 @@ export function createRunLogStore({ settings, client, run }: RunLogDeps) {
                 await get().load();
                 const entry = buildRunLogEntry({ runId, at: startedAt, environment: await runEnvironment, ...ran, created: records, failures, result, error });
                 set({ entries: addRunLogEntry(get().entries, entry) });
-                if (unreadable) {
-                    loading = read();
-                    await loading;
-                }
-                if (unreadable) return;
+                if (!(await ensureReadable())) return;
                 await settings.set(SETTINGS_KEY, get().entries);
                 set({ saveError: null });
             } catch (reason) {
@@ -92,6 +101,7 @@ export function createRunLogStore({ settings, client, run }: RunLogDeps) {
         return {
             entries: [],
             saveError: null,
+            loadError: null,
             load() {
                 loading ??= read();
                 return loading;

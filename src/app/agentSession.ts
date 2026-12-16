@@ -38,6 +38,19 @@ interface AgentSessionDeps {
     now: () => Date;
 }
 
+/** Resolves when `work` does or after `ms`, whichever comes first, and leaves no timer behind. */
+async function atMost(work: Promise<void>, ms: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+    });
+    try {
+        await Promise.race([work, timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The props of App must stay the same for the life of the tool window: a second session would launch again. */
@@ -69,8 +82,7 @@ export function createAgentSession({ host, plan, run, log, logWaitMs = 5000, cli
                     return;
                 }
                 const finished = runAnswer({ scenario: ran.scenario, tables: ran.tables, runId, result, created: records, failures, error });
-                const timeout = new Promise<void>((resolve) => setTimeout(resolve, logWaitMs));
-                void Promise.race([log.getState().flush(), timeout]).then(() => answer(finished));
+                void atMost(log.getState().flush(), logWaitMs).then(() => answer(finished));
             });
         }
 

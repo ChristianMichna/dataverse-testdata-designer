@@ -181,6 +181,7 @@ export const en = {
         status: (status: string) => `Status: ${status}`,
         openRecord: (name: string) => `Open ${name} in Dynamics`,
         more: (n: number) => `and ${n} more`,
+        loadFailed: (reason: string) => `The saved runs could not be read; new runs are listed for this session only: ${reason}`,
         saveFailed: (reason: string) => `The run log could not be saved and will be gone after a restart: ${reason}`,
     },
     agent: {
