@@ -3,7 +3,9 @@
  * and the plan being designed. Saving is explicit: the plan on the canvas changes the library only when the user
  * saves. Every change reads the stored library again, changes the one entry and writes the library back, so two
  * tool windows open at once do not overwrite each other's collections. A library that cannot be read is never
- * overwritten, and entries the tool cannot read are written back as they were.
+ * overwritten, and entries the tool cannot read are written back as they were. Saving an entry that another window
+ * changed meanwhile overwrites that one entry (last write wins). Known gap: a plan loaded by an import or an AI proposal
+ * while a save is being written is not queued, so the save may mark it as its entry (the "Changed" badge shows it).
  */
 import { createStore } from "zustand/vanilla";
 import { buildLibrary, LIBRARY_LIMIT, parseLibrary, planCollection, removeEntry, upsertEntry, type LibraryEntry, type ParsedLibrary } from "../core/library";
