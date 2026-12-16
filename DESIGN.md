@@ -66,9 +66,9 @@ components:
 ## Overview
 
 "Werkbank Kompakt": a workbench on warm paper. Angular, gridded, dense and calm, made for experts who spend hours in
-it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout L03: table explorer on the
-left, canvas in the centre, a bottom dock with tabs (Felder, Probleme, Datenvorschau, Lauf, Aufräumen). The explorer's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
-double-click for the default). There is no right-hand inspector; record count and status are edited directly on the card. The header stays quiet: environment
+it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout (mockup V1, chosen 2026-12-16): table explorer on the
+left, canvas in the centre, an inspector on the right over the full height, a bottom dock under the canvas with tabs (Felder, Probleme, Datenvorschau, Lauf, Aufräumen). The explorer's and the inspector's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
+double-click for the default), and all three areas collapse to a rail (Ctrl+B explorer, Ctrl+Alt+B inspector, Ctrl+J dock). The inspector edits the selected card: count, canvas name, status, lookups and fields. The card on the canvas is the overview and has no inputs. The header stays quiet: environment
 stage and name, plan actions, one primary action ("Lauf starten").
 
 These tokens describe the light theme "Werkbank". The dark theme "Werkbank Abend" maps the same roles in
@@ -116,16 +116,19 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 
 ## Components
 
-- **Node card:** heading (display name), mono logical name. A recessed control strip follows with what is not a
-  column of the record: the count as an outlined multiplier badge ("×3 per Account", with a tooltip), the card label
-  (only a canvas name, never written to Dataverse) and the target status. Below, under the heading "Columns of each
-  record": lookup rows (a bound row reads "Lookup → card" with its port on the left
-  edge; an opened but unbound row is an open socket with a hollow port and a dropdown to choose the card), field rows
-  (name, compact value editor, remove) and two dashed "Add lookup" / "Add field" dropdowns. While a connection is
+- **Node card (overview, no inputs):** heading (display name or canvas label), mono logical name, the count as an
+  outlined multiplier badge ("×3 per Account", with a tooltip) and the remove button. Below, under the label "Columns of each
+  record", one row per lookup and per column the user chose: name and value in mono, or "automatic" / "not bound" in
+  muted italic. A bound lookup row reads "→ card" with its port on the left edge; an unbound row is an open socket with
+  a hollow port. A recessed footer shows the status the records end in, when one was chosen. While a connection is
   dragged, rows and cards that take it show the accent tint with a dashed accent outline and become one big drop
   target; the others step back to 0.75 opacity (never lower: text stays AA). The selected card keeps the accent
   border and hard shadow, which nothing else uses. Several cards can be selected (Ctrl+click, Shift+drag a box, Ctrl+A);
   Ctrl+C, Ctrl+V (at the mouse) and Ctrl+D copy them with the links among them and their links to cards that stay.
+- **Inspector:** the editor of the selected card (the last one when several are selected, with a note): title and
+  remove, then count, canvas label and status, then "Lookups" (a bound row shows "→ card" and a remove button; an
+  open row has a dropdown of the cards that fit; a dashed "Add lookup" dropdown) and "Fields" (name, compact value
+  editor, remove; a dashed "Add field" dropdown). Empty state: one line asking to select a card.
 - **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
 - **Links on the canvas:** 2px in `muted`, `ink` for per-parent links, `accent` and 3px on hover and keyboard focus,
   an arrowhead (always `muted`, unaffected by hover, scales with the cards) at the card the lookup points to. They must keep 3:1 against the canvas in every theme (theme test).
@@ -140,4 +143,4 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 - Do keep UI copy short and concrete in both languages ("Lauf starten" / "Start run", "Erneut laden" / "Reload").
 - Don't add rounded corners, soft shadows, gradients or decorative illustrations.
 - Don't use the accent for decoration; it marks action, selection and problems only.
-- Don't add a right-hand inspector or crowd the header with status information.
+- Don't crowd the header with status information, and don't put inputs back on the cards: they are the overview, the inspector edits.

@@ -1,0 +1,270 @@
+import { useEffect, useRef } from "react";
+import { useStore } from "zustand";
+import type { PlanStore } from "../../app/planStore";
+import { MAX_COUNT, MIN_COUNT } from "../../core/plan";
+import { addableOf, cardModel } from "../cardModel";
+import { useMessages } from "../i18n/useMessages";
+import { useCollapseFocus } from "../useCollapseFocus";
+import { DraftInput } from "./DraftInput";
+import { FieldValue } from "./FieldValue";
+import { Icon } from "./Icon";
+import { Select } from "./Select";
+
+const NONE: readonly string[] = [];
+
+interface InspectorProps {
+    plan: PlanStore;
+    /** Card labels by node id, for the lookup targets. */
+    labels: Record<string, string>;
+    /** The display name of a table, for hints that name the tables a lookup can point to. */
+    displayName: (table: string) => string;
+    /** False collapses the inspector to a narrow rail with a button to open it. */
+    open: boolean;
+    onToggle: () => void;
+}
+
+/**
+ * Where the selected card is edited: how many records, its canvas name, the status they end in, its lookups and
+ * its columns. The card on the canvas only shows the result, so the canvas stays a readable overview.
+ */
+export function Inspector({ plan, labels, displayName, open, onToggle }: InspectorProps) {
+    const messages = useMessages();
+    const m = messages.card;
+    const t = messages.inspector;
+    const layout = messages.layout;
+    const scenario = useStore(plan, (s) => s.scenario);
+    const selected = useStore(plan, (s) => s.selected);
+    const selection = useStore(plan, (s) => s.selection);
+    const node = scenario.nodes.find((n) => n.id === selected);
+    const table = useStore(plan, (s) => (node ? s.tables[node.table] : undefined));
+    const failed = useStore(plan, (s) => (node ? s.failedTables.includes(node.table) : false));
+    const shown = useStore(plan, (s) => (node ? s.shownLookups[node.id] : undefined)) ?? NONE;
+
+    const root = useRef<HTMLElement>(null);
+    const rail = useRef<HTMLButtonElement>(null);
+    const hide = useRef<HTMLButtonElement>(null);
+    useCollapseFocus(open, rail, hide);
+    // Where the focus goes after the next render: a row that was just added, or an add list after a removal.
+    const focusNext = useRef<string | null>(null);
+    useEffect(() => {
+        const selector = focusNext.current;
+        focusNext.current = null;
+        if (selector) root.current?.querySelector<HTMLElement>(selector)?.focus();
+    });
+
+    if (!open) {
+        return (
+            <aside className="inspector-rail nokey" aria-label={t.label}>
+                <button ref={rail} type="button" className="icon-btn" aria-label={layout.showInspector} title={layout.showInspector} onClick={onToggle}>
+                    <Icon name="panelRight" size={16} />
+                </button>
+            </aside>
+        );
+    }
+
+    const state = plan.getState();
+    const model = node && cardModel(scenario, node, table, shown);
+    const addable = node && model && addableOf(node, table, model.rows);
+    const perParent = node && scenario.edges.find((e) => e.from === node.id && e.mode === "perParent");
+    const id = node?.id ?? "";
+
+    // "nokey": React Flow ignores keys typed in inputs and selects; without it Backspace on a button in here would delete the selected card.
+    return (
+        <aside ref={root} className="inspector nokey" aria-label={t.label}>
+            <div className="inspector-head">
+                <h2 className="label">{t.label}</h2>
+                <button ref={hide} type="button" className="icon-btn" aria-label={layout.hideInspector} title={layout.hideInspector} onClick={onToggle}>
+                    <Icon name="panelRight" size={16} />
+                </button>
+            </div>
+            {!node || !model || !addable ? (
+                <p className="inspector-note">{t.empty}</p>
+            ) : (
+                <div className="inspector-body" key={node.id}>
+                    {selection.length > 1 && <p className="inspector-note">{t.several(labels[node.id] ?? node.table, selection.length)}</p>}
+                    <div className="inspector-title">
+                        <div>
+                            <p className="card-name">{labels[node.id] ?? node.table}</p>
+                            <p className="card-logical">{node.table}</p>
+                        </div>
+                        <button type="button" className="icon-btn" aria-label={m.remove} title={m.remove} onClick={() => state.remove(id)}>
+                            <Icon name="close" size={14} />
+                        </button>
+                    </div>
+                    {/* How the card behaves, not columns of the record: how many records, what the card is called, the status they end in. */}
+                    <div className="inspector-controls">
+                        <label className="inspector-row" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
+                            <span>{m.count}</span>
+                            <span className="inspector-count">
+                                <DraftInput
+                                    type="number"
+                                    className="field-input card-count"
+                                    aria-label={m.count}
+                                    min={MIN_COUNT}
+                                    max={MAX_COUNT}
+                                    value={String(node.count)}
+                                    onCommit={(count) => state.setCount(id, Number(count))}
+                                />
+                                <span className="inspector-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal}</span>
+                            </span>
+                        </label>
+                        <label className="inspector-row" title={m.nameTitle}>
+                            <span>{m.nameRow}</span>
+                            <DraftInput
+                                className="field-input"
+                                aria-label={m.nameLabel}
+                                placeholder={displayName(node.table)}
+                                value={node.alias ?? ""}
+                                onCommit={(alias) => state.setAlias(id, alias)}
+                            />
+                        </label>
+                        {model.statuses.length > 0 && (
+                            <div className="inspector-row" title={m.statusTitle}>
+                                <span>{m.status}</span>
+                                <Select
+                                    className="field-input"
+                                    label={m.status}
+                                    value={node.status ? `${node.status.state}|${node.status.reason}` : ""}
+                                    options={[
+                                        { value: "", label: m.statusDefault },
+                                        ...model.statuses.map((c) => ({ value: `${c.state}|${c.reason}`, label: `${c.stateLabel}: ${c.reasonLabel}` })),
+                                    ]}
+                                    onChange={(next) => {
+                                        const [stateCode = "", reasonCode = ""] = next.split("|");
+                                        state.setStatus(id, next ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
+                                    }}
+                                />
+                            </div>
+                        )}
+                    </div>
+
+                    <h3 className="inspector-section">{t.lookups}</h3>
+                    {failed && <p className="inspector-note">{m.lookupsFailed}</p>}
+                    {model.rows.length > 0 && (
+                        <ul className="inspector-list" aria-label={m.lookupsLabel}>
+                            {model.rows.map((row) => {
+                                const name = row.lookup?.displayName ?? row.column;
+                                const unknown = table?.lookups !== undefined && row.lookup === null;
+                                const edge = row.current;
+                                return (
+                                    <li key={row.column} data-lookup={row.column} className="inspector-item">
+                                        <span className="inspector-name" title={name}>
+                                            {name}
+                                        </span>{" "}
+                                        {edge ? (
+                                            <span className="inspector-value">
+                                                → {labels[edge.to]}
+                                                {edge.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
+                                            </span>
+                                        ) : row.candidates.length > 0 ? (
+                                            <Select
+                                                className="field-input"
+                                                label={m.pickTarget(name)}
+                                                value=""
+                                                options={[
+                                                    { value: "", label: m.pickTargetPlaceholder },
+                                                    ...row.candidates.map((target) => ({ value: target.id, label: labels[target.id] ?? target.table })),
+                                                ]}
+                                                onChange={(to) => state.connect(id, row.column, to)}
+                                            />
+                                        ) : (
+                                            <span className="lookup-hint">
+                                                {m.needCard(row.lookup?.targets.map((target) => displayName(target.table)).join(", ") ?? "")}
+                                            </span>
+                                        )}
+                                        {unknown && (
+                                            <span className="lookup-unknown" title={m.unknownLookupTitle}>
+                                                {m.unknownLookup}
+                                            </span>
+                                        )}
+                                        {/* A required lookup that is empty stays: it is unbound, never closed. */}
+                                        {(edge || !row.required) && (
+                                            <button
+                                                type="button"
+                                                className="icon-btn"
+                                                aria-label={m.unlink(name)}
+                                                title={m.unlinkTitle}
+                                                onClick={() => {
+                                                    focusNext.current =
+                                                        edge && row.required ? `[data-lookup="${row.column}"] button` : "button.card-add-lookup";
+                                                    state.hideLookup(id, row.column);
+                                                }}
+                                            >
+                                                <Icon name="close" size={12} />
+                                            </button>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                    {addable.lookups.length > 0 && (
+                        <Select
+                            className="card-add card-add-lookup"
+                            label={m.addLookup}
+                            value=""
+                            options={[{ value: "", label: m.addLookupPlaceholder }, ...addable.lookups.map((l) => ({ value: l.column, label: l.displayName }))]}
+                            onChange={(column) => {
+                                focusNext.current = `[data-lookup="${column}"] button`;
+                                state.showLookup(id, column);
+                            }}
+                        />
+                    )}
+
+                    <h3 className="inspector-section">{t.fields}</h3>
+                    {model.fieldRows.length > 0 && (
+                        <ul className="inspector-list" aria-label={m.fieldsLabel}>
+                            {model.fieldRows.map(({ name, column }) => (
+                                <li key={name} data-field={name} className="inspector-item">
+                                    <span className="inspector-name" title={name}>
+                                        {column?.displayName ?? name}
+                                    </span>
+                                    {column ? (
+                                        <FieldValue
+                                            column={column}
+                                            setting={node.fields[name]}
+                                            className="field-input"
+                                            // Emptying the value of a field on the card keeps the field and lets the generator fill it.
+                                            onChange={(setting) => state.setField(id, name, setting ?? { kind: "generated" })}
+                                        />
+                                    ) : (
+                                        <span className="lookup-unknown" title={m.unknownLookupTitle}>
+                                            {m.unknownLookup}
+                                        </span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="icon-btn"
+                                        aria-label={m.removeField(column?.displayName ?? name)}
+                                        title={m.removeFieldTitle}
+                                        onClick={() => {
+                                            focusNext.current = "button.card-add-field";
+                                            state.setField(id, name, null);
+                                        }}
+                                    >
+                                        <Icon name="close" size={12} />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {addable.fields.length > 0 && (
+                        <Select
+                            className="card-add card-add-field"
+                            label={m.addField}
+                            value=""
+                            options={[
+                                { value: "", label: m.addFieldPlaceholder },
+                                ...addable.fields.map((c) => ({ value: c.logicalName, label: `${c.displayName} (${c.logicalName})` })),
+                            ]}
+                            onChange={(column) => {
+                                focusNext.current = `[data-field="${column}"] input, [data-field="${column}"] button`;
+                                state.setField(id, column, { kind: "generated" });
+                            }}
+                        />
+                    )}
+                </div>
+            )}
+        </aside>
+    );
+}

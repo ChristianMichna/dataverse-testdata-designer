@@ -9,6 +9,7 @@ const PATHS = {
     settings: "M3 6h14M3 10h14M3 14h14M7 4v4M13 8v4M9 12v4",
     close: "M5 5l10 10M15 5L5 15",
     panelLeft: "M3 4h14v12H3zM8 4v12",
+    panelRight: "M3 4h14v12H3zM12 4v12",
     panelBottom: "M3 4h14v12H3zM3 12h14",
     alert: "M10 3l8 14H2zM10 8v4M10 14v1",
 } as const;

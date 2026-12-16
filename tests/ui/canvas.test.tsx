@@ -15,6 +15,7 @@ import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { bindLookup, openLookup } from "../support/lookups";
+import { editCard } from "../support/inspector";
 import { pick } from "../support/pick";
 
 const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
@@ -59,9 +60,9 @@ describe("canvas", () => {
     });
 
     it("sets how many records a card creates", async () => {
-        const { user, add, card, saved } = await setup();
+        const { user, add, saved } = await setup();
         await add("Kontakt");
-        const count = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        const count = within(await editCard(user, "Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(count);
         await user.type(count, "12");
         await user.tab();
@@ -70,9 +71,9 @@ describe("canvas", () => {
     });
 
     it("puts a refused count back to what the plan holds", async () => {
-        const { user, add, card } = await setup();
+        const { user, add } = await setup();
         await add("Kontakt");
-        const count = within(await card("Kontakt")).getByRole<HTMLInputElement>("spinbutton", { name: "Anzahl" });
+        const count = within(await editCard(user, "Kontakt")).getByRole<HTMLInputElement>("spinbutton", { name: "Anzahl" });
         await user.clear(count);
         await user.type(count, "0");
         await user.tab();
@@ -91,7 +92,7 @@ describe("canvas", () => {
         await add("Kontakt");
         await add("Kontakt");
         await add("Anfrage");
-        const anfrage = await card("Anfrage");
+        const anfrage = await editCard(user, "Anfrage");
         await bindLookup(user, anfrage, "Kunde", "Kontakt (1)");
         await bindLookup(user, anfrage, "Vermittler", "Kontakt (2)");
         const rows = within(anfrage).getByRole("list", { name: "Verweise" });
@@ -101,14 +102,17 @@ describe("canvas", () => {
                 .map((li) => li.textContent),
         ).toEqual([expect.stringContaining("Kunde → Kontakt (1)"), expect.stringContaining("Vermittler → Kontakt (2)")]);
 
+        // The card on the canvas shows the same two links as rows.
+        expect(within(await card("Anfrage")).getByText("→ Kontakt (2)")).toBeTruthy();
+
         await user.click(within(rows).getByRole("button", { name: "Verweis Vermittler lösen" }));
         expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
     });
 
     it("opens a lookup before any card fits it and offers only fitting cards once they exist", async () => {
-        const { user, add, card } = await setup();
+        const { user, add } = await setup();
         await add("Anfrage");
-        const anfrage = await card("Anfrage");
+        const anfrage = await editCard(user, "Anfrage");
         await openLookup(user, anfrage, "Vermittler");
         const rows = within(anfrage).getByRole("list", { name: "Verweise" });
         const row = within(rows).getAllByRole("listitem")[1] as HTMLElement;
@@ -118,30 +122,31 @@ describe("canvas", () => {
 
         // A table that the lookup cannot point to does not become a target; a fitting one does.
         await add("Auftrag");
-        expect(within(row).queryByRole("combobox")).toBeNull();
+        expect(within(await editCard(user, "Anfrage")).queryByRole("combobox", { name: "Ziel von Vermittler" })).toBeNull();
         await add("Kontakt");
-        await pick(user, await within(row).findByRole("combobox", { name: "Ziel von Vermittler" }), "Kontakt");
-        expect(row.textContent).toContain("Vermittler → Kontakt");
+        const panel = await editCard(user, "Anfrage");
+        await pick(user, await within(panel).findByRole("combobox", { name: "Ziel von Vermittler" }), "Kontakt");
+        expect(within(panel).getByRole("list", { name: "Verweise" }).textContent).toContain("Vermittler → Kontakt");
         // A lookup is open once; it no longer shows up in the list to open.
-        await user.click(within(anfrage).getByRole("combobox", { name: "Verweis hinzufügen" }));
+        await user.click(within(panel).getByRole("combobox", { name: "Verweis hinzufügen" }));
         expect(screen.queryByRole("option", { name: "Vermittler" })).toBeNull();
         expect(screen.getByRole("option", { name: "Ansprechpartner" })).toBeTruthy();
     });
 
     it("closes an open lookup without a target", async () => {
-        const { user, add, card } = await setup();
+        const { user, add } = await setup();
         await add("Anfrage");
-        const anfrage = await card("Anfrage");
+        const anfrage = await editCard(user, "Anfrage");
         await openLookup(user, anfrage, "Vermittler");
         await user.click(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
         expect(within(anfrage).queryByRole("combobox", { name: "Ziel von Vermittler" })).toBeNull();
     });
 
     it("opens a required lookup on its own, so it cannot be forgotten, and keeps it open when it is unbound", async () => {
-        const { user, add, card } = await setup();
+        const { user, add } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        const anfrage = await card("Anfrage");
+        const anfrage = await editCard(user, "Anfrage");
         const rows = await within(anfrage).findByRole("list", { name: "Verweise" });
         expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
         // An empty required row cannot be closed; it is unbound instead once it has a target.
@@ -153,9 +158,9 @@ describe("canvas", () => {
     });
 
     it("moves the focus to the opened lookup, and back to the add lookup list after closing it", async () => {
-        const { user, add, card } = await setup();
+        const { user, add } = await setup();
         await add("Anfrage");
-        const anfrage = await card("Anfrage");
+        const anfrage = await editCard(user, "Anfrage");
         await openLookup(user, anfrage, "Vermittler");
         // No card fits yet, so the row has no dropdown; its close button takes the focus.
         expect(document.activeElement).toBe(within(anfrage).getByRole("button", { name: "Verweis Vermittler lösen" }));
@@ -194,9 +199,9 @@ describe("canvas", () => {
     it("shows a lookup the environment does not know and lets the user remove it", async () => {
         const collection = JSON.parse(golden) as { scenarios: Array<{ edges: Array<{ column: string }> }> };
         collection.scenarios[0]!.edges[1]!.column = "new_altervermittlerid";
-        const { user, card } = await setup(JSON.stringify(collection));
+        const { user } = await setup(JSON.stringify(collection));
         await user.click(screen.getByRole("button", { name: "Importieren" }));
-        const bound = within(await card("Anfrage")).getByRole("list", { name: "Verweise" });
+        const bound = within(await editCard(user, "Anfrage")).getByRole("list", { name: "Verweise" });
         const unknown = await within(bound).findByText("unbekannt");
         expect(unknown.closest("li")?.textContent).toContain("new_altervermittlerid → Vermittler");
 

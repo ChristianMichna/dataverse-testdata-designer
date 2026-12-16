@@ -58,7 +58,7 @@ describe("copy and paste with the keyboard", () => {
         const { user, add, cards, press } = await setup();
         await add("Kontakt");
         await press("{Control>}c{/Control}");
-        const name = within(await screen.findByRole("group", { name: "Karte Kontakt" })).getByRole("textbox", { name: "Name der Karte" });
+        const name = within(await screen.findByRole("complementary", { name: "Inspector" })).getByRole("textbox", { name: "Name der Karte" });
         await user.click(name);
         await press("{Control>}v{/Control}");
         expect(cards()).toHaveLength(1);
@@ -71,5 +71,13 @@ describe("copy and paste with the keyboard", () => {
         await press("{Control>}a{/Control}");
         await press("{Control>}d{/Control}");
         expect(cards()).toHaveLength(4);
+    });
+
+    it("tells in the inspector which of several selected cards it shows", async () => {
+        const { add, press } = await setup();
+        await add("Kontakt");
+        await add("Firma");
+        await press("{Control>}a{/Control}");
+        expect((await screen.findByRole("complementary", { name: "Inspector" })).textContent).toContain("2 Karten sind ausgewählt. Angezeigt wird Firma.");
     });
 });

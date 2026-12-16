@@ -11,6 +11,7 @@ import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryPreferences } from "../support/memoryPreferences";
+import { editCard } from "../support/inspector";
 
 async function setup(preferences = memoryPreferences().preferences, writer = createFakeDataverseWriter(), board = memoryClipboard()) {
     const user = userEvent.setup();
@@ -29,13 +30,12 @@ async function setup(preferences = memoryPreferences().preferences, writer = cre
     );
     await screen.findByRole("list", { name: "Tabellen" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
-    const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
     const addContacts = async (count: number) => {
         await add("Kontakt");
-        const input = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        const input = within(await editCard(user, "Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(input);
         await user.type(input, `${String(count)}{Enter}`);
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
     };
     const run = async () => {
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));

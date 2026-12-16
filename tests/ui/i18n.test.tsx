@@ -39,11 +39,11 @@ describe("English", () => {
         expect(screen.getByText("0 cards · 0 links · 0 records")).toBeTruthy();
 
         await user.click(await screen.findByRole("button", { name: "Add Contact to the canvas" }));
-        const card = await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Card Contact" });
-        expect(within(card).getByRole("spinbutton", { name: "Count" })).toBeTruthy();
+        const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+        expect(within(inspector).getByRole("spinbutton", { name: "Count" })).toBeTruthy();
         expect(screen.getByText("1 card · 0 links · 1 record")).toBeTruthy();
 
-        await within(card).findByRole("combobox", { name: "Status" });
+        await within(inspector).findByRole("combobox", { name: "Status" });
         await user.click(screen.getByRole("button", { name: "Start run" }));
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByRole("heading", { name: "Create records?" })).toBeTruthy();
@@ -55,7 +55,7 @@ describe("English", () => {
         const { user } = await setup("en");
         await user.click(await screen.findByRole("button", { name: "Add Contact to the canvas" }));
         await user.click(await screen.findByRole("button", { name: "Add Anfrage to the canvas" }));
-        await within(await screen.findByRole("group", { name: "Card Anfrage" })).findByRole("combobox", { name: "Add lookup" });
+        await within(await screen.findByRole("complementary", { name: "Inspector" })).findByRole("combobox", { name: "Add lookup" });
         await user.click(screen.getByRole("tab", { name: /^Problems/ }));
         const list = screen.getByRole("list", { name: "Problems" });
         expect(within(list).getByRole("listitem").textContent).toContain("Anfrage: The required lookup “Kunde” is not set.");
@@ -72,7 +72,7 @@ describe("German", () => {
     it("asks for the confirmation in German, with the right singular and plural", async () => {
         const { user } = await setup("de");
         await user.click(await screen.findByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
-        await within(await screen.findByRole("group", { name: "Karte Kontakt" })).findByRole("combobox", { name: "Status" });
+        await within(await screen.findByRole("complementary", { name: "Inspector" })).findByRole("combobox", { name: "Status" });
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
         expect((await screen.findByRole("dialog")).textContent).toContain("wird 1 Datensatz angelegt.");
     });

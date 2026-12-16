@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { tableCounts, visibleTables, type ExplorerStore } from "../../app/explorerStore";
 import type { TableSummary } from "../../core/metadata";
 import { useMessages } from "../i18n/useMessages";
+import { useCollapseFocus } from "../useCollapseFocus";
 import { useWindowedRows } from "../useWindowedRows";
 import { Icon } from "./Icon";
 import { Select } from "./Select";
@@ -55,15 +56,10 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
     );
     const rail = useRef<HTMLButtonElement>(null);
     const hide = useRef<HTMLButtonElement>(null);
-    const wasOpen = useRef(open);
     useLayoutEffect(() => {
-        if (wasOpen.current === open) return;
-        wasOpen.current = open;
         if (open && list.current) list.current.scrollTop = scrollTop.current;
-        // Focus that sat in the part that went away would drop to the page; it moves to the button that is left.
-        const focused = document.activeElement;
-        if (!focused || focused === document.body || !focused.isConnected || focused.closest("[hidden]")) (open ? hide : rail).current?.focus();
     }, [open]);
+    useCollapseFocus(open, rail, hide);
 
     return (
         <>

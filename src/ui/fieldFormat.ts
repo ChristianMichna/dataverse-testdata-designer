@@ -3,6 +3,7 @@
  * table component stays a plain mapping from data to cells.
  */
 import { isRequired, type ColumnInfo, type TableDetail } from "../core/metadata";
+import type { FieldSetting } from "../core/plan";
 import type { Messages } from "./i18n";
 
 type NameOf = (logicalName: string) => string;
@@ -94,4 +95,18 @@ export function detailsLabel(column: ColumnInfo, detail: TableDetail, m: Message
             break;
     }
     return parts.filter(Boolean).join(" · ");
+}
+
+/** What a card shows for a column's setting: the fixed value as the user reads it, the pattern, or "automatic". */
+export function settingText(column: ColumnInfo, setting: FieldSetting | undefined, m: Messages): string {
+    if (setting === undefined || setting.kind === "generated") return m.fieldValue.automatic;
+    if (setting.kind === "pattern") return setting.pattern;
+    if (column.type === "boolean") return setting.value === true ? column.trueOption.label : column.falseOption.label;
+    if (column.type === "choice") return column.options.find((o) => o.value === setting.value)?.label ?? String(setting.value);
+    return String(setting.value);
+}
+
+/** True when the user gave the column a value or a pattern; "automatic" and a column without a setting are not chosen values. */
+export function isChosen(setting: FieldSetting | undefined): boolean {
+    return setting?.kind === "fixed" || setting?.kind === "pattern";
 }

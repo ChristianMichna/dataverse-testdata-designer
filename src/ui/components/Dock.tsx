@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { useStore } from "zustand";
 import type { ExplorerStore } from "../../app/explorerStore";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -9,6 +9,7 @@ import type { Issue } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { useMessages } from "../i18n/useMessages";
+import { useCollapseFocus } from "../useCollapseFocus";
 import { Icon } from "./Icon";
 import { FieldsPanel } from "./FieldsPanel";
 import { LibraryPanel } from "./LibraryPanel";
@@ -59,15 +60,8 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
     };
     const columnCount = detail.status === "ready" ? detail.data.columns.filter((c) => !c.attributeOf).length : null;
 
-    // Focus that sat in the panel when it closed would drop to the page; it moves to the toggle.
     const toggle = useRef<HTMLButtonElement>(null);
-    const wasOpen = useRef(open);
-    useLayoutEffect(() => {
-        if (wasOpen.current === open) return;
-        wasOpen.current = open;
-        const focused = document.activeElement;
-        if (!open && (!focused || focused === document.body || !focused.isConnected)) toggle.current?.focus();
-    }, [open]);
+    useCollapseFocus(open, toggle);
 
     const tabs: Array<{ id: DockTab; label: string; count: number | null }> = [
         { id: "fields", label: m.tabs.fields, count: columnCount },
