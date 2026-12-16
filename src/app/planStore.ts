@@ -8,6 +8,7 @@ import {
     addNode,
     clearField,
     connect,
+    collectionFileName,
     connectFirstFree,
     createCollection,
     disconnect,
@@ -45,6 +46,8 @@ export interface PlanState {
     scenario: Scenario;
     /** Further scenarios of an imported collection; not shown yet, but written back on export. */
     otherScenarios: Scenario[];
+    /** The library entry this plan was opened from or last saved to; null for a new, imported or AI-proposed plan. */
+    source: string | null;
     selected: string | null;
     /**
      * The lookups the user opened on each card, in the order they were opened (see lookupRows). Only the
@@ -88,8 +91,12 @@ export interface PlanState {
     exportCollection(): Promise<void>;
     /** Loads the metadata of every card again, for example after the language of the names changed. */
     refreshTables(): Promise<void>;
-    /** Replaces the plan with another scenario and loads the metadata of its tables. */
-    loadPlan(name: string, scenario: Scenario, otherScenarios?: Scenario[]): Promise<void>;
+    /** Replaces the plan with another scenario and loads the metadata of its tables. `source` names the library entry it comes from. */
+    loadPlan(name: string, scenario: Scenario, otherScenarios?: Scenario[], source?: string): Promise<void>;
+    /** Says which library entry the plan belongs to, e.g. after saving it there; null detaches it. */
+    setSource(source: string | null): void;
+    /** Starts over with an empty plan. */
+    reset(): void;
     /** Replaces the plan with a collection file; a cancelled dialog or a broken file keeps the plan. */
     importCollection(): Promise<void>;
 }
@@ -103,9 +110,6 @@ function freeSlot(scenario: Scenario): Position {
     const index = scenario.nodes.length;
     return { x: 40 + (index % 4) * CARD_SPACING.x, y: 40 + Math.floor(index / 4) * CARD_SPACING.y };
 }
-
-/** The collection name without characters that file systems refuse. */
-const fileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, "-");
 
 /** The record without one key. */
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
@@ -166,6 +170,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             name: defaults.collection,
             scenario: emptyScenario(defaults.scenario),
             otherScenarios: [],
+            source: null,
             selected: null,
             shownLookups: {},
             tables: {},
@@ -250,7 +255,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             async exportCollection() {
                 const { name, scenario, otherScenarios } = get();
                 try {
-                    await files.saveText(`${fileName(name)}.tdg.json`, serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
+                    await files.saveText(collectionFileName(name), serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
                 } catch (error) {
                     fail("save-failed", errorText(error));
                 }
@@ -278,9 +283,23 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                     true,
                 );
             },
-            async loadPlan(name, scenario, otherScenarios = []) {
-                set({ name, scenario, otherScenarios, selected: null, shownLookups: {}, problem: null });
+            async loadPlan(name, scenario, otherScenarios = [], source) {
+                set({ name, scenario, otherScenarios, source: source ?? null, selected: null, shownLookups: {}, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
+            },
+            setSource(source) {
+                set({ source });
+            },
+            reset() {
+                set({
+                    name: defaults.collection,
+                    scenario: emptyScenario(defaults.scenario),
+                    otherScenarios: [],
+                    source: null,
+                    selected: null,
+                    shownLookups: {},
+                    problem: null,
+                });
             },
         };
     });

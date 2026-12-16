@@ -1,4 +1,4 @@
-export { createCollection, parseCollection, serializeCollection, type ImportError } from "./collection";
+export { collectionFileName, createCollection, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
 export {
     addNode,
     clearField,
