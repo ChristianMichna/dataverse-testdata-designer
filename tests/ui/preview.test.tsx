@@ -11,7 +11,6 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
-import { memorySettings } from "../support/memorySettings";
 import { memoryClipboard } from "../support/memoryClipboard";
 
 async function setup() {
@@ -25,7 +24,6 @@ async function setup() {
             locale="de"
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
-            settings={memorySettings().settings}
             links={memoryLinks().links}
         />,
     );

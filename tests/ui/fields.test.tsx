@@ -11,7 +11,6 @@ import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
-import { memorySettings } from "../support/memorySettings";
 import { memoryClipboard } from "../support/memoryClipboard";
 
 async function pickTable(name: string, client: DataverseClient = createFakeDataverseClient()) {
@@ -25,7 +24,6 @@ async function pickTable(name: string, client: DataverseClient = createFakeDatav
             locale="de"
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
-            settings={memorySettings().settings}
             links={memoryLinks().links}
         />,
     );
@@ -59,7 +57,6 @@ describe("fields dock", () => {
                 locale="de"
                 files={memoryFiles().files}
                 clipboard={memoryClipboard().clipboard}
-                settings={memorySettings().settings}
                 links={memoryLinks().links}
             />,
         );

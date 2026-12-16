@@ -99,6 +99,25 @@ describe("validation", () => {
     });
 });
 
+describe("size limit", () => {
+    it("refuses a card that would create more records than one run can handle, however the counts multiply", () => {
+        let s = build(["contact", 1000], ["new_anfrage", 1000], ["salesorder", 1000]);
+        s = link(s, "n2", "new_kundeid", "n1");
+        s = link(s, "n3", "new_anfrageid", "n2");
+        // 1,000 x 1,000 = 1,000,000 inquiries and a billion orders; the first card alone is fine.
+        expect(validateScenario(s, tables, []).filter((i) => i.code === "too-many-records")).toEqual([
+            { nodeId: "n2", code: "too-many-records", column: null },
+            { nodeId: "n3", code: "too-many-records", column: null },
+        ]);
+    });
+
+    it("allows exactly the limit", () => {
+        let s = build(["contact", 100], ["new_anfrage", 100]);
+        s = link(s, "n2", "new_kundeid", "n1");
+        expect(validateScenario(s, tables, [])).toEqual([]);
+    });
+});
+
 describe("text length", () => {
     it("checks patterns of every text column with the highest record number", () => {
         let s = build(["contact", 1], ["new_anfrage", 100]);

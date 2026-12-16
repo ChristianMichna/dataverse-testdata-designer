@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
 import { createExplorerStore } from "../app/explorerStore";
+import { DOCK_HEIGHT, EXPLORER_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunLogStore } from "../app/runLogStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, LinkOpener, SettingsStore } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, LinkOpener, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
@@ -18,6 +19,7 @@ import { CATALOGS, type Locale } from "./i18n";
 import { MessagesProvider } from "./i18n/useMessages";
 import { PlanBar } from "./components/PlanBar";
 import { RunButton } from "./components/RunButton";
+import { Splitter } from "./components/Splitter";
 import { TopBar } from "./components/TopBar";
 import { resolveTheme } from "./theme/themes";
 
@@ -26,8 +28,8 @@ export interface AppProps {
     writer: DataverseWriter;
     files: FileStore;
     clipboard: Clipboard;
-    /** The tool's settings; the run log lives there. */
-    settings: SettingsStore;
+    /** Where the sizes of the work areas are remembered; without it they start at the defaults every time. */
+    preferences?: Preferences;
     /** Opens the records of the run log in the environment. */
     links: LinkOpener;
     /** How an AI agent launched the tool; stays the same for the life of the window. */
@@ -37,21 +39,28 @@ export interface AppProps {
     locale: Locale;
 }
 
-export function App({ client, writer, files, clipboard, settings, links, invocation, hostMode, locale }: AppProps) {
-    const { explorer, plan, run, log, agent } = useMemo(() => {
+/** Room the rest of the window keeps: the canvas beside the explorer, and above the dock the plan bar and a strip of canvas. */
+const MAIN_COLUMN_MIN_WIDTH = 320;
+const MAIN_COLUMN_RESERVE = 200;
+
+export function App({ client, writer, files, clipboard, preferences, links, invocation, hostMode, locale }: AppProps) {
+    const { explorer, plan, run, log, agent, layout } = useMemo(() => {
         const details = createTableDetails(client);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
-        const log = createRunLogStore({ settings, client, run });
+        const log = createRunLogStore({ preferences, client, run });
         return {
             explorer: createExplorerStore(client, details),
+            layout: createLayoutStore(preferences),
             plan,
             run,
             log,
             agent: createAgentSession({ host: invocation, plan, run, log, client, now: () => new Date() }),
         };
-    }, [client, writer, files, settings, invocation, locale]);
+    }, [client, writer, files, invocation, locale, preferences]);
+    const explorerWidth = useStore(layout, (s) => s.explorerWidth);
+    const dockHeight = useStore(layout, (s) => s.dockHeight);
     const [tab, setTab] = useState<DockTab>("fields");
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
@@ -61,6 +70,11 @@ export function App({ client, writer, files, clipboard, settings, links, invocat
     useEffect(() => {
         void explorer.getState().load();
     }, [explorer]);
+
+    useEffect(() => {
+        void layout.getState().restore();
+        return () => layout.getState().flush();
+    }, [layout]);
 
     useEffect(() => {
         void log.getState().load();
@@ -78,6 +92,7 @@ export function App({ client, writer, files, clipboard, settings, links, invocat
     const issues = useMemo(() => validateScenario(scenario, tables, failedTables), [scenario, tables, failedTables]);
     const loaded = scenario.nodes.every((n) => n.table in tables);
     const labels = cardLabels(scenario, displayName);
+    const layoutLabels = CATALOGS[locale].layout;
 
     return (
         <MessagesProvider locale={locale}>
@@ -88,18 +103,41 @@ export function App({ client, writer, files, clipboard, settings, links, invocat
                         run={run}
                         environment={environment}
                         labels={labels}
+                        displayName={displayName}
                         ready={loaded && issues.length === 0}
                         onStarted={() => setTab("run")}
                     />
                 </TopBar>
-                <div className="workspace">
+                <div className="workspace" style={{ "--explorer-width": `${explorerWidth}px` } as CSSProperties}>
                     <Explorer store={explorer} onAdd={(table) => void plan.getState().addTable(table)} />
-                    <div className="main-column">
+                    <Splitter
+                        label={layoutLabels.explorerEdge}
+                        orientation="vertical"
+                        area="before"
+                        value={explorerWidth}
+                        min={EXPLORER_WIDTH.min}
+                        max={EXPLORER_WIDTH.max}
+                        reserve={MAIN_COLUMN_MIN_WIDTH}
+                        onChange={(w) => layout.getState().setExplorerWidth(w)}
+                        onReset={() => layout.getState().resetExplorerWidth()}
+                    />
+                    <div className="main-column" style={{ "--dock-height": `${dockHeight}px` } as CSSProperties}>
                         <div>
                             <AgentBanner session={agent} />
                             <PlanBar store={plan} />
                         </div>
                         <Canvas store={plan} displayName={displayName} />
+                        <Splitter
+                            label={layoutLabels.dockEdge}
+                            orientation="horizontal"
+                            area="after"
+                            value={dockHeight}
+                            min={DOCK_HEIGHT.min}
+                            max={DOCK_HEIGHT.max}
+                            reserve={MAIN_COLUMN_RESERVE}
+                            onChange={(h) => layout.getState().setDockHeight(h)}
+                            onReset={() => layout.getState().resetDockHeight()}
+                        />
                         <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} links={links} issues={issues} tab={tab} onTab={setTab} />
                     </div>
                 </div>

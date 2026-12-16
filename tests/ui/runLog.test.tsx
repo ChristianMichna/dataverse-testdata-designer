@@ -11,9 +11,9 @@ import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
-import { memorySettings } from "../support/memorySettings";
+import { memoryPreferences } from "../support/memoryPreferences";
 
-async function setup(settings = memorySettings().settings, writer = createFakeDataverseWriter(), host = memoryLinks()) {
+async function setup(preferences = memoryPreferences().preferences, writer = createFakeDataverseWriter(), host = memoryLinks()) {
     const user = userEvent.setup();
     const { links, opened } = host;
     const view = render(
@@ -25,7 +25,7 @@ async function setup(settings = memorySettings().settings, writer = createFakeDa
             locale="de"
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
-            settings={settings}
+            preferences={preferences}
             links={links}
         />,
     );
@@ -90,7 +90,7 @@ describe("run log tab", () => {
     it("tells when the host cannot open a record", async () => {
         const host = memoryLinks();
         host.links.open = () => Promise.reject(new Error("Keine Verbindung."));
-        const { user, addContacts, run, openLog } = await setup(memorySettings().settings, createFakeDataverseWriter(), host);
+        const { user, addContacts, run, openLog } = await setup(memoryPreferences().preferences, createFakeDataverseWriter(), host);
         await addContacts(1);
         await run();
         await openLog();
@@ -100,7 +100,7 @@ describe("run log tab", () => {
 
     it("marks an aborted run", async () => {
         const writer = createFakeDataverseWriter();
-        const { user, addContacts, openLog } = await setup(memorySettings().settings, writer);
+        const { user, addContacts, openLog } = await setup(memoryPreferences().preferences, writer);
         await addContacts(8);
         const release = writer.hold();
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
@@ -135,7 +135,7 @@ describe("run log tab", () => {
                 },
             ],
         };
-        const { openLog } = await setup(memorySettings({ runLog: [entry] }).settings);
+        const { openLog } = await setup(memoryPreferences({ runLog: [entry] }).preferences);
         await openLog();
         const head = await screen.findByRole("button", { name: /^Lauf ABCDE/ });
         expect(head.textContent).toContain("Umgebung unbekannt");
@@ -170,21 +170,21 @@ describe("run log tab", () => {
     });
 
     it("keeps the runs when the tool is opened again", async () => {
-        const { settings } = memorySettings();
-        const first = await setup(settings);
+        const { preferences } = memoryPreferences();
+        const first = await setup(preferences);
         await first.addContacts(1);
         const runId = await first.run();
         await screen.findByRole("tab", { name: /^Letzte Läufe\s*1$/ });
         first.view.unmount();
 
-        const again = await setup(settings);
+        const again = await setup(preferences);
         await again.openLog();
         expect(await screen.findByRole("button", { name: new RegExp(`^Lauf ${runId}`) })).toBeTruthy();
     });
 
     it("names what went wrong in a run", async () => {
         const writer = createFakeDataverseWriter();
-        const { addContacts, run, entries, openLog } = await setup(memorySettings().settings, writer);
+        const { addContacts, run, entries, openLog } = await setup(memoryPreferences().preferences, writer);
         await addContacts(2);
         writer.failNext("contact", "Ein Plug-in hat abgelehnt.");
         await run();

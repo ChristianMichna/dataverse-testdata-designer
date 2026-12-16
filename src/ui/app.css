@@ -163,7 +163,9 @@
 
     .workspace {
         display: grid;
-        grid-template-columns: 240px minmax(0, 1fr);
+
+        /* The splitter sits in a zero-width column on the border; min() keeps the canvas visible when the window shrinks. */
+        grid-template-columns: min(var(--explorer-width, 240px), calc(100% - 320px)) 0 minmax(0, 1fr);
         min-height: 0;
     }
 
@@ -635,8 +637,59 @@
 
     .main-column {
         display: grid;
-        grid-template-rows: auto minmax(0, 1fr) minmax(200px, 38%);
+        grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
         min-height: 0;
+    }
+
+    /* The border between two areas: a thin line with a wider invisible grip, accent on hover, drag and keyboard focus. */
+    .splitter {
+        position: relative;
+        z-index: 10;
+        touch-action: none;
+        user-select: none;
+        outline: none;
+
+        &::before {
+            content: "";
+            position: absolute;
+        }
+
+        &::after {
+            content: "";
+            position: absolute;
+            background: var(--accent);
+            opacity: 0;
+            transition: opacity 0.1s;
+        }
+
+        &[data-orientation="vertical"] {
+            cursor: col-resize;
+
+            &::before {
+                inset: 0 -4px;
+            }
+
+            &::after {
+                inset: 0 -1px;
+            }
+        }
+
+        &[data-orientation="horizontal"] {
+            cursor: row-resize;
+
+            &::before {
+                inset: -4px 0;
+            }
+
+            &::after {
+                inset: -1px 0;
+            }
+        }
+
+        &:hover::after,
+        &:focus-visible::after {
+            opacity: 1;
+        }
     }
 
     .dock {
@@ -981,17 +1034,66 @@
         padding: 0;
         list-style: none;
         border-top: 1px solid var(--line-2);
+        max-height: min(50vh, 360px);
+        overflow-y: auto;
 
-        & li {
-            display: flex;
-            justify-content: space-between;
-            padding: 6px 0;
+        & > li {
             border-bottom: 1px solid var(--line-2);
         }
 
         & .count {
             font-family: var(--font-mono);
         }
+    }
+
+    .confirm-card {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 6px 4px;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+
+        & .count {
+            margin-left: auto;
+        }
+
+        & svg {
+            flex: none;
+            transition: transform 120ms;
+        }
+    }
+
+    button.confirm-card {
+        cursor: pointer;
+
+        /* The list scrolls, so an outer focus ring would be clipped. */
+        outline-offset: -2px;
+
+        &:hover {
+            background: var(--surface-2);
+        }
+
+        &[aria-expanded="true"] svg {
+            transform: rotate(90deg);
+        }
+    }
+
+    div.confirm-card {
+        padding-left: 24px;
+    }
+
+    .confirm-records {
+        margin: 0 0 6px;
+        padding: 0 0 0 24px;
+        list-style: none;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--muted);
     }
 
     .confirm-actions {

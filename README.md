@@ -4,7 +4,7 @@ A [Power Platform ToolBox](https://www.powerplatformtoolbox.com/) tool for Dynam
 chains of test records linked by lookups, by drag and drop, on any table of your environment. Run them in one click
 and clean them up later with a bulk-delete job.
 
-> Status: early development. The designer, runs and cleanup work; the AI connection (MCP) is built but not yet verified in the ToolBox desktop app.
+> Status: early development. The designer, runs and cleanup work; the AI connection (MCP) is verified in ToolBox desktop 1.2.8.
 
 ## What it does
 
@@ -27,16 +27,22 @@ agents. The tool is one MCP tool with an `action`; it needs a connection selecte
 | `check`    | Validates a plan against the connected environment and previews its first records. Runs without a window, creates nothing, covers at most 12 tables per call.                                |
 | `run`      | Opens the tool window with the plan on the canvas. You review it and confirm as for any run; the result (run id, counts, record ids, failures, cleanup FetchXML) goes back to the assistant. |
 
-`run` must be called with `__pptb.executionMode` set to `windowed`. Nothing is created without your confirmation, and
-every record carries the run prefix, so the cleanup works as for plans you built yourself. The plan format is
-described in the tool's input schema; it is the collection format with optional ids, positions and edge details.
+The assistant passes `__pptb.connectionNames` with every call (the ToolBox asks which connection to use otherwise).
+`run` must be called with `__pptb.executionMode` set to `windowed`; each such call opens its own tab in the ToolBox
+and waits for your answer, so the client needs a long timeout (several minutes; many clients default to 60 s, and a
+call that timed out leaves its tab open, so close or discard it). Nothing is created without your confirmation, and
+every record carries the run prefix, so the cleanup works as for plans you built yourself.
+
+`describe` lists at most 60 columns per table (required first) and 25 options per choice; the assistant narrows the
+columns with the `columns` text. The plan format is described in the tool's input schema; it is the collection
+format with optional ids, positions and edge details.
 Example prompt: _"Create two contacts with a request each, one request closed, in my dev environment."_
 
 ## What this tool changes
 
 - **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
   solution, changes no schema and writes no configuration.
-- **On your machine:** the plan files you save yourself and the tool's settings in the ToolBox: the log of your last 20 runs
+- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox (also the sizes of the work areas): the log of your last 20 runs
   (run id, time, environment, the ids and names of the records each run created and error messages, which can quote values; never other column values or tokens).
   The tab "Recent runs" shows it.
 - **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
@@ -45,7 +51,7 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 
 ## Development
 
-Requirements: Node.js 20.12 or newer.
+Requirements: Node.js 22.12 or newer.
 
 ```bash
 npm install

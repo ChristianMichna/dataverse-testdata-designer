@@ -55,10 +55,10 @@ export interface FileStore {
 }
 
 /**
- * The tool's own settings, kept by the host between sessions (PPTB: per tool and user). Values are JSON.
- * `get` answers undefined for a key that was never set.
+ * Small preferences that should outlive the window, e.g. the size of the work areas. Values are plain JSON.
+ * Never for secrets or tokens. A missing or unreadable value reads as undefined; a failed write rejects.
  */
-export interface SettingsStore {
+export interface Preferences {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
 }
@@ -87,4 +87,4 @@ export interface InvocationHost {
     returnData(answer: Record<string, unknown>): Promise<void>;
 }
 
-// Random and Clock join this file with the increments that need them (see the architecture doc).
+// SettingsStore, Random and Clock join this file with the increments that need them (see the architecture doc).

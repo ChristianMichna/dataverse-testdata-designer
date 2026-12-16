@@ -11,7 +11,6 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
-import { memorySettings } from "../support/memorySettings";
 import { memoryClipboard } from "../support/memoryClipboard";
 
 async function setup() {
@@ -26,7 +25,6 @@ async function setup() {
             locale="de"
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
-            settings={memorySettings().settings}
             links={memoryLinks().links}
         />,
     );
@@ -65,9 +63,81 @@ describe("run", () => {
 
         const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
         expect(dialog.textContent).toContain("Contoso DEV (Demo)");
-        expect(within(dialog).getByRole("listitem").textContent).toBe("Kontakt3");
+        expect(within(dialog).getByRole("button", { name: /Kontakt/ }).textContent).toBe("Kontakt3");
         await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
         expect(writer.records.size).toBe(0);
+    });
+
+    it("puts the focus on Abbrechen, not on a card in the list", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    });
+
+    it("lists the records of a card by name once it is expanded, collapsed at first", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(dialog.textContent).not.toContain("TDG-");
+        const card = within(dialog).getByRole("button", { name: /Kontakt/, expanded: false });
+        await user.click(card);
+
+        expect(card.getAttribute("aria-expanded")).toBe("true");
+        const names = within(dialog)
+            .getAllByRole("listitem")
+            .map((li) => li.textContent)
+            .filter((text) => text.startsWith("TDG-"));
+        expect(names).toHaveLength(3);
+        expect(new Set(names).size).toBe(3);
+        await user.click(card);
+        expect(within(dialog).queryByText(names[0] ?? "")).toBeNull();
+    });
+
+    it("lists exactly the names the run then creates", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        await addContacts(150);
+        await user.click(startButton());
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        await user.click(within(dialog).getByRole("button", { name: /Kontakt/ }));
+        const listed = within(dialog)
+            .getAllByRole("listitem")
+            .map((li) => li.textContent)
+            .filter((text) => text.startsWith("TDG-"));
+        await user.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+
+        expect(await screen.findByText("150 von 150 angelegt")).toBeTruthy();
+        const created = [...writer.records.values()].map((r) => String(r.values.lastname));
+        expect(listed).toHaveLength(100);
+        expect(created.slice(0, 100)).toEqual(listed);
+    });
+
+    it("lists only the first records of a large card and says how many more there are", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts(150);
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        await user.click(within(dialog).getByRole("button", { name: /Kontakt/ }));
+        const names = within(dialog)
+            .getAllByRole("listitem")
+            .filter((li) => li.textContent.startsWith("TDG-"));
+        expect(names).toHaveLength(100);
+        expect(within(dialog).getByText("… und 50 weitere")).toBeTruthy();
+    });
+
+    it("names the table next to the alias of a card, so the confirmation says what gets created", async () => {
+        const { user, startButton, addContacts, card } = await setup();
+        await addContacts();
+        await user.type(within(await card("Kontakt")).getByRole("textbox", { name: "Name der Karte" }), "inactive{Enter}");
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(within(dialog).getByRole("button", { name: /inactive/ }).textContent).toBe("inactive (Kontakt)3");
     });
 
     it("creates the records and shows the run in the Lauf tab", async () => {

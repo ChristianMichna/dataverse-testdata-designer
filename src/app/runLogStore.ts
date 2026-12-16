@@ -1,15 +1,15 @@
 /**
- * The run log of the tool: loads the saved runs from the tool settings and adds every run that
+ * The run log of the tool: loads the saved runs from the tool's preferences and adds every run that
  * finishes in the run store, whoever started it. A run that cannot be saved is still listed for
  * this session; `saveError` says why it will be gone after a restart. A log that could not be read is never
  * overwritten. The log is read once and saved whole, so two tool windows open at once overwrite each other's runs.
  */
 import { createStore } from "zustand/vanilla";
 import { addRunLogEntry, buildRunLogEntry, parseRunLog, RUN_LOG_LIMIT, type RunLogEntry } from "../core/run";
-import type { DataverseClient, EnvironmentInfo, SettingsStore } from "../core/ports";
+import type { DataverseClient, EnvironmentInfo, Preferences } from "../core/ports";
 import type { RunState, RunStore } from "./runStore";
 
-const SETTINGS_KEY = "runLog";
+const PREFERENCE_KEY = "runLog";
 
 export interface RunLogState {
     /** Newest first. */
@@ -30,14 +30,15 @@ export interface RunLogState {
 export type RunLogStore = ReturnType<typeof createRunLogStore>;
 
 interface RunLogDeps {
-    settings: SettingsStore;
+    /** Where the log is kept; without it the log lasts for this session only. */
+    preferences?: Preferences;
     client: DataverseClient;
     run: RunStore;
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function createRunLogStore({ settings, client, run }: RunLogDeps) {
+export function createRunLogStore({ preferences, client, run }: RunLogDeps) {
     let loading: Promise<void> | null = null;
     /** True while the saved log could not be read; saving then would replace runs the tool cannot see. */
     let unreadable = false;
@@ -48,7 +49,7 @@ export function createRunLogStore({ settings, client, run }: RunLogDeps) {
 
     return createStore<RunLogState>()((set, get) => {
         function read(): Promise<void> {
-            return settings.get(SETTINGS_KEY).then(
+            return Promise.resolve(preferences?.get(PREFERENCE_KEY)).then(
                 (stored) => {
                     unreadable = false;
                     // Runs added to the log of this session before the saved ones could be read stay first.
@@ -83,7 +84,7 @@ export function createRunLogStore({ settings, client, run }: RunLogDeps) {
                 const entry = buildRunLogEntry({ runId, at: startedAt, environment: await runEnvironment, ...ran, created: records, failures, result, error });
                 set({ entries: addRunLogEntry(get().entries, entry) });
                 if (!(await ensureReadable())) return;
-                await settings.set(SETTINGS_KEY, get().entries);
+                await preferences?.set(PREFERENCE_KEY, get().entries);
                 set({ saveError: null });
             } catch (reason) {
                 set({ saveError: errorText(reason) });

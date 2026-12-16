@@ -26,6 +26,13 @@ describe("describe", () => {
         const described = await run({ action: "describe", tables: ["contact"] });
         expect(described).toMatchObject({ status: "success", result: { tables: [{ name: "contact" }], unavailable: [] } });
     });
+
+    it("narrows the columns of described tables", async () => {
+        const answer = await run({ action: "describe", tables: ["contact"], columns: "mail" });
+        const contact = (answer as { result: { tables: Array<{ columns: Array<{ name: string }>; columnCount: number }> } }).result.tables[0];
+        expect(contact?.columns.map((c) => c.name).sort()).toEqual(["donotemail", "emailaddress1"]);
+        expect(contact?.columnCount).toBe(2);
+    });
 });
 
 describe("check", () => {
@@ -46,6 +53,28 @@ describe("check", () => {
         expect(answer).toEqual({ status: "error", error: expect.stringContaining("plan.nodes[0].table") as string });
     });
 
+    it("tells the AI which card is too big, since counts multiply along lookups", async () => {
+        const big = {
+            nodes: [
+                { table: "contact", count: 1000 },
+                { table: "new_anfrage", count: 1000 },
+            ],
+            edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
+        };
+        const answer = await run({ action: "check", plan: big });
+        expect(answer).toMatchObject({
+            status: "success",
+            result: { ok: false, problems: [{ node: "n2", code: "too-many-records", message: expect.stringContaining("10000") as string }] },
+        });
+    });
+
+    it("refuses a table name that is no logical name before any request is made", async () => {
+        const spy = createFakeDataverseClient();
+        const answer = await run({ action: "check", plan: { nodes: [{ table: "contact')?$top=1&x='" }] } }, spy);
+        expect(spy.requests).toEqual([]);
+        expect(answer).toMatchObject({ status: "error", error: expect.stringContaining("logical name") as string });
+    });
+
     it("refuses a plan with more tables than one call checks", async () => {
         const tables = Array.from({ length: 13 }, (_, i) => ({ table: `new_t${String(i)}` }));
         const answer = await run({ action: "check", plan: { nodes: tables } });
@@ -64,6 +93,7 @@ describe("what the tool refuses", () => {
         ["an unknown action", { action: "delete" }, "describe, check, run"],
         ["a check without a plan", { action: "check" }, "plan"],
         ["tables that are not a list of names", { action: "describe", tables: "contact" }, "tables"],
+        ["a column filter that is not a text", { action: "describe", tables: ["contact"], columns: ["mail"] }, "columns"],
     ])("names what is wrong for %s", async (_what, input, expected) => {
         const answer = await run(input);
         expect(answer.status).toBe("error");

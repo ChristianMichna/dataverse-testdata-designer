@@ -3,7 +3,7 @@
  * satisfies `Messages`, so the compiler names every text a new translation is still missing.
  * Texts with values are functions. Wording that needs a plural form decides it inside the language.
  */
-import type { IssueCode } from "../../core/plan";
+import { MAX_RECORDS_PER_CARD, type IssueCode } from "../../core/plan";
 import type { PlanProblem } from "../../app/planStore";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
@@ -58,6 +58,7 @@ export const en = {
         import: "Import",
         export: "Export",
     },
+    layout: { explorerEdge: "Width of the table explorer", dockEdge: "Height of the bottom area" },
     dock: {
         label: "Dock",
         tabsLabel: "Dock tabs",
@@ -130,6 +131,8 @@ export const en = {
             "required-lookup": (c) => `The required lookup “${c}” is not set.`,
             "no-prefix-column": () => "The table has no writable text column for the run prefix.",
             "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix TDG-…-.`,
+            "too-many-records": () =>
+                `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count: counts multiply along lookups.`,
         } satisfies Record<IssueCode, (column: string) => string>,
     },
     planProblems: {
@@ -155,6 +158,8 @@ export const en = {
         confirmTitle: "Create records?",
         /** The text before and after the environment name, which the dialog shows in bold in between. */
         confirmBody: (total: number): [before: string, after: string] => [`${total} ${plural(total, "record", "records")} will be created in `, "."],
+        /** The line under a long record list: how many records are not listed. */
+        more: (n: number) => `… and ${n} more`,
         cancel: "Cancel",
         create: "Create",
         idle: "No run yet. “Start run” creates the records of the preview.",

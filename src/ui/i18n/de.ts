@@ -1,4 +1,5 @@
 import type { Messages } from "./en";
+import { MAX_RECORDS_PER_CARD } from "../../core/plan";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
@@ -51,6 +52,7 @@ export const de: Messages = {
         import: "Importieren",
         export: "Exportieren",
     },
+    layout: { explorerEdge: "Breite des Tabellen-Explorers", dockEdge: "Höhe des unteren Bereichs" },
     dock: {
         label: "Dock",
         tabsLabel: "Dock-Reiter",
@@ -123,6 +125,8 @@ export const de: Messages = {
             "required-lookup": (c) => `Der Pflicht-Verweis „${c}“ ist nicht belegt.`,
             "no-prefix-column": () => "Die Tabelle hat keine beschreibbare Textspalte für das Lauf-Präfix.",
             "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix TDG-…- aufzunehmen.`,
+            "too-many-records": () =>
+                `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl: Anzahlen multiplizieren sich entlang der Lookups.`,
         },
     },
     planProblems: {
@@ -147,6 +151,7 @@ export const de: Messages = {
         start: "Lauf starten",
         confirmTitle: "Datensätze anlegen?",
         confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${plural(total, "Datensatz", "Datensätze")} angelegt.`],
+        more: (n) => `… und ${n} weitere`,
         cancel: "Abbrechen",
         create: "Anlegen",
         idle: "Noch kein Lauf. „Lauf starten“ legt die Datensätze der Vorschau an.",

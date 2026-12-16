@@ -12,16 +12,16 @@ import { createRoot } from "react-dom/client";
 import { createBrowserClipboard } from "./adapters/browser/browserClipboard";
 import { createNoInvocation } from "./adapters/browser/noInvocation";
 import { createBrowserLinks } from "./adapters/browser/browserLinks";
-import { createBrowserSettings } from "./adapters/browser/browserSettings";
 import { createBrowserFileStore } from "./adapters/browser/browserFileStore";
+import { createBrowserPreferences } from "./adapters/browser/browserPreferences";
 import { createFakeDataverseClient } from "./adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "./adapters/fake/fakeDataverseWriter";
 import { createPptbDataverseClient, createPptbDataverseWriter, hasPptbHost, pptbThemeMode } from "./adapters/pptb/pptbDataverseClient";
 import { createPptbInvocation } from "./adapters/pptb/pptbInvocation";
 import { createPptbClipboard } from "./adapters/pptb/pptbClipboard";
 import { createPptbLinks } from "./adapters/pptb/pptbLinks";
-import { createPptbSettings } from "./adapters/pptb/pptbSettings";
 import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
+import { createPptbPreferences } from "./adapters/pptb/pptbPreferences";
 import { App } from "./ui/App";
 import { CATALOGS, resolveLocale } from "./ui/i18n";
 
@@ -35,7 +35,7 @@ async function start() {
     const writer = inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter();
     const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem, CATALOGS[locale].fileDialogs) : createBrowserFileStore();
     const clipboard = inPptb ? createPptbClipboard(window.toolboxAPI.utils) : createBrowserClipboard();
-    const settings = inPptb ? createPptbSettings(window.toolboxAPI.settings) : createBrowserSettings();
+    const preferences = inPptb ? createPptbPreferences(window.toolboxAPI.settings) : createBrowserPreferences();
     const links = inPptb ? createPptbLinks(window.toolboxAPI.utils) : createBrowserLinks();
     const invocation = inPptb ? createPptbInvocation(window.toolboxAPI.invocation) : createNoInvocation();
     const hostMode = await pptbThemeMode();
@@ -49,7 +49,7 @@ async function start() {
                 invocation={invocation}
                 files={files}
                 clipboard={clipboard}
-                settings={settings}
+                preferences={preferences}
                 links={links}
                 hostMode={hostMode}
                 locale={locale}

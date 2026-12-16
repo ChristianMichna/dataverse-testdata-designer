@@ -1,6 +1,6 @@
 /**
  * The run log ("Letzte Läufe"): every run of the tool, started by the user or confirmed for an AI,
- * leaves an entry in the tool settings that says which records it created in which environment.
+ * leaves an entry in the tool preferences that says which records it created in which environment.
  */
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
@@ -12,17 +12,17 @@ import { createTableDetails } from "../../src/app/tableDetails";
 import { parseRunLog, recordLink, RUN_LOG_LIMIT } from "../../src/core/run";
 import { en } from "../../src/ui/i18n/en";
 import { memoryFiles } from "../support/memoryFiles";
-import { memorySettings } from "../support/memorySettings";
+import { memoryPreferences } from "../support/memoryPreferences";
 
 const now = new Date("2026-12-16T09:00:00Z");
 
 async function setup(initial: Record<string, unknown> = {}) {
     const client = createFakeDataverseClient();
     const writer = createFakeDataverseWriter();
-    const { settings, values } = memorySettings(initial);
+    const { preferences, saved: values } = memoryPreferences(initial);
     const plan = createPlanStore(createTableDetails(client), memoryFiles().files, en.defaults);
     const run = createRunStore(writer, plan, () => now);
-    const log = createRunLogStore({ settings, client, run });
+    const log = createRunLogStore({ preferences, client, run });
     await log.getState().load();
     /** Runs the plan and waits until the run is in the log. */
     const runPlan = async () => {
@@ -31,7 +31,7 @@ async function setup(initial: Record<string, unknown> = {}) {
         await expect.poll(() => log.getState().entries[0]?.runId).toBe(run.getState().runId);
         return { added: log.getState().entries.length - before };
     };
-    return { client, writer, settings, values, plan, run, log, runPlan };
+    return { client, writer, preferences, values, plan, run, log, runPlan };
 }
 
 describe("run log", () => {
@@ -124,7 +124,7 @@ describe("run log", () => {
         expect(card?.createdCount).toBe(120);
     });
 
-    it("ignores settings it cannot read and does not stop the next run from being logged", async () => {
+    it("ignores a saved log it cannot read and does not stop the next run from being logged", async () => {
         const { plan, log, runPlan } = await setup({ runLog: [{ runId: 42 }, "x", null] });
         expect(log.getState().entries).toEqual([]);
         await plan.getState().addTable("contact");
@@ -134,7 +134,7 @@ describe("run log", () => {
     it("still logs the run when the settings cannot be saved", async () => {
         const { plan, run, log } = await setup();
         const failing = createRunLogStore({
-            settings: { get: () => Promise.resolve(undefined), set: () => Promise.reject(new Error("disk full")) },
+            preferences: { get: () => Promise.resolve(undefined), set: () => Promise.reject(new Error("disk full")) },
             client: createFakeDataverseClient(),
             run,
         });
@@ -154,7 +154,7 @@ describe("run log", () => {
         const client = createFakeDataverseClient();
         const writes: unknown[] = [];
         let readable = false;
-        const settings = {
+        const preferences = {
             get: () => (readable ? Promise.resolve(saved) : Promise.reject(new Error("Settings are locked."))),
             set: (_key: string, value: unknown) => {
                 writes.push(value);
@@ -163,7 +163,7 @@ describe("run log", () => {
         };
         const plan = createPlanStore(createTableDetails(client), memoryFiles().files, en.defaults);
         const run = createRunStore(createFakeDataverseWriter(), plan, () => now);
-        const log = createRunLogStore({ settings, client, run });
+        const log = createRunLogStore({ preferences, client, run });
         await plan.getState().addTable("contact");
 
         await run.getState().start();
@@ -192,10 +192,10 @@ describe("run log", () => {
         let current = { name: "Contoso DEV (Demo)", url: "https://contoso-dev.crm4.dynamics.com" };
         client.getEnvironment = () => Promise.resolve(current);
         const writer = createFakeDataverseWriter();
-        const { settings } = memorySettings();
+        const { preferences } = memoryPreferences();
         const plan = createPlanStore(createTableDetails(client), memoryFiles().files, en.defaults);
         const run = createRunStore(writer, plan, () => now);
-        const log = createRunLogStore({ settings, client, run });
+        const log = createRunLogStore({ preferences, client, run });
         await plan.getState().addTable("contact");
         const release = writer.hold();
         const running = run.getState().start();

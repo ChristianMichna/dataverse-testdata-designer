@@ -10,9 +10,9 @@ import { createPlanStore } from "../../src/app/planStore";
 import { createRunLogStore } from "../../src/app/runLogStore";
 import { createRunStore } from "../../src/app/runStore";
 import { createTableDetails } from "../../src/app/tableDetails";
-import type { InvocationHost, SettingsStore } from "../../src/core/ports";
+import type { InvocationHost, Preferences } from "../../src/core/ports";
 import { memoryFiles } from "../support/memoryFiles";
-import { memorySettings } from "../support/memorySettings";
+import { memoryPreferences } from "../support/memoryPreferences";
 
 const now = new Date("2026-12-16T09:00:00Z");
 
@@ -25,7 +25,7 @@ const plan = {
     edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
 };
 
-function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false, saving: SettingsStore | null = null) {
+function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false, saving: Preferences | null = null) {
     const client = createFakeDataverseClient();
     const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
     const runStore = createRunStore(writer, planStore, () => now);
@@ -38,8 +38,8 @@ function setup(launch: Record<string, unknown> | null, writer = createFakeDatave
             return Promise.resolve();
         },
     };
-    const { settings, values } = memorySettings();
-    const log = createRunLogStore({ settings: saving ?? settings, client, run: runStore });
+    const { preferences, saved: values } = memoryPreferences();
+    const log = createRunLogStore({ preferences: saving ?? preferences, client, run: runStore });
     const session = createAgentSession({ host, plan: planStore, run: runStore, log, logWaitMs: 50, client, now: () => now });
     /** The answer goes back once the run is in the log, so it arrives a moment after the run ends. */
     const answered = () => expect.poll(() => answers.length).toBeGreaterThan(0);
@@ -142,7 +142,7 @@ describe("an AI launches the tool", () => {
     });
 
     it("answers the AI even when the run log cannot be saved in time", async () => {
-        const stuck: SettingsStore = { get: () => Promise.resolve(undefined), set: () => new Promise(() => undefined) };
+        const stuck: Preferences = { get: () => Promise.resolve(undefined), set: () => new Promise(() => undefined) };
         const { session, runStore, answers } = setup({ action: "run", plan }, createFakeDataverseWriter(), false, stuck);
         await session.getState().open();
         await runStore.getState().start();
@@ -214,7 +214,7 @@ describe("an AI launches the tool", () => {
             host: { getLaunch: () => Promise.reject(new Error("No launch context.")), returnData: () => Promise.resolve() },
             plan: planStore,
             run,
-            log: createRunLogStore({ settings: memorySettings().settings, client, run }),
+            log: createRunLogStore({ preferences: memoryPreferences().preferences, client, run }),
             client,
             now: () => now,
         });

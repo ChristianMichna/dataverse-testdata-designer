@@ -10,7 +10,6 @@ import type { Locale } from "../../src/ui/i18n";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
-import { memorySettings } from "../support/memorySettings";
 
 async function setup(locale: Locale) {
     const user = userEvent.setup();
@@ -24,7 +23,6 @@ async function setup(locale: Locale) {
             locale={locale}
             files={saved.files}
             clipboard={memoryClipboard().clipboard}
-            settings={memorySettings().settings}
             links={memoryLinks().links}
         />,
     );

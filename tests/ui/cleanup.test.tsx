@@ -12,7 +12,6 @@ import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryLinks } from "../support/memoryLinks";
-import { memorySettings } from "../support/memorySettings";
 
 async function setup() {
     const user = userEvent.setup();
@@ -26,7 +25,6 @@ async function setup() {
             locale="de"
             files={memoryFiles().files}
             clipboard={clipboard}
-            settings={memorySettings().settings}
             links={memoryLinks().links}
         />,
     );
