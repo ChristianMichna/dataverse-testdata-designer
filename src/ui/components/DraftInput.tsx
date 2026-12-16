@@ -5,8 +5,8 @@ interface DraftInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "v
     onLeave?: () => void;
     /**
      * Commits an unfinished draft when the input leaves the page without losing the focus first (React fires no blur
-     * then), as a row of a long list does when it is scrolled out of the window. Not for inputs that are removed
-     * together with what they edit.
+     * then), as a row of a long list does when it is scrolled out of the window. If what the input edits is gone by then,
+     * the plan refuses the commit.
      */
     commitOnUnmount?: boolean;
     /** What the plan holds now. */
@@ -26,16 +26,16 @@ export function DraftInput({ value, onCommit, onLeave, commitOnUnmount = false, 
         setShown(value);
         setDraft(value);
     }
-    const latest = useRef({ draft, value, onCommit });
+    const latest = useRef({ draft, value, onCommit, commitOnUnmount });
     useEffect(() => {
-        latest.current = { draft, value, onCommit };
+        latest.current = { draft, value, onCommit, commitOnUnmount };
     });
     useEffect(
         () => () => {
-            const { draft: unfinished, value: current, onCommit: commit } = latest.current;
-            if (commitOnUnmount && unfinished !== current) commit(unfinished);
+            const { draft: unfinished, value: current, onCommit: commit, commitOnUnmount: wanted } = latest.current;
+            if (wanted && unfinished !== current) commit(unfinished);
         },
-        [commitOnUnmount],
+        [],
     );
     return (
         <input
