@@ -24,7 +24,7 @@ export type IssueCode =
     | "too-many-records";
 
 /**
- * Most records one card may create in a run. Counts multiply along per-parent lookups, so a few
+ * Most records one card may create in a run (a limit per card on purpose: it stops the multiplication). Counts multiply along per-parent lookups, so a few
  * harmless-looking cards can add up to millions; Dataverse's request limits make a run that big
  * pointless, and generating it would exhaust the memory of the tool.
  */

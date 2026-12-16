@@ -43,7 +43,7 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 
 ## Development
 
-Requirements: Node.js 22 or newer.
+Requirements: Node.js 22.12 or newer.
 
 ```bash
 npm install

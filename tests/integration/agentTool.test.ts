@@ -61,8 +61,10 @@ describe("check", () => {
         });
     });
 
-    it("answers a table name that is no logical name like a table that does not exist", async () => {
-        const answer = await run({ action: "check", plan: { nodes: [{ table: "contact')?$top=1&x='" }] } });
+    it("refuses a table name that is no logical name before any request is made", async () => {
+        const spy = createFakeDataverseClient();
+        const answer = await run({ action: "check", plan: { nodes: [{ table: "contact')?$top=1&x='" }] } }, spy);
+        expect(spy.requests).toEqual([]);
         expect(answer).toMatchObject({ status: "error", error: expect.stringContaining("logical name") as string });
     });
 
