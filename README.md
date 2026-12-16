@@ -34,7 +34,8 @@ npm run check   # types, lint, styles, format, dead code, tests, build, manifest
 ```
 
 Tests run against an in-memory fake of the Dataverse Web API. The same contract suite also runs against a real
-environment if you are signed in with the Azure CLI:
+environment, signed in with the Azure CLI (`az login`) or with a test-only app registration configured in a
+gitignored `.env.local` (see `.env.example`):
 
 ```bash
 DATAVERSE_URL=https://yourorg.crm4.dynamics.com npm run test:contract:live
