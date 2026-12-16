@@ -42,11 +42,11 @@ const MAIN_COLUMN_RESERVE = 200;
 
 export function App({ client, writer, files, clipboard, preferences, invocation, hostMode, locale }: AppProps) {
     const { explorer, plan, run, agent, layout } = useMemo(() => {
-        const details = createTableDetails(client);
+        const details = createTableDetails(client, CATALOGS[locale].languageCode);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
         return {
-            explorer: createExplorerStore(client, details),
+            explorer: createExplorerStore(client, CATALOGS[locale].languageCode, details),
             layout: createLayoutStore(preferences),
             plan,
             run,

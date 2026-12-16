@@ -13,7 +13,8 @@ export interface TableDetails {
     readonly generation: number;
 }
 
-export function createTableDetails(client: DataverseClient): TableDetails {
+/** `languageCode`: the Dataverse language the names are shown in (see labelReader). */
+export function createTableDetails(client: DataverseClient, languageCode?: number): TableDetails {
     let pending = new Map<string, Promise<TableDetail>>();
     let loaded = new Map<string, TableDetail>();
     let generation = 0;
@@ -22,7 +23,7 @@ export function createTableDetails(client: DataverseClient): TableDetails {
             const known = pending.get(table);
             if (known) return known;
             const forGeneration = generation;
-            const request = loadTableDetail(client, table).then(
+            const request = loadTableDetail(client, table, languageCode).then(
                 (detail) => {
                     if (forGeneration === generation) loaded.set(table, detail);
                     return detail;
