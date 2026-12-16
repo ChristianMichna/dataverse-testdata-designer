@@ -64,18 +64,17 @@ describe("invokeHeadless", () => {
 
     it("keeps record data and tokens out of the log", async () => {
         installHost(true);
-        await invokeHeadless(
-            { action: "check", plan: { nodes: [{ table: "contact", fields: { lastname: "Geheim" } }] } },
-            { ...context, authToken: "secret-token" },
-        );
+        // PPTB may pass more than the entry reads, such as the caller's token.
+        const hostContext = { ...context, authToken: "secret-token" };
+        await invokeHeadless({ action: "check", plan: { nodes: [{ table: "contact", fields: { lastname: "Geheim" } }] } }, hostContext);
         expect(logs.join("\n")).not.toMatch(/Geheim|secret-token/);
     });
 });
 
 describe("pptb.config.json", () => {
-    it("opens the tool to agents with an automated entry that supports headless and windowed runs", () => {
+    it("opens the tool to agents with an automated entry", () => {
         expect(config.agents).toMatchObject({ invokable: true, headless: true, headlessEntry: "dist/headless.cjs" });
-        expect(config.agents.executionModes.sort()).toEqual(["headless", "windowed"]);
+        expect(config.agents.executionModes).toEqual(["headless"]);
         expect(config.agents.modes).toEqual(["two-way"]);
     });
 
@@ -83,11 +82,8 @@ describe("pptb.config.json", () => {
         installHost(true);
         const declared = config.invocation.prefill.properties.action?.enum ?? [];
         expect(config.invocation.prefill.properties.action?.required).toBe(true);
-        expect(declared).toEqual(["describe", "check", "run"]);
-        for (const action of declared) {
-            const answer = await invokeHeadless({ action }, context);
-            // Every declared action is known: a missing detail or the window is asked for, never "action must be one of".
-            expect(answer.status === "error" && answer.error).not.toContain("action must be one of");
-        }
+        expect(declared).toEqual(["describe", "check"]);
+        const unknown = await invokeHeadless({ action: "delete" }, context);
+        expect(unknown.status === "error" ? unknown.error : "").toContain(declared.join(", "));
     });
 });

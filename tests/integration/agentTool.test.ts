@@ -54,14 +54,10 @@ describe("check", () => {
 });
 
 describe("what the tool refuses", () => {
-    it("explains that creating records needs the tool window", async () => {
-        const answer = await run({ action: "run", plan });
-        expect(answer).toEqual({ status: "error", error: expect.stringContaining("windowed") as string });
-    });
-
     it.each([
         ["no input", undefined, "action"],
-        ["an unknown action", { action: "delete" }, "describe, check, run"],
+        ["an unknown action", { action: "delete" }, "describe, check"],
+        ["an action that does not exist yet", { action: "run", plan }, "describe, check"],
         ["a check without a plan", { action: "check" }, "plan"],
         ["tables that are not a list of names", { action: "describe", tables: "contact" }, "tables"],
     ])("names what is wrong for %s", async (_what, input, expected) => {

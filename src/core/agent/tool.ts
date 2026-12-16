@@ -1,14 +1,15 @@
 /**
  * The MCP tool as one function: an input with an action, an answer with a status. Everything
- * an AI can do without the tool window lives here; creating records needs the window, where the
- * user confirms (see the architecture doc). The shapes match pptb.config.json.
+ * an AI can do without the tool window lives here; creating records will need the window, where
+ * the user confirms (see the architecture doc). The shapes match pptb.config.json.
  */
 import type { DataverseClient } from "../ports";
 import { checkPlan } from "./check";
 import { describeTables, findTables } from "./describe";
 import { readAgentPlan } from "./planInput";
 
-const ACTIONS = ["describe", "check", "run"] as const;
+/** `run` joins when the tool window can take a plan and ask the user to confirm (the interactive run). */
+const ACTIONS = ["describe", "check"] as const;
 type Action = (typeof ACTIONS)[number];
 
 /** Every table of a checked plan costs about 18 metadata requests; the tool is a fresh process per call and caches nothing. */
@@ -47,10 +48,11 @@ function optionalNames(input: Record<string, unknown>, key: string): string[] | 
     return value;
 }
 
+const isAction = (value: unknown): value is Action => ACTIONS.some((action) => action === value);
+
 function actionOf(input: unknown): { action: Action; fields: Record<string, unknown> } {
-    const action = isObject(input) ? input.action : undefined;
-    if (!isObject(input) || !ACTIONS.includes(action as Action)) throw new InputError(`action must be one of: ${ACTIONS.join(", ")}`);
-    return { action: action as Action, fields: input };
+    if (!isObject(input) || !isAction(input.action)) throw new InputError(`action must be one of: ${ACTIONS.join(", ")}`);
+    return { action: input.action, fields: input };
 }
 
 async function describe(fields: Record<string, unknown>, client: DataverseClient): Promise<object> {
@@ -73,15 +75,14 @@ async function check(fields: Record<string, unknown>, deps: AgentToolDeps): Prom
 export async function runAgentTool(input: unknown, deps: AgentToolDeps): Promise<AgentToolResult> {
     try {
         const { action, fields } = actionOf(input);
-        if (action === "run") {
-            throw new InputError(
-                "Creating records needs the user's confirmation in the tool window. Call the tool again with the plan and __pptb.executionMode set to windowed.",
-            );
-        }
         if (!(await deps.client.getEnvironment()))
             throw new InputError("No connection is selected in Power Platform ToolBox. Select one for this tool and call again.");
         return { status: "success", result: action === "describe" ? await describe(fields, deps.client) : await check(fields, deps) };
     } catch (error) {
-        return { status: "error", error: error instanceof Error ? error.message : String(error) };
+        return errorAnswer(error);
     }
+}
+
+export function errorAnswer(error: unknown): AgentToolResult {
+    return { status: "error", error: error instanceof Error ? error.message : String(error) };
 }

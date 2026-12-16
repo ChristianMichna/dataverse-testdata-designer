@@ -29,7 +29,9 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
   dev server). May import `core`.
 - `src/app/` framework-free stores (zustand vanilla) that orchestrate core use cases. May import `core`.
 - `src/ui/` React components, CSS and themes. May import `core` and `app`, never `adapters`.
-- `src/main.tsx` is the composition root and wires adapters into the app.
+- `src/main.tsx` is the composition root and wires adapters into the app. `src/headless.ts` is the second one, for
+  automated runs by AI agents (PPTB MCP); `vite.headless.config.ts` builds it to `dist/headless.cjs`, `pptb.config.json`
+  declares the contract.
 
 ## How we work
 

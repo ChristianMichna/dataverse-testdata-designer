@@ -31,7 +31,7 @@ export default defineConfig(
         files: ["src/**/*.{ts,tsx}"],
         plugins: { boundaries, "react-hooks": /** @type {any} */ (reactHooks) },
         settings: {
-            // src/main.tsx is the composition root and belongs to no layer, so it may import all of them.
+            // src/main.tsx and src/headless.ts are the composition roots (window and automated run) and belong to no layer, so it may import all of them.
             "boundaries/elements": [
                 { type: "core", pattern: "src/core/**" },
                 { type: "app", pattern: "src/app/**" },
@@ -60,7 +60,7 @@ export default defineConfig(
         },
     },
     {
-        files: ["src/adapters/**", "src/ui/**", "src/app/**", "src/main.tsx"],
+        files: ["src/adapters/**", "src/ui/**", "src/app/**", "src/main.tsx", "src/headless.ts"],
         rules: { "no-restricted-globals": "off" },
     },
     {
