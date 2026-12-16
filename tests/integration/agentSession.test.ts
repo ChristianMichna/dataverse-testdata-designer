@@ -103,6 +103,13 @@ describe("an AI launches the tool", () => {
         expect(writer.records.size).toBe(0);
     });
 
+    it("answers once when the user discards twice in a row", async () => {
+        const { session, answers } = setup({ action: "run", plan });
+        await session.getState().open();
+        await Promise.all([session.getState().decline(), session.getState().decline()]);
+        expect(answers).toEqual([{ status: "cancelled" }]);
+    });
+
     it("answers an error with the path of the problem for a plan that cannot be read, and keeps the canvas empty", async () => {
         const { session, planStore, answers } = setup({ action: "run", plan: { nodes: [{ count: 2 }] } });
         await session.getState().open();
@@ -137,6 +144,7 @@ describe("an AI launches the tool", () => {
         await session.getState().open();
         const { scenario, tables } = planStore.getState();
         // The executor itself fails after one record was created (not a record failing, which the run reports).
+        // The fake writer cannot make the executor throw, so the run store is put into that state directly.
         runStore.setState({
             status: "running",
             runId: "ABCDE",

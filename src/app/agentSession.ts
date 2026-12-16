@@ -40,11 +40,14 @@ export function createAgentSession({ host, plan, run, client, now }: AgentSessio
     let opened = false;
 
     return createStore<AgentSessionState>()((set, get) => {
-        /** Hands the answer to the AI once; the host ends the launch with it. The banner says "answered" only when that worked. */
+        /**
+         * Hands the answer to the AI once; the host ends the launch with it. The status leaves "proposed" before
+         * the host is asked, so a second click cannot answer twice; it turns to "failed" if the host refuses.
+         */
         async function answer(result: AgentToolResult, status: AgentSessionState["status"] = "answered") {
+            set({ status });
             try {
                 await host.returnData(result);
-                set({ status });
             } catch (error) {
                 set({ status: "failed", error: errorText(error) });
             }

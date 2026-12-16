@@ -29,7 +29,7 @@ export function runAnswer(run: FinishedRun): AgentToolResult {
         runId,
         created: run.result?.created ?? run.created.length,
         failed: run.result?.failed ?? failed,
-        skipped: run.result?.skipped ?? run.failures.length - failed,
+        skipped: run.result?.skipped ?? run.failures.filter((e) => e.outcome === "skipped").length,
         aborted: run.result?.aborted ?? false,
         cards: scenario.nodes.map((node) => {
             const ids = run.created.filter((e) => e.nodeId === node.id).map((e) => e.id);
