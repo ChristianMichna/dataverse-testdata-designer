@@ -15,8 +15,8 @@ export {
     setField,
     setStatus,
 } from "./commands";
-export { editableKind, PATTERN_NUMBER, statusChoices } from "./fields";
+export { editableKind, fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices } from "./fields";
 export type * from "./model";
-export { prefixColumn } from "./identifier";
+export { prefixColumn, PREFIX_LENGTH } from "./identifier";
 export { buildPlan, recordTotals } from "./planner";
 export { validateScenario, type Issue, type IssueCode } from "./validation";

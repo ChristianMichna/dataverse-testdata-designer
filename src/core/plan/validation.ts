@@ -3,8 +3,8 @@
  * against the metadata of the target environment. Collections may come from another
  * environment, so nothing here trusts what the file says.
  */
-import type { ColumnInfo, TableDetail } from "../metadata";
-import { fitsColumn, PATTERN_NUMBER, statusChoices } from "./fields";
+import type { TableDetail } from "../metadata";
+import { fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices } from "./fields";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
 import type { FieldSetting, PlanNode, Scenario } from "./model";
 import { recordTotals } from "./planner";
@@ -33,8 +33,6 @@ function longestText(setting: FieldSetting, total: number): number | null {
     if (setting.kind === "pattern") return setting.pattern.replaceAll(PATTERN_NUMBER, String(total)).length;
     return typeof setting.value === "string" ? setting.value.length : null;
 }
-
-const maxLengthOf = (column: ColumnInfo) => (column.type === "text" || column.type === "memo" ? column.maxLength : null);
 
 function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, total: number): Issue[] {
     const issues: Issue[] = [];

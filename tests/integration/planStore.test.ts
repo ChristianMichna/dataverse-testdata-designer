@@ -26,6 +26,11 @@ describe("plan store", () => {
         expect(tables.new_anfrage?.lookups.map((l) => l.column)).toContain("new_kundeid");
     });
 
+    it("starts every session with its own seed, so run prefixes do not collide", () => {
+        const seeds = new Set(Array.from({ length: 20 }, () => setup().store.getState().seed));
+        expect(seeds.size).toBeGreaterThan(18);
+    });
+
     it("places new nodes without stacking them", async () => {
         const { store } = setup();
         await store.getState().addTable("contact");

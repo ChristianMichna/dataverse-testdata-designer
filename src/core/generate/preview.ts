@@ -1,0 +1,104 @@
+/**
+ * The records a run would create, computed without Dataverse: values per column, the record
+ * each lookup points to, and the run prefix. The run uses the same function, so what the
+ * preview shows is what gets created.
+ */
+import { isRequired, type TableDetail } from "../metadata";
+import { buildPlan, editableKind, fitsColumn, PATTERN_NUMBER, prefixColumn, PREFIX_LENGTH, recordTotals, type PlanNode, type Scenario } from "../plan";
+import { createFaker, generateValue, type GeneratedValue } from "./values";
+import { deriveSeed, integerIn, seededRandom } from "./random";
+
+/** Digits and capitals without look-alikes (0/O, 1/I), safe in FetchXML "like" conditions. */
+const RUN_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/** The run id for a seed. Callers must use a fresh seed per run, or two runs share a cleanup prefix. */
+export function createRunId(seed: number): string {
+    const random = seededRandom(deriveSeed(seed, "run-id"));
+    return Array.from({ length: PREFIX_LENGTH - "TDG--".length }, () => RUN_ID_ALPHABET[integerIn(random, 0, RUN_ID_ALPHABET.length - 1)]).join("");
+}
+
+interface RecordRef {
+    nodeId: string;
+    /** 1-based number of the record within its card. */
+    number: number;
+}
+
+export interface PreviewRecord extends RecordRef {
+    values: Record<string, GeneratedValue>;
+    /** The record each bound lookup points to, by lookup column. */
+    links: Record<string, RecordRef>;
+}
+
+export interface PreviewOptions {
+    seed: number;
+    /** Dates are generated around this moment. */
+    now: Date;
+    /** Only the first records of each card, for a quick look at large plans. */
+    maxPerCard?: number;
+}
+
+/** Columns that get a value: the card's settings, required columns and the prefix column, in metadata order. */
+function columnsToFill(node: PlanNode, detail: TableDetail, prefix: string | null) {
+    return detail.columns.filter((c) => editableKind(c) && (c.logicalName in node.fields || isRequired(c) || c.logicalName === prefix));
+}
+
+function cardRecords(
+    scenario: Scenario,
+    node: PlanNode,
+    detail: TableDetail,
+    total: number,
+    totals: Map<string, number>,
+    runId: string,
+    options: PreviewOptions,
+) {
+    const random = seededRandom(deriveSeed(options.seed, node.id));
+    const faker = createFaker(random);
+    const prefix = prefixColumn(detail);
+    const columns = columnsToFill(node, detail, prefix);
+    const edges = scenario.edges.filter((e) => e.from === node.id);
+
+    return Array.from({ length: Math.min(total, options.maxPerCard ?? total) }, (_, index): PreviewRecord => {
+        const number = index + 1;
+        const values: Record<string, GeneratedValue> = {};
+        for (const column of columns) {
+            const name = column.logicalName;
+            const setting = node.fields[name];
+            const room = name === prefix ? PREFIX_LENGTH : 0;
+            const value =
+                setting && fitsColumn(column, setting)
+                    ? setting.kind === "pattern"
+                        ? setting.pattern.replaceAll(PATTERN_NUMBER, String(number))
+                        : setting.value
+                    : generateValue(column, random, faker, options.now, room);
+            if (value === undefined) continue;
+            values[name] = name === prefix ? `TDG-${runId}-${String(value)}` : value;
+        }
+        const links = Object.fromEntries(
+            edges.map((e) => {
+                // Per parent: the first `count` records belong to parent 1, the next to parent 2, …
+                // Assigned: records of the other card are handed out in turn.
+                const parent = e.mode === "perParent" ? Math.floor(index / node.count) : index % (totals.get(e.to) ?? 1);
+                return [e.column, { nodeId: e.to, number: parent + 1 }];
+            }),
+        );
+        return { nodeId: node.id, number, values, links };
+    });
+}
+
+/** Every record of the run in creation order. Cards whose table metadata is missing are left out. */
+export function previewRun(
+    scenario: Scenario,
+    tables: Readonly<Record<string, TableDetail>>,
+    options: PreviewOptions,
+): { runId: string; records: PreviewRecord[] } {
+    const runId = createRunId(options.seed);
+    const totals = recordTotals(scenario);
+    const records = buildPlan(scenario)
+        .flat()
+        .flatMap((step) => {
+            const node = scenario.nodes.find((n) => n.id === step.nodeId);
+            const detail = tables[step.table];
+            return node && detail ? cardRecords(scenario, node, detail, step.total, totals, runId, options) : [];
+        });
+    return { runId, records };
+}

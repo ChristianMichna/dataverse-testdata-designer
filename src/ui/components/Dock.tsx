@@ -5,9 +5,10 @@ import type { PlanStore } from "../../app/planStore";
 import type { Issue } from "../../core/plan";
 import { cardLabels } from "../cardLabels";
 import { FieldsPanel } from "./FieldsPanel";
+import { PreviewPanel } from "./PreviewPanel";
 import { ProblemsPanel } from "./ProblemsPanel";
 
-type DockTab = "fields" | "problems";
+type DockTab = "fields" | "problems" | "preview";
 
 interface DockProps {
     store: ExplorerStore;
@@ -16,7 +17,7 @@ interface DockProps {
 }
 
 /**
- * The bottom dock with its tabs. Further tabs (Datenvorschau, Lauf, Aufräumen) join with their
+ * The bottom dock with its tabs. Further tabs (Lauf, Aufräumen) join with their
  * increments. Counts are plain text, the name of the card or table sits on the right.
  */
 export function Dock({ store, plan, issues }: DockProps) {
@@ -39,6 +40,7 @@ export function Dock({ store, plan, issues }: DockProps) {
     const tabs: Array<{ id: DockTab; label: string; count: number | null }> = [
         { id: "fields", label: "Felder", count: columnCount },
         { id: "problems", label: "Probleme", count: issues.length },
+        { id: "preview", label: "Datenvorschau", count: null },
     ];
 
     return (
@@ -64,11 +66,11 @@ export function Dock({ store, plan, issues }: DockProps) {
                 {contextName && <span className="dock-context">{contextName}</span>}
             </div>
             <div className="dock-body" role="tabpanel" id={`dock-panel-${tab}`} aria-labelledby={`dock-tab-${tab}`}>
-                {tab === "fields" ? (
-                    <FieldsPanel store={store} plan={plan} card={card} tableName={tableName} />
-                ) : (
+                {tab === "fields" && <FieldsPanel store={store} plan={plan} card={card} tableName={tableName} />}
+                {tab === "problems" && (
                     <ProblemsPanel issues={issues} labels={labels} columnName={columnName} onSelect={(nodeId) => plan.getState().select(nodeId)} />
                 )}
+                {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
             </div>
         </section>
     );
