@@ -16,6 +16,10 @@ export interface RawEnvironment {
     entityDefinitions: Raw[];
     attributes: Record<string, Raw[]>;
     relationships: Raw[];
+    /** Rows of the solution table. Missing: the environment has none. */
+    solutions?: Raw[] | undefined;
+    /** Rows of the solutioncomponent table (componenttype 1 is a table). */
+    solutionComponents?: Raw[] | undefined;
 }
 
 const tables = [
@@ -432,9 +436,58 @@ const relationships: Raw[] = [
     }),
 ];
 
+const tableId = (logicalName: string): string => {
+    const found = tables.find((t) => t.LogicalName === logicalName)?.MetadataId;
+    if (typeof found !== "string") throw new Error(`demo table ${logicalName} missing`);
+    return found;
+};
+
+function solution(n: number, uniqueName: string, friendlyName: string, opts: { managed?: boolean; visible?: boolean } = {}): Raw {
+    return {
+        solutionid: `5eed0000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`,
+        uniquename: uniqueName,
+        friendlyname: friendlyName,
+        ismanaged: opts.managed ?? false,
+        isvisible: opts.visible ?? true,
+    };
+}
+
+/** Solutions: a customer solution with an intersect table, a smaller one, an empty one, a managed Microsoft one, and the two every environment has. */
+const solutions: Raw[] = [
+    solution(1, "Default", "Default Solution"),
+    solution(2, "Active", "Active Solution", { visible: false }),
+    solution(3, "new_anfragen", "Anfragen-Verwaltung"),
+    solution(4, "new_kampagnen", "Kampagnen"),
+    solution(5, "new_leer", "Leere Lösung"),
+    solution(6, "msdynce_sales", "Dynamics 365 Sales", { managed: true }),
+];
+
+const solutionId = (uniqueName: string): string => String(solutions.find((s) => s.uniquename === uniqueName)?.solutionid);
+
+let componentCounter = 0;
+function component(uniqueName: string, objectId: string, componentType = 1): Raw {
+    componentCounter += 1;
+    return {
+        solutioncomponentid: `c0de0000-0000-4000-8000-${componentCounter.toString(16).padStart(12, "0")}`,
+        objectid: objectId,
+        componenttype: componentType,
+        _solutionid_value: solutionId(uniqueName),
+    };
+}
+
+const solutionComponents: Raw[] = [
+    ...["account", "new_anfrage", "new_kampagnenkanal", "new_anfrage_product"].map((t) => component("new_anfragen", tableId(t))),
+    // A column of "contact" (component type 2) is in the solution, but not the table: it must not list "contact".
+    component("new_anfragen", "a77f0000-0000-4000-8000-000000000001", 2),
+    component("new_kampagnen", tableId("new_kampagnenkanal")),
+    ...["account", "contact", "lead", "opportunity", "quote", "salesorder", "product"].map((t) => component("msdynce_sales", tableId(t))),
+];
+
 export const demoEnvironment: RawEnvironment = {
     environment: { name: "Contoso DEV (Demo)", url: "https://contoso-dev.crm4.dynamics.com", stage: "Dev" },
     entityDefinitions: tables,
     attributes,
     relationships,
+    solutions,
+    solutionComponents,
 };

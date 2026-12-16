@@ -296,6 +296,22 @@
         }
     }
 
+    .solution-pick {
+        width: 100%;
+        min-height: 34px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--bg);
+        color: var(--ink);
+        text-overflow: ellipsis;
+    }
+
+    .solution-note {
+        color: var(--muted);
+        font-size: 12px;
+    }
+
     .explorer-note {
         display: flex;
         flex-direction: column;

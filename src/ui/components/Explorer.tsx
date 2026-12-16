@@ -17,7 +17,10 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
     const m = useMessages().explorer;
     const state = useStore(store);
     const tables = visibleTables(state);
-    const counts = tableCounts(state.catalog);
+    const counts = tableCounts(state);
+    const unmanaged = state.solutions.filter((s) => !s.isManaged);
+    const managed = state.solutions.filter((s) => s.isManaged);
+    const solution = state.solution;
 
     return (
         <aside className="explorer" aria-label={m.label}>
@@ -33,6 +36,31 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                         onChange={(e) => state.setQuery(e.target.value)}
                     />
                 </label>
+                {state.solutions.length > 0 && (
+                    <select
+                        className="solution-pick"
+                        aria-label={m.solutionLabel}
+                        value={state.solution?.id ?? ""}
+                        onChange={(e) => void state.setSolution(e.target.value || null)}
+                    >
+                        <option value="">{m.allSolutions}</option>
+                        {[
+                            { label: m.unmanagedSolutions, items: unmanaged },
+                            { label: m.managedSolutions, items: managed },
+                        ]
+                            .filter((group) => group.items.length > 0)
+                            .map((group) => (
+                                <optgroup key={group.label} label={group.label}>
+                                    {group.items.map((s) => (
+                                        <option key={s.id} value={s.id} title={s.uniqueName}>
+                                            {s.displayName}
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            ))}
+                    </select>
+                )}
+                {state.solutionsError && state.status === "ready" && <p className="solution-note">{m.solutionsFailed}</p>}
                 <div className="chips">
                     <button type="button" className="chip" aria-pressed={state.filter === "all"} onClick={() => state.setFilter("all")}>
                         {m.filterAll} <span className="count">{counts.all}</span>
@@ -61,7 +89,17 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                     </button>
                 </div>
             )}
-            {state.status === "ready" && (
+            {state.status === "ready" && solution?.status === "loading" && <p className="explorer-note">{m.solutionLoading}</p>}
+            {state.status === "ready" && solution?.status === "error" && (
+                <div className="explorer-note" role="alert">
+                    <p>{m.solutionFailed}</p>
+                    <p className="note-detail">{solution.error}</p>
+                    <button type="button" className="btn" onClick={() => void state.setSolution(solution.id)}>
+                        {m.reload}
+                    </button>
+                </div>
+            )}
+            {state.status === "ready" && (!solution || solution.status === "ready") && (
                 <>
                     <ul className="tables" aria-label={m.listLabel}>
                         {tables.map((t) => (
@@ -97,7 +135,7 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                             </li>
                         ))}
                     </ul>
-                    {tables.length === 0 && <p className="explorer-note">{m.noMatch(state.query.trim())}</p>}
+                    {tables.length === 0 && <p className="explorer-note">{solution && counts.all === 0 ? m.solutionEmpty : m.noMatch(state.query.trim())}</p>}
                 </>
             )}
         </aside>

@@ -2,7 +2,7 @@
  * The explorer as a user sees it: real React tree, real store, real core, fake environment.
  * Drag & drop and canvas gestures get Vitest Browser Mode tests with the canvas increment.
  */
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
@@ -117,5 +117,76 @@ describe("table explorer", () => {
         expect((await screen.findByRole("status")).textContent).toContain("Keine Verbindung ausgewählt");
         expect(screen.getByText("Nicht verbunden")).toBeTruthy();
         expect(client.requests).toEqual([]);
+    });
+});
+
+describe("solution filter in the explorer", () => {
+    // The list is replaced by a note while a solution loads, so look it up again instead of keeping the first element.
+    const listed = () => names(screen.getByRole("list", { name: "Tabellen" }));
+    const solutionBox = () => screen.getByRole("combobox", { name: "Lösung" });
+
+    it("offers all solutions, unmanaged and managed apart, and starts on all tables", async () => {
+        await renderApp();
+        const box = within(solutionBox());
+        expect((solutionBox() as HTMLSelectElement).value).toBe("");
+        expect(box.getByRole("option", { name: "Alle Lösungen" })).toBeTruthy();
+        expect(box.getByRole("option", { name: "Anfragen-Verwaltung" })).toBeTruthy();
+        expect(box.getByRole("group", { name: "Verwaltet" })).toBeTruthy();
+        expect(listed()).toContain("contact");
+    });
+
+    it("shows only the tables of the picked solution and counts them", async () => {
+        const { user } = await renderApp();
+        await user.selectOptions(solutionBox(), "Anfragen-Verwaltung");
+        await waitFor(() => expect(listed().sort()).toEqual(["account", "new_anfrage", "new_kampagnenkanal"]));
+        expect(screen.getByRole("button", { name: /Alle/ }).textContent).toContain("3");
+        expect(screen.getByRole("button", { name: /Eigene/ }).textContent).toContain("2");
+        await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "kamp");
+        expect(listed()).toEqual(["new_kampagnenkanal"]);
+        await user.selectOptions(solutionBox(), "Alle Lösungen");
+        await user.clear(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
+        await waitFor(() => expect(listed()).toContain("contact"));
+    });
+
+    it("says so when the solution holds no tables", async () => {
+        const { user } = await renderApp();
+        await user.selectOptions(solutionBox(), "Leere Lösung");
+        expect(await screen.findByText("Diese Lösung enthält keine Tabellen.")).toBeTruthy();
+    });
+
+    it("shows an error for a solution that could not be read and lets the user retry", async () => {
+        let fail = true;
+        const fake = createFakeDataverseClient();
+        const flaky: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                if (fail && url.startsWith("solutioncomponents")) throw new Error("Zugriff verweigert");
+                return fake.getJson(url);
+            },
+        };
+        const { user } = await renderApp(flaky);
+        await user.selectOptions(solutionBox(), "Anfragen-Verwaltung");
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toContain("Die Tabellen dieser Lösung konnten nicht geladen werden.");
+        expect(alert.textContent).toContain("Zugriff verweigert");
+        fail = false;
+        await user.click(within(alert).getByRole("button", { name: "Erneut laden" }));
+        await waitFor(() => expect(listed()).toContain("new_anfrage"));
+        expect(listed()).not.toContain("contact");
+    });
+
+    it("keeps the table list when the solutions cannot be listed", async () => {
+        const fake = createFakeDataverseClient();
+        const client: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                if (url.startsWith("solutions")) throw new Error("Zugriff verweigert");
+                return fake.getJson(url);
+            },
+        };
+        await renderApp(client);
+        expect(listed()).toContain("contact");
+        expect(screen.queryByRole("combobox", { name: "Lösung" })).toBeNull();
+        expect(screen.getByText("Die Lösungen konnten nicht geladen werden.")).toBeTruthy();
     });
 });

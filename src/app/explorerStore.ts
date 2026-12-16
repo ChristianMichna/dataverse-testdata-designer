@@ -4,7 +4,18 @@
  * so it can run headless later (MCP).
  */
 import { createStore } from "zustand/vanilla";
-import { isRequired, loadTableCatalog, searchColumns, searchTables, type ColumnInfo, type TableDetail, type TableSummary } from "../core/metadata";
+import {
+    isRequired,
+    loadSolutions,
+    loadSolutionTables,
+    loadTableCatalog,
+    searchColumns,
+    searchTables,
+    type ColumnInfo,
+    type SolutionSummary,
+    type TableDetail,
+    type TableSummary,
+} from "../core/metadata";
 import type { DataverseClient, EnvironmentInfo } from "../core/ports";
 import { createTableDetails, type TableDetails } from "./tableDetails";
 
@@ -18,11 +29,20 @@ type DetailState =
     | { status: "ready"; table: string; data: TableDetail }
     | { status: "error"; table: string; error: string };
 
+/** The solution the table list is narrowed to. `id` says which solution the status belongs to. */
+type SolutionFilter =
+    { id: string; status: "loading" } | { id: string; status: "ready"; tables: ReadonlySet<string> } | { id: string; status: "error"; error: string };
+
 export interface ExplorerState {
     /** "disconnected": the host has no active connection, so nothing was queried. */
     status: "idle" | "loading" | "disconnected" | "ready" | "error";
     environment: EnvironmentInfo | null;
     catalog: TableSummary[];
+    /** Solutions to narrow the list to; empty when the environment has none or they could not be read. */
+    solutions: SolutionSummary[];
+    solutionsError: string | null;
+    /** Null: all tables. */
+    solution: SolutionFilter | null;
     query: string;
     filter: TableFilter;
     error: string | null;
@@ -32,6 +52,8 @@ export interface ExplorerState {
     load(): Promise<void>;
     setQuery(query: string): void;
     setFilter(filter: TableFilter): void;
+    /** Narrows the list to the tables of a solution (null: all tables). The tables of a solution are read once per load. */
+    setSolution(id: string | null): Promise<void>;
     /** Picks a table and loads its metadata, once per table and load. */
     select(table: string): Promise<void>;
     setColumnQuery(query: string): void;
@@ -44,10 +66,15 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
     // Only the latest load and the latest pick may write their result; older, slower responses are dropped.
     let latestLoad = 0;
     let latestPick = 0;
-    return createStore<ExplorerState>()((set) => ({
+    let latestSolutionPick = 0;
+    let solutionTables = new Map<string, ReadonlySet<string>>();
+    const store = createStore<ExplorerState>()((set) => ({
         status: "idle",
         environment: null,
         catalog: [],
+        solutions: [],
+        solutionsError: null,
+        solution: null,
         query: "",
         filter: "all",
         error: null,
@@ -58,17 +85,26 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
             const thisLoad = ++latestLoad;
             const isStale = () => thisLoad !== latestLoad;
             details.clear(); // the connection may have changed
-            set({ status: "loading", error: null, detail: { status: "idle", table: null } });
+            solutionTables = new Map();
+            latestSolutionPick++;
+            set({ status: "loading", error: null, detail: { status: "idle", table: null }, solution: null });
             try {
                 const environment = await client.getEnvironment();
                 if (isStale()) return;
                 if (!environment) {
-                    set({ status: "disconnected", environment: null, catalog: [] });
+                    set({ status: "disconnected", environment: null, catalog: [], solutions: [], solutionsError: null });
                     return;
                 }
-                const catalog = await loadTableCatalog(client, languageCode);
+                // The solutions only narrow the list, so not being able to read them must not hide the tables.
+                const [catalog, solutions] = await Promise.all([
+                    loadTableCatalog(client, languageCode),
+                    loadSolutions(client).then(
+                        (items) => ({ items, error: null }),
+                        (error: unknown) => ({ items: [] as SolutionSummary[], error: error instanceof Error ? error.message : String(error) }),
+                    ),
+                ]);
                 if (isStale()) return;
-                set({ status: "ready", environment, catalog });
+                set({ status: "ready", environment, catalog, solutions: solutions.items, solutionsError: solutions.error });
             } catch (error) {
                 if (isStale()) return;
                 set({ status: "error", error: error instanceof Error ? error.message : String(error) });
@@ -79,6 +115,27 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
         },
         setFilter(filter) {
             set({ filter });
+        },
+        async setSolution(id) {
+            const thisPick = ++latestSolutionPick;
+            if (id === null) {
+                set({ solution: null });
+                return;
+            }
+            const cached = solutionTables.get(id);
+            if (cached) {
+                set({ solution: { id, status: "ready", tables: cached } });
+                return;
+            }
+            set({ solution: { id, status: "loading" } });
+            try {
+                const tables = await loadSolutionTables(client, id, store.getState().catalog);
+                if (thisPick !== latestSolutionPick) return;
+                solutionTables.set(id, tables);
+                set({ solution: { id, status: "ready", tables } });
+            } catch (error) {
+                if (thisPick === latestSolutionPick) set({ solution: { id, status: "error", error: error instanceof Error ? error.message : String(error) } });
+            }
         },
         async select(table) {
             const thisPick = ++latestPick;
@@ -106,16 +163,28 @@ export function createExplorerStore(client: DataverseClient, languageCode?: numb
             set({ columnFilter });
         },
     }));
+    return store;
 }
 
-/** Tables shown in the explorer: intersect tables hidden, filter and search applied. */
-export function visibleTables(state: Pick<ExplorerState, "catalog" | "query" | "filter">): TableSummary[] {
-    const base = state.catalog.filter((t) => !t.isIntersect && (state.filter === "all" || t.isCustom));
+/** The tables of the picked solution once they are known; null while the list is not narrowed (or cannot be yet). */
+function inSolution(state: Pick<ExplorerState, "solution">): ReadonlySet<string> | null {
+    return state.solution?.status === "ready" ? state.solution.tables : null;
+}
+
+/** Tables of the environment the explorer works with: intersect tables hidden, narrowed to the picked solution. */
+function usableTables(state: Pick<ExplorerState, "catalog" | "solution">): TableSummary[] {
+    const members = inSolution(state);
+    return state.catalog.filter((t) => !t.isIntersect && (!members || members.has(t.logicalName)));
+}
+
+/** Tables shown in the explorer: intersect tables hidden, solution, filter and search applied. */
+export function visibleTables(state: Pick<ExplorerState, "catalog" | "solution" | "query" | "filter">): TableSummary[] {
+    const base = usableTables(state).filter((t) => state.filter === "all" || t.isCustom);
     return searchTables(base, state.query);
 }
 
-export function tableCounts(catalog: readonly TableSummary[]): { all: number; custom: number } {
-    const usable = catalog.filter((t) => !t.isIntersect);
+export function tableCounts(state: Pick<ExplorerState, "catalog" | "solution">): { all: number; custom: number } {
+    const usable = usableTables(state);
     return { all: usable.length, custom: usable.filter((t) => t.isCustom).length };
 }
 

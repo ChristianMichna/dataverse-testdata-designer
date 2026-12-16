@@ -90,13 +90,19 @@ const RELATIONSHIP_PROPERTIES = new Set([
 const EXPANDABLE = new Set(["OptionSet", "GlobalOptionSet"]);
 const OPTION_SET_PROPERTIES = new Set(["Name", "IsGlobal", "OptionSetType", "Options", "TrueOption", "FalseOption"]);
 
+/** Columns of the two ordinary tables the fake serves besides the metadata: solutions and their components. */
+const SOLUTION_PROPERTIES = new Set(["solutionid", "uniquename", "friendlyname", "ismanaged", "isvisible"]);
+const SOLUTION_COMPONENT_PROPERTIES = new Set(["solutioncomponentid", "objectid", "componenttype", "_solutionid_value"]);
+
 interface ParsedQuery {
     select: string[] | null;
     expand: Map<string, string[] | null>;
+    /** The raw $filter, only read by the ordinary tables. */
+    filter: string | null;
 }
 
 function parseQuery(query: string): ParsedQuery {
-    const parsed: ParsedQuery = { select: null, expand: new Map() };
+    const parsed: ParsedQuery = { select: null, expand: new Map(), filter: null };
     if (!query) return parsed;
     // Split on & that are not inside parentheses.
     const parts: string[] = [];
@@ -122,7 +128,8 @@ function parseQuery(query: string): ParsedQuery {
                 if (!m) throw new FakeDataverseError(400, `Fake does not support $expand=${item}`);
                 parsed.expand.set(m[1] ?? "", m[2] ? m[2].split(",") : null);
             }
-        } else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
+        } else if (key === "$filter") parsed.filter = decodeURIComponent(value);
+        else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
     }
     return parsed;
 }
@@ -141,6 +148,32 @@ function splitTopLevel(value: string): string[] {
     }
     if (current) out.push(current);
     return out;
+}
+
+/** Understands what the core sends: conditions on one column each, `eq` a boolean, a number or a GUID, joined by `and`. */
+function matchesFilter(row: Json, filter: string | null): boolean {
+    if (!filter) return true;
+    return filter.split(" and ").every((condition) => {
+        const m = /^(\w+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(condition.trim());
+        if (!m) throw new FakeDataverseError(400, `Fake does not support the filter condition '${condition}'`);
+        const [, column = "", literal = ""] = m;
+        const value = row[column];
+        if (value === undefined) throw new FakeDataverseError(400, `Could not find a property named '${column}'.`);
+        if (literal === "true" || literal === "false") return value === (literal === "true");
+        return typeof value === "string" || typeof value === "number" ? String(value).toLowerCase() === literal.toLowerCase() : false;
+    });
+}
+
+/** An ordinary table: only $select and a simple $filter, rows returned with just the selected columns. */
+function ordinaryTable(rows: readonly Json[], allowed: ReadonlySet<string>, query: ParsedQuery): unknown {
+    if (query.expand.size) throw new FakeDataverseError(400, "Fake does not support $expand here.");
+    const unknown = query.select?.find((k) => !allowed.has(k));
+    if (unknown) throw new FakeDataverseError(400, `Could not find a property named '${unknown}'.`);
+    return {
+        value: rows
+            .filter((row) => matchesFilter(row, query.filter))
+            .map((row) => Object.fromEntries((query.select ?? [...allowed]).filter((k) => k in row).map((k) => [k, row[k]]))),
+    };
 }
 
 function project(item: Json, select: string[] | null, allowed: ReadonlySet<string>, type: string, expand: Map<string, string[] | null>): Json {
@@ -201,6 +234,9 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
         const [path = "", queryString = ""] = relativeUrl.split("?");
         const query = parseQuery(queryString);
 
+        if (path === "solutions") return ordinaryTable(env.solutions ?? [], SOLUTION_PROPERTIES, query);
+        if (path === "solutioncomponents") return ordinaryTable(env.solutionComponents ?? [], SOLUTION_COMPONENT_PROPERTIES, query);
+        if (query.filter) throw new FakeDataverseError(400, `Fake does not support $filter on ${path}`);
         if (path === "EntityDefinitions") {
             return { value: tables.map((t) => project(t, query.select, ENTITY_PROPERTIES, "EntityMetadata", new Map())) };
         }

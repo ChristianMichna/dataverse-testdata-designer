@@ -173,6 +173,38 @@ export function describeDataverseContract(name: string, createClient: () => Prom
             });
         });
 
+        describe("solutions", () => {
+            it("lists solutions with the columns the explorer filter reads", async () => {
+                const client = await createClient();
+                const solutions = await collection(client, "solutions?$select=solutionid,uniquename,friendlyname,ismanaged&$filter=isvisible eq true");
+                expect(solutions.length).toBeGreaterThan(0);
+                for (const s of solutions) {
+                    expect(typeof s.solutionid).toBe("string");
+                    expect(typeof s.uniquename).toBe("string");
+                    expect(typeof s.ismanaged).toBe("boolean");
+                }
+            });
+
+            it("lists the table components of a solution as metadata ids of real tables", async () => {
+                const client = await createClient();
+                const solutions = await collection(client, "solutions?$select=solutionid,uniquename&$filter=isvisible eq true");
+                const tableIds = new Set((await collection(client, "EntityDefinitions?$select=LogicalName")).map((t) => t.MetadataId));
+                let tablesSeen = 0;
+                for (const s of solutions.slice(0, 5)) {
+                    const components = await collection(
+                        client,
+                        `solutioncomponents?$select=objectid&$filter=_solutionid_value eq ${String(s.solutionid)} and componenttype eq 1`,
+                    );
+                    for (const c of components) {
+                        expect(typeof c.objectid).toBe("string");
+                        // A table the user cannot see may be missing from the catalog, so only count the ones that match.
+                        if (tableIds.has(c.objectid)) tablesSeen++;
+                    }
+                }
+                expect(tablesSeen).toBeGreaterThan(0);
+            });
+        });
+
         it("tells whether a table enforces status transitions", async () => {
             const client = await createClient();
             const contact = (await client.getJson("EntityDefinitions(LogicalName='contact')?$select=LogicalName,EnforceStateTransitions")) as Json;
