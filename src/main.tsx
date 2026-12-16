@@ -24,16 +24,20 @@ import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
 import { createPptbPreferences } from "./adapters/pptb/pptbPreferences";
 import { App } from "./ui/App";
 import { CATALOGS, chooseLocale } from "./ui/i18n";
-
-/** The preference that holds the user's language. */
-const LANGUAGE_PREFERENCE = "language";
+import { chooseAppearance } from "./ui/theme/themes";
 
 /** Inside PPTB the host connection is used; elsewhere (npm run dev) the demo environment. */
 async function start() {
     const inPptb = hasPptbHost();
     const preferences = inPptb ? createPptbPreferences(window.toolboxAPI.settings) : createBrowserPreferences();
+    /** A saved preference; a host that cannot read settings (an older PPTB) counts as "nothing saved". */
+    const saved = (key: string) =>
+        Promise.resolve()
+            .then(() => preferences.get(key))
+            .catch(() => undefined);
     // English for everyone, unless the user saved another language of the tool.
-    const locale = chooseLocale(await preferences.get(LANGUAGE_PREFERENCE).catch(() => undefined));
+    const locale = chooseLocale(await saved("language"));
+    const appearance = chooseAppearance(await saved("appearance"));
     document.documentElement.lang = locale;
     const client = inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient();
     const writer = inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter();
@@ -56,6 +60,7 @@ async function start() {
                 links={links}
                 hostMode={hostMode}
                 locale={locale}
+                appearance={appearance}
             />
         </StrictMode>,
     );

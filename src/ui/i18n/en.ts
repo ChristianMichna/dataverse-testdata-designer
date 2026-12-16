@@ -11,7 +11,20 @@ const plural = (n: number, one: string, other: string) => (n === 1 ? one : other
 export const en = {
     /** The Dataverse language (LCID) whose display names of tables and columns the tool shows. */
     languageCode: 1033 as number,
+    /** The language's own name, shown in the language list in every language. */
+    languageName: "English",
     notConnected: "Not connected",
+    settings: {
+        open: "Settings",
+        title: "Settings",
+        language: "Language",
+        appearance: "Appearance",
+        /** Follows the light or dark mode of PPTB. */
+        auto: "Like PPTB",
+        light: "Light",
+        dark: "Dark",
+        close: "Close",
+    },
     /** Names of what a new plan is called until the user renames it. */
     defaults: { collection: "New collection", scenario: "Scenario 1" },
     fileDialogs: { collectionType: "Testdata collection", importTitle: "Import collection" },

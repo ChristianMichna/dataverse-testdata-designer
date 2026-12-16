@@ -74,6 +74,8 @@ export interface PlanState {
     reseed(): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
     exportCollection(): Promise<void>;
+    /** Loads the metadata of every card again, for example after the language of the names changed. */
+    refreshTables(): Promise<void>;
     /** Replaces the plan with another scenario and loads the metadata of its tables. */
     loadPlan(name: string, scenario: Scenario, otherScenarios?: Scenario[]): Promise<void>;
     /** Replaces the plan with a collection file; a cancelled dialog or a broken file keeps the plan. */
@@ -215,6 +217,10 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 }
                 const [scenario = emptyScenario(defaults.scenario), ...otherScenarios] = parsed.collection.scenarios;
                 await get().loadPlan(parsed.collection.name, scenario, otherScenarios);
+            },
+            async refreshTables() {
+                set({ tables: {}, failedTables: [] });
+                await loadTables(get().scenario.nodes.map((n) => n.table));
             },
             async loadPlan(name, scenario, otherScenarios = []) {
                 set({ name, scenario, otherScenarios, selected: null, problem: null });
