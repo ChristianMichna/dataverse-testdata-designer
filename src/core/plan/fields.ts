@@ -34,6 +34,12 @@ export function editableKind(column: ColumnInfo): EditableKind | null {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/**
+ * True for an order whose target is Invoiced: ConvertSalesOrderToInvoice then creates an invoice named
+ * like the order. The run (statusSteps) sends the message, the cleanup adds the invoices.
+ */
+export const createsInvoice = (table: string, status: TargetStatus | null) => table === "salesorder" && status?.state === 4;
+
 /** Marks where a pattern puts the record's number, e.g. "Müller {n}". */
 export const PATTERN_NUMBER = "{n}";
 

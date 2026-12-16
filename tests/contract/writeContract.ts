@@ -3,8 +3,9 @@
  * Runs against the fake writer and, opt-in, a live environment, so the fake's rules for
  * bindings and status changes cannot drift from the real service.
  *
- * Live runs create a few records with the prefix TDG-CONTR- in the standard tables account,
- * contact, opportunity and task and delete them again afterwards.
+ * Live runs create a few records with the prefix TDG-CONTR- in standard tables (account, contact,
+ * opportunity, task, salesorder, quote, incident, lead) and delete them again afterwards; close
+ * activities go with the record they close.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { DataverseWriter } from "../../src/core/ports";
@@ -78,6 +79,75 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             const target = await createTarget();
             const account = await create(target, "account", { name: "TDG-CONTR-Firma" });
             await expect(target.writer.update("account", account, { statecode: 1, statuscode: 2 })).resolves.toBeUndefined();
+        });
+
+        /** An account as customer for orders, quotes and cases. */
+        async function customer(target: WriteTarget) {
+            return `/accounts(${await create(target, "account", { name: "TDG-CONTR-Kunde" })})`;
+        }
+
+        const closeActivity = (activity: string, table: string, entitySet: string, id: string) => ({
+            "@odata.type": `Microsoft.Dynamics.CRM.${activity}`,
+            subject: "TDG-CONTR-Abschluss",
+            [`${table}id@odata.bind`]: `/${entitySet}(${id})`,
+        });
+
+        it.each([
+            ["FulfillSalesOrder", 100001],
+            ["CancelSalesOrder", 4],
+        ])("closes an order with %s and an order close activity", async (message, reason) => {
+            const target = await createTarget();
+            const order = await create(target, "salesorder", { name: "TDG-CONTR-Auftrag", "customerid_account@odata.bind": await customer(target) });
+            const parameters = { OrderClose: closeActivity("orderclose", "salesorder", "salesorders", order), Status: reason };
+            await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
+        });
+
+        it.each([
+            ["salesorder", "name", 3, 100001],
+            ["salesorder", "name", 2, 4],
+            ["opportunity", "name", 1, 3],
+            ["opportunity", "name", 2, 4],
+            ["incident", "title", 1, 5],
+        ])("rejects an update of %s to state %i, which only its message reaches", async (table, nameColumn, state, reason) => {
+            const target = await createTarget();
+            const customerBind = table === "opportunity" ? {} : { "customerid_account@odata.bind": await customer(target) };
+            const id = await create(target, table, { [nameColumn]: "TDG-CONTR-Sonderstatus", ...customerBind });
+            await expect(target.writer.update(table, id, { statecode: state, statuscode: reason })).rejects.toThrow();
+        });
+
+        it.each([
+            ["WinQuote", 4],
+            ["CloseQuote", 5],
+        ])("activates a quote and closes it with %s", async (message, reason) => {
+            const target = await createTarget();
+            const quote = await create(target, "quote", { name: "TDG-CONTR-Angebot", "customerid_account@odata.bind": await customer(target) });
+            await target.writer.update("quote", quote, { statecode: 1 });
+            const parameters = { QuoteClose: closeActivity("quoteclose", "quote", "quotes", quote), Status: reason };
+            await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
+        });
+
+        it.each([
+            ["WinOpportunity", 3],
+            ["LoseOpportunity", 4],
+        ])("closes an opportunity with %s", async (message, reason) => {
+            const target = await createTarget();
+            const opportunity = await create(target, "opportunity", { name: "TDG-CONTR-Chance" });
+            const parameters = { OpportunityClose: closeActivity("opportunityclose", "opportunity", "opportunities", opportunity), Status: reason };
+            await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
+        });
+
+        it("resolves a case with CloseIncident and a case resolution", async () => {
+            const target = await createTarget();
+            const incident = await create(target, "incident", { title: "TDG-CONTR-Fall", "customerid_account@odata.bind": await customer(target) });
+            const parameters = { IncidentResolution: closeActivity("incidentresolution", "incident", "incidents", incident), Status: 5 };
+            await expect(target.writer.execute({ name: "CloseIncident", parameters })).resolves.toBeUndefined();
+        });
+
+        it("qualifies a lead without follow-up records", async () => {
+            const target = await createTarget();
+            const lead = await create(target, "lead", { lastname: "TDG-CONTR-Lead" });
+            const parameters = { CreateAccount: false, CreateContact: false, CreateOpportunity: false, Status: 3 };
+            await expect(target.writer.execute({ name: "QualifyLead", bound: { table: "lead", id: lead }, parameters })).resolves.toBeUndefined();
         });
 
         it("rejects a status reason that belongs to another state", async () => {

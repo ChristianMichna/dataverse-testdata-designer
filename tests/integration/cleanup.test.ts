@@ -5,13 +5,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
-import { addNode, cleanupQueries, connect, emptyScenario, type Scenario } from "../../src/core/plan";
+import { addNode, cleanupQueries, connect, emptyScenario, setStatus, type Scenario } from "../../src/core/plan";
 
 const tables: Record<string, TableDetail> = {};
 
 beforeAll(async () => {
     const client = createFakeDataverseClient();
-    for (const table of ["account", "contact", "new_anfrage"]) tables[table] = await loadTableDetail(client, table);
+    for (const table of ["account", "contact", "new_anfrage", "salesorder"]) tables[table] = await loadTableDetail(client, table);
 });
 
 function ok(result: { ok: true; scenario: Scenario } | { ok: false; error: string }): Scenario {
@@ -46,8 +46,18 @@ describe("cleanup queries", () => {
         expect(account?.fetchXml).toContain('<condition attribute="name" operator="like" value="TDG-%" />');
     });
 
+    it("adds the invoices an order run to Invoiced creates, before the orders they point to", () => {
+        const s = ok(
+            setStatus(addNode(emptyScenario(), "salesorder", { x: 0, y: 0 }).scenario, "n1", { state: 4, reason: 100003 }, tables.salesorder?.columns ?? []),
+        );
+        expect(cleanupQueries(s, tables, "ABCDE").map((q) => [q.table, q.column])).toEqual([
+            ["invoice", "name"],
+            ["salesorder", "name"],
+        ]);
+    });
+
     it("leaves out tables without metadata or without a prefix column", () => {
-        const s = addNode(plan(), "salesorder", { x: 0, y: 0 }).scenario;
+        const s = addNode(plan(), "pricelevel", { x: 0, y: 0 }).scenario;
         const account = tables.account as TableDetail;
         const withoutText = { ...tables, account: { ...account, columns: account.columns.filter((c) => c.type !== "text") } };
         expect(cleanupQueries(s, withoutText, "ABCDE").map((q) => q.table)).toEqual(["new_anfrage", "contact"]);

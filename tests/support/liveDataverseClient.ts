@@ -162,6 +162,10 @@ export function createLiveDataverseWriter(environmentUrl: string): { writer: Dat
             async update(table, id, record) {
                 await send(base, "PATCH", `${await entitySet(table)}(${id})`, record);
             },
+            async execute({ name, bound, parameters }) {
+                const path = bound ? `${await entitySet(bound.table)}(${bound.id})/Microsoft.Dynamics.CRM.${name}` : name;
+                await send(base, "POST", path, parameters);
+            },
         },
         async remove(table, id) {
             await send(base, "DELETE", `${await entitySet(table)}(${id})`);
