@@ -102,6 +102,23 @@ describe("reading a plan from an AI", () => {
         expect(result.ok).toBe(false);
         expect(!result.ok && result.error).toContain(expected);
     });
+
+    it("stacks the cards of one level far enough apart that they do not cover each other, more so for cards that carry lookups", () => {
+        const gap = (scenario: Scenario, upper: string, lower: string): number => {
+            const [a, b] = [upper, lower].map((id) => scenario.nodes.find((n) => n.id === id)?.position.y ?? NaN);
+            return (b ?? NaN) - (a ?? NaN);
+        };
+        const plain = planOf({ nodes: [{ table: "contact" }, { table: "contact" }] });
+        expect(gap(plain, "n1", "n2")).toBeGreaterThanOrEqual(240);
+        const linked = planOf({
+            nodes: [{ table: "account" }, { table: "contact" }, { table: "contact" }],
+            edges: [
+                { from: "n2", to: "n1", column: "parentcustomerid" },
+                { from: "n3", to: "n1", column: "parentcustomerid" },
+            ],
+        });
+        expect(gap(linked, "n2", "n3")).toBeGreaterThan(gap(plain, "n1", "n2"));
+    });
 });
 
 describe("finding and describing tables", () => {

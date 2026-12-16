@@ -13,8 +13,12 @@ type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => value !== null && typeof value === "object" && !Array.isArray(value);
 
 const DEFAULT_NAME = "AI plan";
-const CARD_SPACING = { x: 300, y: 180 };
+const COLUMN_SPACING = 300;
 const CANVAS_MARGIN = 40;
+/** What a card on the canvas needs in height: the card itself, each bound lookup row, and some air below. */
+const CARD_HEIGHT = 200;
+const LOOKUP_ROW_HEIGHT = 40;
+const CARD_GAP = 40;
 
 /** A plain value means a fixed value, `{ pattern }` a pattern; the full form `{ kind, … }` stays as it is. */
 function completeField(value: unknown): unknown {
@@ -61,13 +65,20 @@ function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
     });
 }
 
-/** Cards without a position go to the column of their plan level, so parents stand left of their children. */
+/** Cards without a position go to the column of their plan level, so parents stand left of their children; a column stacks its cards without overlap. */
 function layOut(scenario: Scenario, placed: ReadonlySet<string>): Scenario {
-    const slots = new Map(buildPlan(scenario).flatMap((level, x) => level.map((step, y) => [step.nodeId, { x, y }] as const)));
+    const lookupRows = (nodeId: string) => scenario.edges.filter((edge) => edge.from === nodeId).length;
+    const positions = new Map<string, { x: number; y: number }>();
+    buildPlan(scenario).forEach((level, column) => {
+        let y = CANVAS_MARGIN;
+        for (const step of level) {
+            positions.set(step.nodeId, { x: CANVAS_MARGIN + column * COLUMN_SPACING, y });
+            y += CARD_HEIGHT + lookupRows(step.nodeId) * LOOKUP_ROW_HEIGHT + CARD_GAP;
+        }
+    });
     const nodes = scenario.nodes.map((node) => {
-        const slot = slots.get(node.id);
-        if (placed.has(node.id) || !slot) return node;
-        return { ...node, position: { x: CANVAS_MARGIN + slot.x * CARD_SPACING.x, y: CANVAS_MARGIN + slot.y * CARD_SPACING.y } };
+        const position = positions.get(node.id);
+        return placed.has(node.id) || !position ? node : { ...node, position };
     });
     return { ...scenario, nodes };
 }
