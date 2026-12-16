@@ -1,0 +1,96 @@
+/**
+ * The plan an AI hands in. It is a collection scenario in a short form: ids, edge details,
+ * positions and field settings may be left out and are completed here. Then the strict collection
+ * reader checks the result, so an AI gets exactly the rules a user gets on import, with the path of
+ * the first problem in the words of its own input.
+ */
+import { buildPlan, parseCollection, type Scenario } from "../plan";
+
+type AgentPlanResult = { ok: true; name: string; scenario: Scenario } | { ok: false; error: string };
+
+type Json = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Json => value !== null && typeof value === "object" && !Array.isArray(value);
+
+const DEFAULT_NAME = "AI plan";
+const CARD_SPACING = { x: 300, y: 180 };
+const CANVAS_MARGIN = 40;
+
+/** A plain value means a fixed value, `{ pattern }` a pattern; the full form `{ kind, … }` stays as it is. */
+function completeField(value: unknown): unknown {
+    if (isObject(value)) return "kind" in value || typeof value.pattern !== "string" ? value : { kind: "pattern", pattern: value.pattern };
+    return { kind: "fixed", value };
+}
+
+function completeNode(node: unknown, index: number): unknown {
+    if (!isObject(node)) return node;
+    const fields = isObject(node.fields)
+        ? Object.fromEntries(Object.entries(node.fields).map(([column, value]) => [column, completeField(value)]))
+        : node.fields;
+    return {
+        ...node,
+        id: node.id ?? `n${String(index + 1)}`,
+        alias: node.alias ?? null,
+        count: node.count ?? 1,
+        position: node.position ?? { x: 0, y: 0 },
+        fields: fields ?? {},
+        status: node.status ?? null,
+    };
+}
+
+/** The first lookup of a card says how many records per parent, further ones hand records out, as on the canvas. */
+function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
+    if (edges === undefined) return [];
+    if (!Array.isArray(edges)) return edges;
+    const tableOf = new Map(nodes.filter(isObject).map((n) => [n.id, n.table]));
+    const perParent = new Set<unknown>();
+    return edges.map((edge: unknown, index) => {
+        if (!isObject(edge)) return edge;
+        const mode = edge.mode ?? (perParent.has(edge.from) ? "assign" : "perParent");
+        if (mode === "perParent") perParent.add(edge.from);
+        // An edge to a missing card gets a stand-in table, so the reader reports the missing card.
+        const targetTable = edge.targetTable ?? tableOf.get(edge.to) ?? String(edge.to);
+        return { ...edge, id: edge.id ?? `e${String(index + 1)}`, targetTable, mode };
+    });
+}
+
+/** Ids of the cards the AI placed itself; the others get a slot. */
+function idsWithPosition(nodes: unknown): string[] {
+    if (!Array.isArray(nodes)) return [];
+    return nodes.flatMap((node: unknown, index) => {
+        if (!isObject(node) || node.position === undefined) return [];
+        return [typeof node.id === "string" ? node.id : `n${String(index + 1)}`];
+    });
+}
+
+/** Cards without a position go to the column of their plan level, so parents stand left of their children. */
+function layOut(scenario: Scenario, placed: ReadonlySet<string>): Scenario {
+    const slots = new Map(buildPlan(scenario).flatMap((level, x) => level.map((step, y) => [step.nodeId, { x, y }] as const)));
+    const nodes = scenario.nodes.map((node) => {
+        const slot = slots.get(node.id);
+        if (placed.has(node.id) || !slot) return node;
+        return { ...node, position: { x: CANVAS_MARGIN + slot.x * CARD_SPACING.x, y: CANVAS_MARGIN + slot.y * CARD_SPACING.y } };
+    });
+    return { ...scenario, nodes };
+}
+
+/** Reads a plan or a whole collection file; a collection contributes its first scenario. */
+export function readAgentPlan(input: unknown): AgentPlanResult {
+    if (!isObject(input)) return { ok: false, error: "plan must be an object with the lists nodes and edges" };
+    const isCollection = input.format === "tdg-collection";
+    const nodes = Array.isArray(input.nodes) ? input.nodes.map(completeNode) : input.nodes;
+    const document = isCollection
+        ? input
+        : {
+              format: "tdg-collection",
+              version: 1,
+              name: typeof input.name === "string" && input.name.trim() ? input.name : DEFAULT_NAME,
+              scenarios: [{ id: "s1", name: DEFAULT_NAME, nodes, edges: completeEdges(input.edges, Array.isArray(nodes) ? nodes : []) }],
+          };
+    const parsed = parseCollection(JSON.stringify(document));
+    if (!parsed.ok) return { ok: false, error: parsed.detail.replace("collection.scenarios[0]", "plan") };
+    const [scenario] = parsed.collection.scenarios;
+    if (!scenario) return { ok: false, error: "plan has no scenario" };
+    const placed = isCollection ? scenario.nodes.map((n) => n.id) : idsWithPosition(input.nodes);
+    return { ok: true, name: parsed.collection.name, scenario: layOut(scenario, new Set(placed)) };
+}
