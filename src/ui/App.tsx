@@ -8,7 +8,7 @@ import { createPlanStore } from "../app/planStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
@@ -27,6 +27,8 @@ export interface AppProps {
     writer: DataverseWriter;
     files: FileStore;
     clipboard: Clipboard;
+    /** Where the sizes of the work areas are remembered; without it they start at the defaults every time. */
+    preferences?: Preferences;
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
@@ -38,19 +40,19 @@ export interface AppProps {
 const MAIN_COLUMN_MIN_WIDTH = 320;
 const MAIN_COLUMN_RESERVE = 200;
 
-export function App({ client, writer, files, clipboard, invocation, hostMode, locale }: AppProps) {
+export function App({ client, writer, files, clipboard, preferences, invocation, hostMode, locale }: AppProps) {
     const { explorer, plan, run, agent, layout } = useMemo(() => {
         const details = createTableDetails(client, CATALOGS[locale].languageCode);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
         return {
             explorer: createExplorerStore(client, details, CATALOGS[locale].languageCode),
-            layout: createLayoutStore(),
+            layout: createLayoutStore(preferences),
             plan,
             run,
             agent: createAgentSession({ host: invocation, plan, run, client, now: () => new Date() }),
         };
-    }, [client, writer, files, invocation, locale]);
+    }, [client, writer, files, invocation, locale, preferences]);
     const explorerWidth = useStore(layout, (s) => s.explorerWidth);
     const dockHeight = useStore(layout, (s) => s.dockHeight);
     const [tab, setTab] = useState<DockTab>("fields");
@@ -62,6 +64,11 @@ export function App({ client, writer, files, clipboard, invocation, hostMode, lo
     useEffect(() => {
         void explorer.getState().load();
     }, [explorer]);
+
+    useEffect(() => {
+        void layout.getState().restore();
+        return () => layout.getState().flush();
+    }, [layout]);
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);
 
@@ -86,6 +93,7 @@ export function App({ client, writer, files, clipboard, invocation, hostMode, lo
                         run={run}
                         environment={environment}
                         labels={labels}
+                        displayName={displayName}
                         ready={loaded && issues.length === 0}
                         onStarted={() => setTab("run")}
                     />

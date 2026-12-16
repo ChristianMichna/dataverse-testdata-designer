@@ -5,6 +5,7 @@ const PATHS = {
     search: "M8.5 3a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM13 13l4 4",
     play: "M6 4l10 6-10 6z",
     plus: "M10 4v12M4 10h12",
+    chevron: "M7 4l6 6-6 6",
     close: "M5 5l10 10M15 5L5 15",
     alert: "M10 3l8 14H2zM10 8v4M10 14v1",
 } as const;
