@@ -10,7 +10,7 @@ import { createRunLogStore } from "../app/runLogStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
-import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, LinkOpener, Preferences } from "../core/ports";
+import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
@@ -31,12 +31,10 @@ export interface AppProps {
     clipboard: Clipboard;
     /** Where the sizes of the work areas and the run log are remembered; without it they start empty every time. */
     preferences?: Preferences;
-    /** Opens the records of the run log in the environment; without it they are listed as plain names. */
-    links?: LinkOpener;
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
-    /** The language of all texts; the composition root picks it from the system language. */
+    /** The language of all texts; the composition root picks it (English unless the user saved another). */
     locale: Locale;
 }
 
@@ -44,7 +42,7 @@ export interface AppProps {
 const MAIN_COLUMN_MIN_WIDTH = 320;
 const MAIN_COLUMN_RESERVE = 200;
 
-export function App({ client, writer, files, clipboard, preferences, links, invocation, hostMode, locale }: AppProps) {
+export function App({ client, writer, files, clipboard, preferences, invocation, hostMode, locale }: AppProps) {
     const { explorer, plan, run, log, library, agent, layout } = useMemo(() => {
         const details = createTableDetails(client, CATALOGS[locale].languageCode);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
@@ -92,6 +90,9 @@ export function App({ client, writer, files, clipboard, preferences, links, invo
         const onKeyDown = (event: KeyboardEvent) => {
             if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
                 event.preventDefault();
+                if (event.repeat) return;
+                // A name still being typed is committed when its field loses focus; save after that, not before.
+                if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
                 void library.getState().saveCurrent();
             }
         };
@@ -164,7 +165,6 @@ export function App({ client, writer, files, clipboard, preferences, links, invo
                             log={log}
                             library={library}
                             clipboard={clipboard}
-                            links={links}
                             issues={issues}
                             tab={tab}
                             onTab={setTab}

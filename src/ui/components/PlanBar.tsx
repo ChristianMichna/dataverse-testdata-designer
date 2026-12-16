@@ -37,7 +37,7 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                 </p>
             )}
             <div className="planbar-actions">
-                <button type="button" className={unsaved ? "btn primary" : "btn"} onClick={() => void library.getState().saveCurrent()}>
+                <button type="button" className="btn" onClick={() => void library.getState().saveCurrent()}>
                     {m.planBar.save}
                 </button>
                 <button type="button" className="btn" onClick={() => void actions.importCollection()}>

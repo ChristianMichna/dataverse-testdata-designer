@@ -95,31 +95,31 @@ export function createLibraryStore({ preferences, plan, files, defaults, now = (
             else set({ entries: parsed.entries, damaged: parsed.damaged.length, problem: null });
         }
 
-        /** Reads, changes one entry, writes. Returns false and sets `problem` when that was not possible. */
-        function mutate(change: Change): Promise<boolean> {
-            return inTurn(async () => {
-                const { parsed, detail } = await readStored();
-                if (!parsed.ok) {
-                    set({ problem: { code: "load-failed", detail } });
-                    return false;
-                }
-                const next = change(parsed.entries);
-                if (typeof next === "string") {
-                    set({ entries: parsed.entries, damaged: parsed.damaged.length, problem: { code: next, detail: null } });
-                    return false;
-                }
-                try {
-                    const value = buildLibrary(next, parsed.damaged);
-                    if (preferences) await preferences.set(PREFERENCE_KEY, value);
-                    else session = value;
-                } catch (error) {
-                    set({ entries: parsed.entries, damaged: parsed.damaged.length, problem: { code: "save-failed", detail: errorText(error) } });
-                    return false;
-                }
-                set({ entries: next, damaged: parsed.damaged.length, problem: null });
-                return true;
-            });
+        /** Reads, changes one entry, writes. Returns false and sets `problem` when that was not possible. Runs inside a turn. */
+        async function mutateNow(change: Change): Promise<boolean> {
+            const { parsed, detail } = await readStored();
+            if (!parsed.ok) {
+                set({ problem: { code: "load-failed", detail } });
+                return false;
+            }
+            const next = change(parsed.entries);
+            if (typeof next === "string") {
+                set({ entries: parsed.entries, damaged: parsed.damaged.length, problem: { code: next, detail: null } });
+                return false;
+            }
+            try {
+                const value = buildLibrary(next, parsed.damaged);
+                if (preferences) await preferences.set(PREFERENCE_KEY, value);
+                else session = value;
+            } catch (error) {
+                set({ entries: parsed.entries, damaged: parsed.damaged.length, problem: { code: "save-failed", detail: errorText(error) } });
+                return false;
+            }
+            set({ entries: next, damaged: parsed.damaged.length, problem: null });
+            return true;
         }
+
+        const mutate = (change: Change) => inTurn(() => mutateNow(change));
 
         /** Entries are written the way reading them gives them, so what the library shows is what a restart shows. */
         function entryFor(id: string): LibraryEntry | null {
@@ -133,15 +133,22 @@ export function createLibraryStore({ preferences, plan, files, defaults, now = (
             (entries) =>
                 entries.length >= LIBRARY_LIMIT && !entries.some((e) => e.id === entry.id) ? "library-full" : upsertEntry(entries, entry);
 
-        async function save(id: string): Promise<boolean> {
-            const entry = entryFor(id);
-            if (!entry) {
-                set({ problem: { code: "save-failed", detail: "The plan is not a valid collection" } });
-                return false;
-            }
-            const saved = await mutate(add(entry));
-            if (saved) plan.getState().setSource(id);
-            return saved;
+        /**
+         * The id and the snapshot of the plan are taken when the save's turn comes, not when it was asked for: a second
+         * save of a new plan (double click, held Ctrl+S) then finds the entry the first one made and updates it.
+         */
+        function save(pickId: () => string): Promise<boolean> {
+            return inTurn(async () => {
+                const id = pickId();
+                const entry = entryFor(id);
+                if (!entry) {
+                    set({ problem: { code: "save-failed", detail: "The plan is not a valid collection" } });
+                    return false;
+                }
+                const saved = await mutateNow(add(entry));
+                if (saved) plan.getState().setSource(id);
+                return saved;
+            });
         }
 
         return {
@@ -149,8 +156,8 @@ export function createLibraryStore({ preferences, plan, files, defaults, now = (
             damaged: 0,
             problem: null,
             load: (options) => inTurn(() => load(options?.quiet ?? false)),
-            saveCurrent: () => save(plan.getState().source ?? newId()),
-            saveAsNew: () => save(newId()),
+            saveCurrent: () => save(() => plan.getState().source ?? newId()),
+            saveAsNew: () => save(newId),
             async open(id) {
                 const entry = get().entries.find((e) => e.id === id);
                 const [scenario, ...others] = entry?.collection.scenarios ?? [];

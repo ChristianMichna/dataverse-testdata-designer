@@ -6,7 +6,8 @@
  * The stored value comes back from the host as untyped JSON. parseLibrary checks every entry with the
  * rules of the collection file; an entry it cannot read is handed back as is (`damaged`) so that saving
  * another collection writes it back untouched, and a value that is no library at all is refused, so the
- * tool never overwrites data it does not understand.
+ * tool never overwrites data it does not understand. A collection of a newer file version fails the collection
+ * checks, so it is kept as damaged too; this version never rewrites what it cannot read in full.
  */
 import { searchByName } from "../metadata";
 import { createCollection, readCollection, type Collection, type Scenario } from "../plan";

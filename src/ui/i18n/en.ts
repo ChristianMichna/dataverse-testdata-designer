@@ -196,10 +196,11 @@ export const en = {
         skipped: (n: number) => `${n} skipped`,
         interrupted: (reason: string) => `The run was interrupted: ${reason}`,
         status: (status: string) => `Status: ${status}`,
-        openRecord: (name: string) => `Open ${name} in Dynamics`,
+        copyLink: (name: string) => `Copy link to ${name}`,
         more: (n: number) => `and ${n} more`,
         loadFailed: (reason: string) => `The saved runs could not be read; new runs are listed for this session only: ${reason}`,
-        openFailed: (reason: string) => `The record could not be opened: ${reason}`,
+        copied: "Link copied",
+        copyFailed: (reason: string) => `The link could not be copied: ${reason}`,
         saveFailed: (reason: string) => `The run log could not be saved and will be gone after a restart: ${reason}`,
     },
     library: {
@@ -221,6 +222,7 @@ export const en = {
         confirmDelete: "Delete permanently",
         cancel: "Cancel",
         discardWarning: "Unsaved changes will be lost.",
+        discardAndStartNew: "Discard and start new",
         discardAndOpen: "Discard and open",
         damaged: (n: number) =>
             `${n} saved ${plural(n, "entry", "entries")} could not be read. ${plural(n, "It stays", "They stay")} in the library untouched.`,

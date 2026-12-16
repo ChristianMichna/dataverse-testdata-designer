@@ -118,6 +118,48 @@ describe("collections tab", () => {
         expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
     });
 
+    it("asks before starting a new collection over unsaved work and keeps the plan on cancel", async () => {
+        const { user, add, rename, openTab, canvas } = await setup();
+        await add("Kontakt");
+        await rename("Vertrieb");
+        await openTab();
+        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        expect(screen.getByText("Ungespeicherte Änderungen gehen verloren.")).toBeTruthy();
+        // Focus went to the safe choice instead of falling back to the page.
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Abbrechen" }));
+        await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Neue Collection" }));
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
+
+        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Verwerfen und neu beginnen" }));
+        expect(within(canvas()).queryByRole("group", { name: /^Karte/ })).toBeNull();
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Neue Collection");
+    });
+
+    it("saves the name that is still being typed when Ctrl+S is pressed", async () => {
+        const { user, add, openTab } = await setup();
+        await add("Kontakt");
+        const input = screen.getByRole("textbox", { name: "Name der Collection" });
+        await user.clear(input);
+        await user.type(input, "Noch im Feld");
+        await user.keyboard("{Control>}s{/Control}");
+        await openTab();
+        expect(await screen.findByRole("listitem", { name: "Noch im Feld" })).toBeTruthy();
+    });
+
+    it("keeps keyboard focus in the list when deleting", async () => {
+        const { user, add, rename, openTab, entry } = await setup();
+        await add("Kontakt");
+        await rename("Vertrieb");
+        await user.click(screen.getByRole("button", { name: "Speichern" }));
+        await openTab();
+        await user.click(within(await screen.findByRole("listitem", { name: "Vertrieb" })).getByRole("button", { name: "Löschen" }));
+        expect(document.activeElement).toBe(within(entry("Vertrieb")).getByRole("button", { name: "Abbrechen" }));
+        await user.click(within(entry("Vertrieb")).getByRole("button", { name: "Endgültig löschen" }));
+        expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Collections durchsuchen" }));
+    });
+
     it("duplicates, searches and deletes after a confirmation", async () => {
         const { user, add, rename, openTab, entries, entry } = await setup();
         await add("Kontakt");

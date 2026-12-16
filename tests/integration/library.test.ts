@@ -119,6 +119,15 @@ describe("library", () => {
         expect(names(w)).toEqual(["Vertrieb 2027"]);
     });
 
+    it("two quick saves of a new plan make one entry, not two", async () => {
+        const w = openWindow(memoryPreferences().preferences);
+        await draw(w, "Vertrieb");
+        const first = w.library.getState().saveCurrent();
+        const second = w.library.getState().saveCurrent();
+        expect(await Promise.all([first, second])).toEqual([true, true]);
+        expect(names(w)).toEqual(["Vertrieb"]);
+    });
+
     it("saves a second copy on request and lists the newest first", async () => {
         const w = openWindow(memoryPreferences().preferences);
         await draw(w, "Vertrieb");
@@ -249,6 +258,22 @@ describe("library", () => {
             expect(await w.library.getState().saveCurrent()).toBe(false);
             expect(saved.get(KEY)).toEqual(value);
             expect(w.library.getState().problem?.code).toBe("load-failed");
+        });
+
+        it("keeps a second entry with the same id untouched instead of merging it", async () => {
+            const w0 = openWindow(memoryPreferences().preferences);
+            await draw(w0, "Vertrieb");
+            await w0.library.getState().saveCurrent();
+            const entry = w0.library.getState().entries[0];
+            const { preferences, saved } = memoryPreferences({
+                [KEY]: { version: 1, collections: [entry, { ...entry, collection: { ...entry?.collection, name: "Zweite" } }] },
+            });
+            const w = openWindow(preferences);
+            await w.library.getState().load();
+            expect(names(w)).toEqual(["Vertrieb"]);
+            expect(w.library.getState().damaged).toBe(1);
+            await w.library.getState().remove(entry?.id ?? "");
+            expect((saved.get(KEY) as { collections: Array<{ collection: { name: string } }> }).collections.map((c) => c.collection.name)).toEqual(["Zweite"]);
         });
 
         it("does not save when the host cannot read the library", async () => {
