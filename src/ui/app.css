@@ -362,9 +362,29 @@
         gap: 12px;
         padding: 6px 14px;
         font-size: 12px;
+        color: var(--muted);
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .agent-banner p {
+        min-width: 0;
+    }
+
+    .agent-banner .btn {
+        flex: none;
+        min-height: 28px;
+    }
+
+    /* The AI waits for the user's decision, or something went wrong: the accent, with words in the error case. */
+    .agent-banner[data-state="proposed"],
+    .agent-banner[data-state="error"] {
         color: var(--accent-text);
         background: var(--accent-tint);
-        border-bottom: 1px solid var(--line);
+    }
+
+    .agent-banner[data-state="error"] {
+        border-left: 3px solid var(--accent);
     }
 
     .planbar {

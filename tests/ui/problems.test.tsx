@@ -4,6 +4,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import type { DataverseClient } from "../../src/core/ports";
@@ -15,6 +16,7 @@ async function setup(client: DataverseClient = createFakeDataverseClient()) {
     const user = userEvent.setup();
     render(
         <App
+            invocation={createNoInvocation()}
             client={client}
             writer={createFakeDataverseWriter()}
             hostMode="light"

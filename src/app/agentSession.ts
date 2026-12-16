@@ -11,14 +11,15 @@ import type { RunStore } from "./runStore";
 
 export interface AgentSessionState {
     /**
-     * none: the user opened the tool. proposed: an AI plan waits for the user's decision.
-     * invalid: the plan could not be read and the AI was told. answered: the AI has its answer.
+     * none: the user opened the tool. proposed: an AI plan waits for the user's decision. running: the user
+     * confirmed and the run is under way. invalid: the plan could not be read and the AI was told.
+     * answered: the AI has its answer. failed: the tool could not talk to the AI (see `error`).
      */
-    status: "none" | "proposed" | "invalid" | "answered";
-    /** Why an invalid plan was refused, in the AI's words. */
+    status: "none" | "proposed" | "running" | "invalid" | "answered" | "failed";
+    /** Why a plan was refused or the answer failed, in words for the banner. */
     error: string | null;
     open(): Promise<void>;
-    /** The user does not want the proposed plan to run. */
+    /** The user does not want the proposed plan to run. Once the run has started it cannot be discarded. */
     decline(): Promise<void>;
 }
 
@@ -32,26 +33,34 @@ interface AgentSessionDeps {
     now: () => Date;
 }
 
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The props of App must stay the same for the life of the tool window: a second session would launch again. */
 export function createAgentSession({ host, plan, run, client, now }: AgentSessionDeps) {
     let opened = false;
 
     return createStore<AgentSessionState>()((set, get) => {
-        /** An answer goes back once; the host ends the launch with it. */
+        /** Hands the answer to the AI once; the host ends the launch with it. The banner says "answered" only when that worked. */
         async function answer(result: AgentToolResult, status: AgentSessionState["status"] = "answered") {
-            set({ status });
-            await host.returnData(result);
+            try {
+                await host.returnData(result);
+                set({ status });
+            } catch (error) {
+                set({ status: "failed", error: errorText(error) });
+            }
         }
 
-        function answerWhenRunEnds() {
+        function followRun() {
             const stop = run.subscribe((state) => {
-                if (state.status !== "finished" || get().status !== "proposed") return;
+                if (get().status === "proposed" && state.status === "running") set({ status: "running" });
+                if (get().status !== "running" || state.status !== "finished") return;
                 stop();
-                const { ran, result, records, failures, error } = state;
-                void answer(
-                    ran && result
-                        ? runAnswer({ scenario: ran.scenario, tables: ran.tables, result, created: records, failures })
-                        : errorAnswer(new Error(error ?? "The run did not finish.")),
-                );
+                const { ran, runId, result, records, failures, error } = state;
+                if (!ran || !runId) {
+                    void answer(errorAnswer(new Error(error ?? "The run did not start.")));
+                    return;
+                }
+                void answer(runAnswer({ scenario: ran.scenario, tables: ran.tables, runId, result, created: records, failures, error }));
             });
         }
 
@@ -61,21 +70,25 @@ export function createAgentSession({ host, plan, run, client, now }: AgentSessio
             async open() {
                 if (opened) return;
                 opened = true;
-                const launch = await host.getLaunch();
-                if (!launch) return;
-                if (launch.action !== "run") {
-                    await answer(await runAgentTool(launch, { client, now, seed: () => plan.getState().seed }));
-                    return;
+                try {
+                    const launch = await host.getLaunch();
+                    if (!launch) return;
+                    if (launch.action !== "run") {
+                        await answer(await runAgentTool(launch, { client, now, seed: () => plan.getState().seed }));
+                        return;
+                    }
+                    const read = readAgentPlan(launch.plan);
+                    if (!read.ok) {
+                        set({ error: read.error });
+                        await answer(errorAnswer(new Error(read.error)), "invalid");
+                        return;
+                    }
+                    await plan.getState().loadPlan(read.name, read.scenario);
+                    set({ status: "proposed" });
+                    followRun();
+                } catch (error) {
+                    set({ status: "failed", error: errorText(error) });
                 }
-                const read = readAgentPlan(launch.plan);
-                if (!read.ok) {
-                    set({ error: read.error });
-                    await answer(errorAnswer(new Error(read.error)), "invalid");
-                    return;
-                }
-                await plan.getState().loadPlan(read.name, read.scenario);
-                set({ status: "proposed" });
-                answerWhenRunEnds();
             },
             async decline() {
                 if (get().status !== "proposed") return;

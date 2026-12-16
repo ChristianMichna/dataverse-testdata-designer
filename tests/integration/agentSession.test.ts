@@ -23,7 +23,7 @@ const plan = {
     edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
 };
 
-function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter()) {
+function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false) {
     const client = createFakeDataverseClient();
     const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
     const runStore = createRunStore(writer, planStore, () => now);
@@ -31,6 +31,7 @@ function setup(launch: Record<string, unknown> | null, writer = createFakeDatave
     const host: InvocationHost = {
         getLaunch: () => Promise.resolve(launch),
         returnData: (answer) => {
+            if (returnFails) return Promise.reject(new Error("The host closed the launch."));
             answers.push(answer);
             return Promise.resolve();
         },
@@ -115,5 +116,65 @@ describe("an AI launches the tool", () => {
         await session.getState().open();
         expect(answers).toEqual([{ status: "success", result: expect.objectContaining({ tables: expect.any(Array) as unknown[] }) as object }]);
         expect(session.getState().status).toBe("answered");
+    });
+
+    it("cannot be discarded once the user started the run: the AI still gets the result", async () => {
+        const writer = createFakeDataverseWriter();
+        const release = writer.hold();
+        const { session, runStore, answers } = setup({ action: "run", plan }, writer);
+        await session.getState().open();
+        const running = runStore.getState().start();
+        await session.getState().decline();
+        expect(session.getState().status).toBe("running");
+        release();
+        await running;
+        expect(answers).toHaveLength(1);
+        expect(answers[0]).toMatchObject({ status: "success", result: { created: 6 } });
+    });
+
+    it("tells what exists when the run breaks off with an error, so the AI can point to the cleanup", async () => {
+        const { session, planStore, runStore, answers } = setup({ action: "run", plan });
+        await session.getState().open();
+        const { scenario, tables } = planStore.getState();
+        // The executor itself fails after one record was created (not a record failing, which the run reports).
+        runStore.setState({
+            status: "running",
+            runId: "ABCDE",
+            ran: { scenario, tables },
+            records: [{ nodeId: "n1", number: 1, outcome: "created", id: "id-1" }],
+        });
+        runStore.setState({ status: "finished", error: "Out of memory", result: null });
+        expect(answers).toEqual([
+            {
+                status: "error",
+                error: "The run stopped on an error: Out of memory",
+                result: expect.objectContaining({
+                    runId: "ABCDE",
+                    created: 1,
+                    cards: [expect.objectContaining({ node: "n1", ids: ["id-1"] }), expect.objectContaining({ node: "n2", ids: [] })],
+                    cleanup: [expect.objectContaining({ table: "new_anfrage" }), expect.objectContaining({ table: "contact" })],
+                }) as object,
+            },
+        ]);
+    });
+
+    it("does not claim the AI was answered when handing over the answer failed", async () => {
+        const { session } = setup({ action: "run", plan: { nodes: [{ count: 2 }] } }, createFakeDataverseWriter(), true);
+        await session.getState().open();
+        expect(session.getState()).toMatchObject({ status: "failed", error: "The host closed the launch." });
+    });
+
+    it("shows a launch that cannot be read instead of failing silently", async () => {
+        const client = createFakeDataverseClient();
+        const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
+        const session = createAgentSession({
+            host: { getLaunch: () => Promise.reject(new Error("No launch context.")), returnData: () => Promise.resolve() },
+            plan: planStore,
+            run: createRunStore(createFakeDataverseWriter(), planStore, () => now),
+            client,
+            now: () => now,
+        });
+        await session.getState().open();
+        expect(session.getState()).toMatchObject({ status: "failed", error: "No launch context." });
     });
 });

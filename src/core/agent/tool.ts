@@ -14,7 +14,7 @@ type Action = (typeof ACTIONS)[number];
 /** Every table of a checked plan costs about 18 metadata requests; the tool is a fresh process per call and caches nothing. */
 const MAX_CHECKED_TABLES = 12;
 
-export type AgentToolResult = { status: "success"; result: object } | { status: "cancelled" } | { status: "error"; error: string };
+export type AgentToolResult = { status: "success"; result: object } | { status: "cancelled" } | { status: "error"; error: string; result?: object };
 
 interface AgentToolDeps {
     client: DataverseClient;

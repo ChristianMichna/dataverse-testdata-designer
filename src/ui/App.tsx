@@ -25,8 +25,8 @@ export interface AppProps {
     writer: DataverseWriter;
     files: FileStore;
     clipboard: Clipboard;
-    /** How an AI agent launched the tool; without it the user always opened the tool. */
-    invocation?: InvocationHost;
+    /** How an AI agent launched the tool; stays the same for the life of the window. */
+    invocation: InvocationHost;
     hostMode: "light" | "dark";
     /** The language of all texts; the composition root picks it from the system language. */
     locale: Locale;
@@ -37,8 +37,12 @@ export function App({ client, writer, files, clipboard, invocation, hostMode, lo
         const details = createTableDetails(client);
         const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         const run = createRunStore(writer, plan);
-        const host = invocation ?? { getLaunch: () => Promise.resolve(null), returnData: () => Promise.resolve() };
-        return { explorer: createExplorerStore(client, details), plan, run, agent: createAgentSession({ host, plan, run, client, now: () => new Date() }) };
+        return {
+            explorer: createExplorerStore(client, details),
+            plan,
+            run,
+            agent: createAgentSession({ host: invocation, plan, run, client, now: () => new Date() }),
+        };
     }, [client, writer, files, invocation, locale]);
     const [tab, setTab] = useState<DockTab>("fields");
     const environment = useStore(explorer, (s) => s.environment);
@@ -79,7 +83,7 @@ export function App({ client, writer, files, clipboard, invocation, hostMode, lo
                 <div className="workspace">
                     <Explorer store={explorer} onAdd={(table) => void plan.getState().addTable(table)} />
                     <div className="main-column">
-                        <div className="plan-head">
+                        <div>
                             <AgentBanner session={agent} />
                             <PlanBar store={plan} />
                         </div>

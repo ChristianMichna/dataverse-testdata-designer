@@ -41,7 +41,7 @@ function setup(launch: Record<string, unknown>) {
 describe("a plan from an AI", () => {
     it("shows the plan on the canvas with a note that the AI made it, and creates nothing yet", async () => {
         const { writer, answers } = setup({ action: "run", plan });
-        const banner = await screen.findByRole("region", { name: "Plan von der KI" });
+        const banner = await screen.findByRole("status", { name: "Hinweis der KI" });
         expect(banner.textContent).toContain("bestätigst");
         expect(within(await screen.findByRole("main", { name: "Plan" })).getByRole("group", { name: "Karte Kontakt" })).toBeTruthy();
         expect(screen.getByRole("textbox", { name: "Name der Collection" })).toHaveProperty("value", "Kontakte der KI");
@@ -51,14 +51,28 @@ describe("a plan from an AI", () => {
 
     it("runs after the user's confirmation and hands the result back to the AI", async () => {
         const { user, writer, answers } = setup({ action: "run", plan });
-        await screen.findByRole("region", { name: "Plan von der KI" });
+        await screen.findByRole("status", { name: "Hinweis der KI" });
         await within(await screen.findByRole("group", { name: "Karte Kontakt" })).findByRole("combobox", { name: "Status" });
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
         await user.click(screen.getByRole("button", { name: "Anlegen" }));
         await waitFor(() => expect(answers).toHaveLength(1));
         expect(answers[0]).toMatchObject({ status: "success", result: { created: 2 } });
         expect(writer.records.size).toBe(2);
-        expect((await screen.findByRole("region", { name: "Plan von der KI" })).textContent).toContain("Antwort");
+        expect((await screen.findByRole("status", { name: "Hinweis der KI" })).textContent).toContain("Antwort");
+    });
+
+    it("does not let the user discard the plan once the run has started, and answers when it ends", async () => {
+        const { user, writer, answers } = setup({ action: "run", plan });
+        await screen.findByRole("status", { name: "Hinweis der KI" });
+        await within(await screen.findByRole("group", { name: "Karte Kontakt" })).findByRole("combobox", { name: "Status" });
+        const release = writer.hold();
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        expect(await screen.findByText(/Der Lauf für die KI läuft/)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Verwerfen" })).toBeNull();
+        release();
+        await waitFor(() => expect(answers).toHaveLength(1));
+        expect(answers[0]).toMatchObject({ status: "success", result: { created: 2 } });
     });
 
     it("tells the AI when the user discards the plan", async () => {
@@ -71,7 +85,7 @@ describe("a plan from an AI", () => {
     it("explains a plan that cannot be read", async () => {
         const { answers } = setup({ action: "run", plan: { nodes: [{ count: 2 }] } });
         const alert = await screen.findByRole("alert");
-        expect(alert.textContent).toContain("plan.nodes[0].table");
+        expect(alert.textContent).toMatch(/^Fehler:.*plan\.nodes\[0\]\.table/);
         expect(answers).toHaveLength(1);
     });
 });
