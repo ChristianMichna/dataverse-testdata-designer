@@ -27,7 +27,7 @@ const TEXT_RULES: Array<{ match: RegExp; make: (faker: Faker) => string }> = [
     { match: /city|stadt|\bort\b/, make: (f) => f.location.city() },
     { match: /street|straße|strasse|line1/, make: (f) => f.location.streetAddress() },
     { match: /postal|zip|\bplz\b/, make: (f) => f.location.zipCode() },
-    { match: /country|land/, make: (f) => f.location.country() },
+    { match: /country|\bland\b/, make: (f) => f.location.country() },
 ];
 
 function textValue(column: ColumnInfo, faker: Faker): string {

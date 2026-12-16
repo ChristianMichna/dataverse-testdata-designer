@@ -11,6 +11,7 @@ import { deriveSeed, integerIn, seededRandom } from "./random";
 /** Digits and capitals without look-alikes (0/O, 1/I), safe in FetchXML "like" conditions. */
 const RUN_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
+/** The run id for a seed. Callers must use a fresh seed per run, or two runs share a cleanup prefix. */
 export function createRunId(seed: number): string {
     const random = seededRandom(deriveSeed(seed, "run-id"));
     return Array.from({ length: PREFIX_LENGTH - "TDG--".length }, () => RUN_ID_ALPHABET[integerIn(random, 0, RUN_ID_ALPHABET.length - 1)]).join("");

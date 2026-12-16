@@ -50,7 +50,11 @@ export interface PlanState {
     /** Tables whose metadata could not be loaded; their cards cannot be connected. */
     failedTables: string[];
     problem: PlanProblem | null;
-    /** Seed of the generated values: the preview and the run show the same records for the same seed. */
+    /**
+     * Seed of the generated values and the run id: the preview and the run show the same records for
+     * the same seed. Random per session, so two developers never get the same run prefix; a run rolls
+     * a new seed once it has started, so two runs of one plan never share an id.
+     */
     seed: number;
     rename(name: string): void;
     addTable(table: string, position?: Position): Promise<void>;
@@ -86,6 +90,8 @@ function freeSlot(scenario: Scenario): Position {
 
 /** The collection name without characters that file systems refuse. */
 const fileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, "-");
+
+const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -132,7 +138,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
             tables: {},
             failedTables: [],
             problem: null,
-            seed: 1,
+            seed: randomSeed(),
             rename(name) {
                 set({ name: name.trim() || "Neue Collection" });
             },
@@ -172,7 +178,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
                 });
             },
             reseed() {
-                set({ seed: Math.floor(Math.random() * 2 ** 31) });
+                set({ seed: randomSeed() });
             },
             setStatus(nodeId, status) {
                 applyWithTable(nodeId, (scenario, table) => setStatus(scenario, nodeId, status, table.columns));
