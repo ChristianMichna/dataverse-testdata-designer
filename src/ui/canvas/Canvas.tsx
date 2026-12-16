@@ -62,7 +62,7 @@ function Flow({ store, displayName }: CanvasProps) {
         targetHandle: "in",
         type: "step",
         // The arrow ends at the card the lookup points to; its colour comes from CSS (--xy-edge-stroke, see app.css).
-        markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
+        markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, markerUnits: "userSpaceOnUse" },
         interactionWidth: 24,
         labelBgPadding: [6, 3],
         label: tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column,
