@@ -21,6 +21,10 @@ const SAVE_DELAY_MS = 400;
 
 const clamp = (value: number, range: SizeRange) => Math.round(Math.min(range.max, Math.max(range.min, value)));
 
+/** A saved size counts only when it is a finite number; anything else keeps the current one. */
+const savedSize = (value: unknown, range: SizeRange, fallback: number) =>
+    typeof value === "number" && Number.isFinite(value) ? clamp(value, range) : fallback;
+
 interface LayoutState {
     explorerWidth: number;
     dockHeight: number;
@@ -56,9 +60,9 @@ export function createLayoutStore(preferences?: Preferences) {
             void attempt(() => preferences?.set(PREFERENCE_KEY, { explorerWidth, dockHeight, explorerOpen, dockOpen }));
         };
 
-        const change = (sizes: Partial<Pick<LayoutState, "explorerWidth" | "dockHeight" | "explorerOpen" | "dockOpen">>) => {
+        const change = (changes: Partial<Pick<LayoutState, "explorerWidth" | "dockHeight" | "explorerOpen" | "dockOpen">>) => {
             touched = true;
-            set(sizes);
+            set(changes);
             if (!preferences) return;
             clearTimeout(saveTimer);
             saveTimer = setTimeout(save, SAVE_DELAY_MS);
@@ -84,12 +88,10 @@ export function createLayoutStore(preferences?: Preferences) {
                 const saved = await attempt(() => preferences?.get(PREFERENCE_KEY));
                 if (touched || typeof saved !== "object" || saved === null) return;
                 const { explorerWidth, dockHeight, explorerOpen, dockOpen } = saved as Record<string, unknown>;
-                const size = (value: unknown, range: SizeRange, fallback: number) =>
-                    typeof value === "number" && Number.isFinite(value) ? clamp(value, range) : fallback;
                 // Only a real yes or no counts; anything else keeps the area open.
                 set({
-                    explorerWidth: size(explorerWidth, EXPLORER_WIDTH, get().explorerWidth),
-                    dockHeight: size(dockHeight, DOCK_HEIGHT, get().dockHeight),
+                    explorerWidth: savedSize(explorerWidth, EXPLORER_WIDTH, get().explorerWidth),
+                    dockHeight: savedSize(dockHeight, DOCK_HEIGHT, get().dockHeight),
                     explorerOpen: typeof explorerOpen === "boolean" ? explorerOpen : get().explorerOpen,
                     dockOpen: typeof dockOpen === "boolean" ? dockOpen : get().dockOpen,
                 });

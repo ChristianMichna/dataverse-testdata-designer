@@ -183,13 +183,20 @@
     .explorer {
         display: flex;
         flex-direction: column;
+        grid-column: 1;
         min-height: 0;
         background: var(--surface);
         border-right: 1px solid var(--line);
+
+        /* Collapsed, it stays mounted (the list keeps its place, the search its text) but is not drawn. */
+        &[hidden] {
+            display: none;
+        }
     }
 
     /* A collapsed explorer is a narrow rail with one button; the grid column keeps the width of the rail. */
     .explorer-rail {
+        grid-column: 1;
         display: flex;
         justify-content: center;
         padding-top: 10px;
@@ -926,7 +933,9 @@
         grid-row: 4;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: 40px minmax(0, 1fr);
+
+        /* The tab bar is the collapsed height without the top border (see --dock-bar-height). */
+        grid-template-rows: calc(var(--dock-bar-height) - 1px) minmax(0, 1fr);
         min-height: 0;
         background: var(--surface);
         border-top: 1px solid var(--line);
@@ -935,16 +944,22 @@
     .dock-bar {
         display: flex;
         align-items: stretch;
+        min-width: 0;
         padding: 0 8px;
         border-bottom: 1px solid var(--line);
 
+        /* Seven tabs are wider than a narrow main column: they scroll sideways and leave the toggle in view. */
         & [role="tablist"] {
             display: flex;
+            min-width: 0;
+            overflow-x: auto;
+            scrollbar-width: none;
         }
     }
 
     .dock-tab {
         display: inline-flex;
+        flex-shrink: 0;
         align-items: center;
         gap: 8px;
         padding: 0 12px;
@@ -976,6 +991,7 @@
 
     .dock-toggle {
         align-self: center;
+        flex-shrink: 0;
         margin-left: 4px;
     }
 
@@ -986,6 +1002,9 @@
         font-size: 12px;
         font-weight: 600;
         white-space: nowrap;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .dock-body {

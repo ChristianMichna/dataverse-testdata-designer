@@ -14,7 +14,7 @@ import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryPreferences } from "../support/memoryPreferences";
 import type { Preferences } from "../../src/core/ports";
 
-async function renderApp(preferences: Preferences = memoryPreferences().preferences) {
+async function renderApp(preferences: Preferences = memoryPreferences().preferences, options: { waitForList?: boolean } = {}) {
     const user = userEvent.setup();
     render(
         <App
@@ -28,7 +28,7 @@ async function renderApp(preferences: Preferences = memoryPreferences().preferen
             preferences={preferences}
         />,
     );
-    await within(await screen.findByRole("list", { name: "Tabellen" })).findByText("Kontakt");
+    if (options.waitForList ?? true) await within(await screen.findByRole("list", { name: "Tabellen" })).findByText("Kontakt");
     return { user };
 }
 
@@ -237,24 +237,88 @@ describe("collapsing the areas", () => {
     });
 
     it("opens collapsed when the last window was left that way", async () => {
-        const user = userEvent.setup();
-        render(
-            <App
-                invocation={createNoInvocation()}
-                client={createFakeDataverseClient()}
-                writer={createFakeDataverseWriter()}
-                hostMode="light"
-                locale="de"
-                files={memoryFiles().files}
-                clipboard={memoryClipboard().clipboard}
-                preferences={memoryPreferences({ layout: { explorerOpen: false, dockOpen: false } }).preferences}
-            />,
-        );
+        const { user } = await renderApp(memoryPreferences({ layout: { explorerOpen: false, dockOpen: false } }).preferences, { waitForList: false });
         await screen.findByRole("button", { name: "Tabellen einblenden (Strg+B)" });
         await waitFor(() => expect(dockPanel()).toBeNull());
         expect(explorerList()).toBeNull();
         await user.keyboard("{Control>}b{/Control}");
         expect(await screen.findByRole("list", { name: "Tabellen" })).toBeTruthy();
+    });
+
+    it("keeps everything open for a layout saved before the areas could collapse", async () => {
+        await renderApp(memoryPreferences({ layout: { explorerWidth: 300, dockHeight: 250 } }).preferences);
+        await waitFor(() => expect(size(explorerEdge())).toBe(300));
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("also takes Cmd+B and Cmd+J", async () => {
+        const { user } = await renderApp();
+        await user.keyboard("{Meta>}b{/Meta}");
+        expect(explorerList()).toBeNull();
+        await user.keyboard("{Meta>}j{/Meta}");
+        expect(dockPanel()).toBeNull();
+    });
+
+    it("toggles while typing in a text field, as VS Code does in its editor", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
+        await user.keyboard("{Control>}b{/Control}");
+        expect(explorerList()).toBeNull();
+    });
+
+    it("does nothing while a dialog is open", async () => {
+        const { user } = await renderApp();
+        await user.click(await screen.findByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        await screen.findByRole("button", { name: "Anlegen" });
+        await user.keyboard("{Control>}b{/Control}{Control>}j{/Control}");
+        expect(explorerList()).toBeTruthy();
+        expect(dockPanel()).toBeTruthy();
+    });
+
+    it("takes the shortcut away from the browser but toggles once when the key is held", async () => {
+        await renderApp();
+        const first = new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true, cancelable: true });
+        document.dispatchEvent(first);
+        expect(first.defaultPrevented).toBe(true);
+        await waitFor(() => expect(explorerList()).toBeNull());
+        const held = new KeyboardEvent("keydown", { key: "b", ctrlKey: true, repeat: true, bubbles: true, cancelable: true });
+        document.dispatchEvent(held);
+        expect(held.defaultPrevented).toBe(true);
+        expect(explorerList()).toBeNull();
+    });
+
+    it("moves the focus to the button that is left when the explorer collapses or opens", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("button", { name: "Tabellen ausblenden (Strg+B)" }));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" }));
+        await user.keyboard("{Enter}");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tabellen ausblenden (Strg+B)" }));
+    });
+
+    it("moves the focus out of a collapsing panel to the toggle", async () => {
+        const { user } = await renderApp();
+        await user.click(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
+        await user.keyboard("{Control>}b{/Control}");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" }));
+        await user.click(screen.getByRole("tab", { name: /Collections/ }));
+        await user.click(await screen.findByRole("searchbox"));
+        await user.keyboard("{Control>}j{/Control}");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Unteren Bereich einblenden (Strg+J)" }));
+    });
+
+    it("keeps the scroll position of the table list when the explorer comes back", async () => {
+        const { user } = await renderApp();
+        const list = screen.getByRole("list", { name: "Tabellen" });
+        list.scrollTop = 120;
+        fireEvent.scroll(list);
+        await user.keyboard("{Control>}b{/Control}");
+        // A browser drops the position of a hidden box.
+        list.scrollTop = 0;
+        fireEvent.scroll(list);
+        await user.keyboard("{Control>}b{/Control}");
+        expect(screen.getByRole("list", { name: "Tabellen" }).scrollTop).toBe(120);
     });
 
     it("ignores a saved value that is not a yes or no", async () => {

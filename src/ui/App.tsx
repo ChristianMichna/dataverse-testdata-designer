@@ -118,12 +118,14 @@ export function App({
     // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area (Cmd on a Mac), as in VS Code.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return;
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
             const key = event.key.toLowerCase();
             if (key !== "b" && key !== "j") return;
             // Behind an open dialog the layout is not the user's business.
             if (document.querySelector("dialog[open]")) return;
+            // The browser's own shortcut stays away even when the key is held; only the first press toggles.
             event.preventDefault();
+            if (event.repeat) return;
             const state = layout.getState();
             if (key === "b") state.setExplorerOpen(!state.explorerOpen);
             else state.setDockOpen(!state.dockOpen);
