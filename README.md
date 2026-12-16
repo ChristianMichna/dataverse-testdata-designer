@@ -25,7 +25,7 @@ and clean them up later with a bulk-delete job.
 
 ## Development
 
-Requirements: Node.js 20 or newer.
+Requirements: Node.js 20.12 or newer.
 
 ```bash
 npm install

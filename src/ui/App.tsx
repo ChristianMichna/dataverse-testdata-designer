@@ -20,7 +20,7 @@ export function App({ client, hostMode }: AppProps) {
     }, [store]);
 
     return (
-        <div className="app" data-theme={resolveTheme("system", hostMode)}>
+        <div className="app" data-theme={resolveTheme(hostMode)}>
             <TopBar environment={environment} />
             <div className="workspace">
                 <Explorer store={store} />

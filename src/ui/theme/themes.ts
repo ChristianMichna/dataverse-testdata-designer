@@ -1,20 +1,15 @@
 export interface ThemeInfo {
     id: string;
-    label: string;
     mode: "light" | "dark";
 }
 
 /** Registered themes. Adding one: a CSS file in ./themes plus an entry here. */
 export const THEMES: readonly ThemeInfo[] = [
-    { id: "werkbank", label: "Werkbank", mode: "light" },
-    { id: "werkbank-abend", label: "Werkbank Abend", mode: "dark" },
+    { id: "werkbank", mode: "light" },
+    { id: "werkbank-abend", mode: "dark" },
 ];
 
-/** "system" or a theme id; unknown ids fall back to "system". */
-export type ThemeChoice = string;
-
-/** "system" follows the host: the first theme of the host's mode wins. */
-export function resolveTheme(choice: ThemeChoice, hostMode: "light" | "dark"): string {
-    if (choice !== "system" && THEMES.some((t) => t.id === choice)) return choice;
+/** The first registered theme of the host's light or dark mode. A theme picker can add a user choice later. */
+export function resolveTheme(hostMode: "light" | "dark"): string {
     return THEMES.find((t) => t.mode === hostMode)?.id ?? "werkbank";
 }

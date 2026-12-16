@@ -144,8 +144,8 @@ function buildLookups(columns: ColumnInfo[], manyToOne: Raw[]): LookupInfo[] {
         if (column.attributeOf) continue;
         const rels = manyToOne.filter((r) => str(r, "ReferencingAttribute") === column.logicalName);
         const targets = column.targets.flatMap((table) => {
-            // Owner lookups point to the virtual "owner" table; a single relationship serves all targets.
-            const rel = rels.find((r) => str(r, "ReferencedEntity") === table) ?? (rels.length === 1 ? rels[0] : undefined);
+            // Owner lookups target systemuser and team, but Dataverse models them as one relationship to the virtual "owner" table.
+            const rel = rels.find((r) => str(r, "ReferencedEntity") === table) ?? rels.find((r) => str(r, "ReferencedEntity") === "owner");
             if (!rel) return [];
             return [
                 {
