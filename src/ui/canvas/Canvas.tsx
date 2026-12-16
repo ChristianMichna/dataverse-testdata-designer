@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
+import { Background, BackgroundVariant, MarkerType, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
@@ -61,6 +61,10 @@ function Flow({ store, displayName }: CanvasProps) {
         sourceHandle: e.column,
         targetHandle: "in",
         type: "step",
+        // The arrow ends at the card the lookup points to; its colour comes from CSS (--xy-edge-stroke, see app.css).
+        markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
+        interactionWidth: 24,
+        labelBgPadding: [6, 3],
         label: tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column,
         className: e.mode === "perParent" ? "edge-per-parent" : "edge-assign",
     }));
@@ -92,6 +96,8 @@ function Flow({ store, displayName }: CanvasProps) {
                 e.preventDefault();
                 void state.addTable(table, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
             }}
+            // null: the arrowheads take their colour from CSS (see .stage in app.css), not the built-in grey.
+            defaultMarkerColor={null}
             proOptions={{ hideAttribution: true }}
             minZoom={0.3}
             maxZoom={1.5}
