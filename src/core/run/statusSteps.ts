@@ -37,7 +37,10 @@ const CLOSE_MESSAGES: Record<string, Record<number, CloseMessage>> = {
     },
 };
 
-/** The order state Invoiced: ConvertSalesOrderToInvoice creates an invoice from the order. */
+/**
+ * The order state Invoiced: ConvertSalesOrderToInvoice creates an invoice named like the order (so
+ * cleanupQueries adds it) and sets the state's default reason; the message takes no reason.
+ */
 const INVOICED_ORDER = 4;
 /** The lead state Qualified: QualifyLead, without creating an account, contact or opportunity. */
 const QUALIFIED_LEAD = 1;

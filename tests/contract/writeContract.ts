@@ -102,10 +102,16 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             await expect(target.writer.execute({ name: message, parameters })).resolves.toBeUndefined();
         });
 
-        it("rejects an update to the fulfilled state of an order", async () => {
+        it.each([
+            ["salesorder", "name", 3, 100001],
+            ["salesorder", "name", 2, 4],
+            ["opportunity", "name", 1, 3],
+            ["incident", "title", 1, 5],
+        ])("rejects an update of %s to state %i, which only its message reaches", async (table, nameColumn, state, reason) => {
             const target = await createTarget();
-            const order = await create(target, "salesorder", { name: "TDG-CONTR-Auftrag", "customerid_account@odata.bind": await customer(target) });
-            await expect(target.writer.update("salesorder", order, { statecode: 3, statuscode: 100001 })).rejects.toThrow();
+            const customerBind = table === "opportunity" ? {} : { "customerid_account@odata.bind": await customer(target) };
+            const id = await create(target, table, { [nameColumn]: "TDG-CONTR-Sonderstatus", ...customerBind });
+            await expect(target.writer.update(table, id, { statecode: state, statuscode: reason })).rejects.toThrow();
         });
 
         it.each([

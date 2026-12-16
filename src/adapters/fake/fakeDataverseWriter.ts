@@ -137,8 +137,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         const record = existing(table, id);
         if (record.state !== from) throw new Error(`The ${table} must be in state ${String(from)} for this message.`);
         checkStatus(table, state, reason);
-        const fallback = defaultReason(table, state);
-        records.set(id, { ...record, state, reason: typeof reason === "number" ? reason : fallback });
+        records.set(id, { ...record, state, reason: typeof reason === "number" ? reason : defaultReason(table, state) });
     }
 
     const defaultReason = (table: string, state: number) => {
@@ -147,21 +146,26 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         return stateAttribute?.OptionSet?.Options.find((o) => o.Value === state)?.DefaultStatus ?? null;
     };
 
-    function runAction({ name, bound, parameters }: ActionRequest) {
+    /** The record an action changes, with its table, or an error like Dataverse's for an unknown message. */
+    function actionTarget({ name, bound, parameters }: ActionRequest): { table: string; id: string } {
         const closing = CLOSE_MESSAGES[name];
         if (closing) {
             const activity = parameters[closing.parameter] as Json | undefined;
             const bind = activity?.[`${closing.table}id${BIND}`];
             const id = typeof bind === "string" ? /\(([0-9a-f-]{36})\)$/.exec(bind)?.[1] : undefined;
             if (!activity?.["@odata.type"] || !id) throw new Error(`${name} needs ${closing.parameter} with @odata.type and the ${closing.table} it closes.`);
-            close(closing.table, id, closing.from, closing.state, parameters.Status);
-        } else if (name === "QualifyLead" && bound?.table === "lead") {
-            close("lead", bound.id, INITIAL_STATE, 1, parameters.Status);
-        } else if (name === "ConvertSalesOrderToInvoice") {
-            close("salesorder", String(parameters.SalesOrderId), INITIAL_STATE, 4, undefined);
-        } else {
-            throw new Error(`Resource not found for the segment '${name}'.`);
+            return { table: closing.table, id };
         }
+        if (name === "QualifyLead" && bound?.table === "lead") return bound;
+        if (name === "ConvertSalesOrderToInvoice") return { table: "salesorder", id: String(parameters.SalesOrderId) };
+        throw new Error(`Resource not found for the segment '${name}'.`);
+    }
+
+    function runAction(action: ActionRequest, target: { table: string; id: string }) {
+        const closing = CLOSE_MESSAGES[action.name];
+        if (closing) close(target.table, target.id, closing.from, closing.state, action.parameters.Status);
+        else if (action.name === "QualifyLead") close("lead", target.id, INITIAL_STATE, 1, action.parameters.Status);
+        else close("salesorder", target.id, INITIAL_STATE, 4, undefined);
     }
 
     return {
@@ -186,10 +190,10 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         },
         async execute(action) {
             await Promise.resolve();
-            const table = action.bound?.table ?? CLOSE_MESSAGES[action.name]?.table ?? (action.name === "ConvertSalesOrderToInvoice" ? "salesorder" : "");
-            requests.push({ method: "execute", name: action.name, table, values: action.parameters });
-            takeFailure("execute", table);
-            runAction(action);
+            const target = actionTarget(action);
+            requests.push({ method: "execute", name: action.name, table: target.table, values: action.parameters });
+            takeFailure("execute", target.table);
+            runAction(action, target);
         },
         async update(table, id, values) {
             await Promise.resolve();

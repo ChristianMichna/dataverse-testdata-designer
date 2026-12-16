@@ -20,7 +20,7 @@ export type CreatedEvent = RecordRef & { outcome: "created"; id: string };
 
 /**
  * What happened to one record. A failed record has an id when it was created and only its
- * status update failed; it stays in Dataverse and the records pointing to it are still created.
+ * status steps failed; it stays in Dataverse and the records pointing to it are still created.
  */
 export type FailureEvent = (RecordRef & { outcome: "failed"; message: string; id?: string }) | (RecordRef & { outcome: "skipped" });
 
@@ -45,6 +45,9 @@ export interface RunOptions {
 const PARALLEL_REQUESTS = 4;
 /** The state every new record starts in (Active or Open). Other states need an update or an action after the create. */
 const INITIAL_STATE = 0;
+
+/** Close activities' subject holds 200 characters; the record's name may be longer. */
+const SUBJECT_LENGTH = 200;
 
 const keyOf = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
 
@@ -122,7 +125,7 @@ export async function executeRun(
             ids.set(keyOf(ref), id);
             if (status && status.state !== INITIAL_STATE) {
                 const prefix = prefixColumn(detail);
-                const subject = prefix ? String(record.values[prefix]) : runPrefix(runId);
+                const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
                 const entitySet = detail.table.entitySetName;
                 for (const step of statusSteps({ table: node.table, entitySet, id, status, subject })) {
                     if (step.kind === "update") await writer.update(node.table, id, step.values);

@@ -16,6 +16,20 @@ interface CleanupQuery {
 
 const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
+function query(table: string, idColumn: string, column: string, value: string): CleanupQuery {
+    const fetchXml =
+        `<fetch><entity name="${escapeXml(table)}"><attribute name="${escapeXml(idColumn)}" />` +
+        `<filter><condition attribute="${escapeXml(column)}" operator="like" value="${escapeXml(value)}" /></filter></entity></fetch>`;
+    return { table, column, fetchXml };
+}
+
+/**
+ * An order run to Invoiced (see statusSteps) also creates an invoice named like the order. Invoices
+ * point to their order, so they are deleted first. Standard table, platform behaviour.
+ */
+const INVOICED_ORDER = 4;
+const createsInvoices = (scenario: Scenario) => scenario.nodes.some((n) => n.table === "salesorder" && n.status?.state === INVOICED_ORDER);
+
 /**
  * Queries in delete order: tables of later plan levels first, so records that point to others go
  * before the records they point to. A table on several levels is deleted at its latest level.
@@ -29,15 +43,12 @@ export function cleanupQueries(scenario: Scenario, tables: Readonly<Record<strin
                 .flatMap((level) => level.map((step) => step.table)),
         ),
     ];
-    const value = escapeXml(`${runId ? runPrefix(runId) : "TDG-"}%`);
-    return tablesInOrder.flatMap((table) => {
+    const value = `${runId ? runPrefix(runId) : "TDG-"}%`;
+    const invoices = createsInvoices(scenario) && !tablesInOrder.includes("invoice") ? [query("invoice", "invoiceid", "name", value)] : [];
+    const planTables = tablesInOrder.flatMap((table) => {
         const detail = tables[table];
         const column = detail && prefixColumn(detail);
-        if (!detail || !column) return [];
-        const idColumn = detail.table.primaryIdColumn;
-        const fetchXml =
-            `<fetch><entity name="${escapeXml(table)}"><attribute name="${escapeXml(idColumn)}" />` +
-            `<filter><condition attribute="${escapeXml(column)}" operator="like" value="${value}" /></filter></entity></fetch>`;
-        return [{ table, column, fetchXml }];
+        return detail && column ? [query(table, detail.table.primaryIdColumn, column, value)] : [];
     });
+    return [...invoices, ...planTables];
 }
