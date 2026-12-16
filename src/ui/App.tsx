@@ -42,7 +42,7 @@ export function App({ client, files, hostMode }: AppProps) {
                 <div className="main-column">
                     <PlanBar store={plan} />
                     <Canvas store={plan} displayName={displayName} />
-                    <Dock store={explorer} />
+                    <Dock store={explorer} plan={plan} />
                 </div>
             </div>
         </div>

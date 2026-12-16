@@ -3,7 +3,9 @@
  */
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { loadTableDetail, type ColumnInfo } from "../../src/core/metadata";
 import {
     addNode,
     connect,
@@ -13,10 +15,26 @@ import {
     serializeCollection,
     setAlias,
     setCount,
+    setField,
+    setStatus,
+    type CommandResult,
     type Scenario,
 } from "../../src/core/plan";
 
 const golden = readFileSync(new URL("../golden/collection.v1.json", import.meta.url), "utf8");
+
+let anfrageColumns: ColumnInfo[] = [];
+
+beforeAll(async () => {
+    anfrageColumns = (await loadTableDetail(createFakeDataverseClient(), "new_anfrage")).columns;
+});
+
+function must(result: CommandResult): Scenario {
+    if (!result.ok) throw new Error(result.error);
+    return result.scenario;
+}
+
+const anfrageColumn = (name: string) => anfrageColumns.find((c) => c.logicalName === name) as ColumnInfo;
 
 /** The plan behind the golden file, built with the commands a user triggers on the canvas. */
 function goldenScenario(): Scenario {
@@ -38,11 +56,11 @@ function goldenScenario(): Scenario {
         ["new_kundeid", "n1"],
         ["new_vermittlerid", "n2"],
     ] as const) {
-        const result = connect(s, { from: "n3", column, to }, lookups);
-        if (!result.ok) throw new Error(result.error);
-        s = result.scenario;
+        s = must(connect(s, { from: "n3", column, to }, lookups));
     }
-    return s;
+    s = must(setField(s, "n3", anfrageColumn("new_name"), { kind: "pattern", pattern: "Anfrage {n}" }));
+    s = must(setField(s, "n3", anfrageColumn("new_kanal"), { kind: "fixed", value: 100000003 }));
+    return must(setStatus(s, "n3", { state: 1, reason: 100000001 }, anfrageColumns));
 }
 
 describe("collection file", () => {
@@ -62,13 +80,26 @@ describe("collection file", () => {
                     table: fc.constantFrom("contact", "account", "new_anfrage"),
                     count: fc.integer({ min: 1, max: 1000 }),
                     alias: fc.option(fc.string({ minLength: 1 })),
+                    fields: fc.dictionary(
+                        fc.string({ minLength: 1 }),
+                        fc.oneof(
+                            fc.record({
+                                kind: fc.constant("fixed" as const),
+                                value: fc.oneof(fc.string(), fc.boolean(), fc.double({ noNaN: true, noDefaultInfinity: true })),
+                            }),
+                            fc.record({ kind: fc.constant("pattern" as const), pattern: fc.string({ minLength: 1 }) }),
+                        ),
+                    ),
+                    status: fc.option(fc.record({ state: fc.nat(), reason: fc.nat() })),
                 }),
                 { maxLength: 8 },
             )
             .map((specs) =>
                 specs.reduce((s, spec, i) => {
                     const added = addNode(s, spec.table, { x: i * 10, y: i * 20 }).scenario;
-                    return setAlias(setCount(added, `n${i + 1}`, spec.count), `n${i + 1}`, spec.alias ?? "");
+                    const named = setAlias(setCount(added, `n${i + 1}`, spec.count), `n${i + 1}`, spec.alias ?? "");
+                    // Values are checked against metadata by the commands; the file format only has to keep them.
+                    return { ...named, nodes: named.nodes.map((n) => (n.id === `n${i + 1}` ? { ...n, fields: spec.fields, status: spec.status } : n)) };
                 }, emptyScenario()),
             );
         fc.assert(
@@ -95,6 +126,26 @@ describe("collection file", () => {
         expect(broken((c) => (nodes(c)[1]!.count = 100000))).toEqual(invalid("collection.scenarios[0].nodes[1].count must be a whole number from 1 to 1000"));
         expect(broken((c) => (edges(c)[0]!.to = "n9"))).toEqual(invalid('collection.scenarios[0].edges[0] points to the unknown node "n9"'));
         expect(broken((c) => (edges(c)[1]!.column = "new_kundeid"))).toEqual(invalid("collection.scenarios[0].edges binds a lookup column twice"));
+        expect(broken((c) => (nodes(c)[2]!.fields = { new_name: { kind: "random" } }))).toEqual(
+            invalid('collection.scenarios[0].nodes[2].fields.new_name.kind must be "fixed" or "pattern"'),
+        );
+        expect(broken((c) => (nodes(c)[2]!.status = { state: 1, reason: "x" }))).toEqual(
+            invalid("collection.scenarios[0].nodes[2].status.reason must be a number"),
+        );
+    });
+
+    it("reads files written before cards had fields and a status", () => {
+        const json = JSON.parse(golden) as { scenarios: Array<{ nodes: Array<Record<string, unknown>> }> };
+        for (const node of json.scenarios[0]!.nodes) {
+            delete node.fields;
+            delete node.status;
+        }
+        const parsed = parseCollection(JSON.stringify(json));
+        expect(parsed.ok && parsed.collection.scenarios[0]?.nodes.map((n) => [n.fields, n.status])).toEqual([
+            [{}, null],
+            [{}, null],
+            [{}, null],
+        ]);
     });
 
     it("refuses a file that breaks the plan rules the canvas keeps", () => {

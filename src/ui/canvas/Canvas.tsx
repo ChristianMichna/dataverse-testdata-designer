@@ -3,23 +3,11 @@ import "@xyflow/react/dist/base.css";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
-import type { Scenario } from "../../core/plan";
+import { cardLabels } from "../cardLabels";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
 import { TableCard, type TableCardNode } from "./TableCard";
 
 const nodeTypes = { table: TableCard };
-
-/** Card labels: the alias, else the table's display name, numbered when a table appears more than once. */
-function cardLabels(scenario: Scenario, displayName: (table: string) => string): Record<string, string> {
-    const unnamed = scenario.nodes.filter((n) => !n.alias);
-    return Object.fromEntries(
-        scenario.nodes.map((n) => {
-            if (n.alias) return [n.id, n.alias];
-            const same = unnamed.filter((o) => o.table === n.table);
-            return [n.id, same.length > 1 ? `${displayName(n.table)} (${same.indexOf(n) + 1})` : displayName(n.table)];
-        }),
-    );
-}
 
 interface CanvasProps {
     store: PlanStore;
@@ -29,7 +17,7 @@ interface CanvasProps {
 function Flow({ store, displayName }: CanvasProps) {
     const scenario = useStore(store, (s) => s.scenario);
     const selected = useStore(store, (s) => s.selected);
-    const lookups = useStore(store, (s) => s.lookups);
+    const tables = useStore(store, (s) => s.tables);
     const { screenToFlowPosition, fitView } = useReactFlow();
     // Keep every card in view when cards are added, removed or imported; React Flow measures new cards first.
     const cardCount = scenario.nodes.length;
@@ -48,10 +36,10 @@ function Flow({ store, displayName }: CanvasProps) {
                 type: "table" as const,
                 position: n.position,
                 selected: n.id === selected,
-                data: { store, label: labels[n.id] ?? n.table, logicalName: n.table, labels },
+                data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels },
                 ...live[n.id],
             })),
-        [scenario, selected, labels, store, live],
+        [scenario, selected, labels, store, live, displayName],
     );
     const onNodesChange = (changes: NodeChangeset<TableCardNode>) => {
         const next = changes.applyTo(nodes);
@@ -70,8 +58,8 @@ function Flow({ store, displayName }: CanvasProps) {
         target: e.to,
         sourceHandle: e.column,
         targetHandle: "in",
-        type: "smoothstep",
-        label: lookups[tableOf(e.from)]?.find((l) => l.column === e.column)?.displayName ?? e.column,
+        type: "step",
+        label: tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column,
         className: e.mode === "perParent" ? "edge-per-parent" : "edge-assign",
     }));
 
@@ -90,12 +78,6 @@ function Flow({ store, displayName }: CanvasProps) {
                 else state.connectAny(c.source, c.target);
             }}
             onNodesDelete={(deleted) => deleted.forEach((n) => state.remove(n.id))}
-            onEdgesDelete={(deleted) =>
-                deleted.forEach((d) => {
-                    const edge = scenario.edges.find((e) => e.id === d.id);
-                    if (edge) state.disconnect(edge.from, edge.column);
-                })
-            }
             onDragOver={(e) => {
                 if (e.dataTransfer.types.includes(TABLE_DRAG_TYPE)) {
                     e.preventDefault();

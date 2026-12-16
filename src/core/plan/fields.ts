@@ -1,0 +1,91 @@
+/**
+ * What a user may set on a card besides count and lookups: column values and the target
+ * status. The column metadata decides what fits; nothing here knows table names.
+ */
+import type { ColumnInfo } from "../metadata";
+import type { FieldSetting, TargetStatus } from "./model";
+
+/** How a value is entered for a column, or null when the column takes no value from the user. */
+export type EditableKind = "text" | "number" | "boolean" | "choice" | "date";
+
+export function editableKind(column: ColumnInfo): EditableKind | null {
+    if (!column.isValidForCreate || column.attributeOf || column.isPrimaryId) return null;
+    switch (column.type) {
+        case "text":
+        case "memo":
+            return "text";
+        case "integer":
+        case "bigint":
+        case "decimal":
+        case "double":
+        case "money":
+            return "number";
+        case "boolean":
+            return "boolean";
+        case "choice":
+            return "choice";
+        case "datetime":
+            return "date";
+        default:
+            // Lookups come from edges, status from the card; multi-select, ids and others are generated or skipped.
+            return null;
+    }
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const PATTERN_NUMBER = "{n}";
+
+function fitsLength(column: ColumnInfo, text: string): boolean {
+    return (column.type !== "text" && column.type !== "memo") || column.maxLength === null || text.length <= column.maxLength;
+}
+
+/** True when the column can hold the setting. Patterns need a text column and are checked with a one-digit number. */
+export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
+    const kind = editableKind(column);
+    if (setting.kind === "pattern") return kind === "text" && fitsLength(column, setting.pattern.replace(PATTERN_NUMBER, "1"));
+    const { value } = setting;
+    switch (column.type) {
+        case "text":
+        case "memo":
+            return typeof value === "string" && fitsLength(column, value);
+        case "integer":
+        case "bigint":
+        case "decimal":
+        case "double":
+        case "money":
+            return (
+                typeof value === "number" &&
+                Number.isFinite(value) &&
+                (column.type !== "integer" && column.type !== "bigint" ? true : Number.isInteger(value)) &&
+                (column.min === null || value >= column.min) &&
+                (column.max === null || value <= column.max)
+            );
+        case "boolean":
+            return typeof value === "boolean";
+        case "choice":
+            return column.options.some((o) => o.value === value);
+        case "datetime":
+            return typeof value === "string" && (column.dateOnly ? DATE : DATE_TIME).test(value) && !Number.isNaN(Date.parse(value));
+        default:
+            return false;
+    }
+}
+
+export interface StatusChoice extends TargetStatus {
+    stateLabel: string;
+    reasonLabel: string;
+}
+
+/** Every status reason with the status it belongs to, in the order of the metadata. */
+export function statusChoices(columns: readonly ColumnInfo[]): StatusChoice[] {
+    const state = columns.find((c) => c.type === "state");
+    const status = columns.find((c) => c.type === "status");
+    if (state?.type !== "state" || status?.type !== "status") return [];
+    return status.options.map((o) => ({
+        state: o.state,
+        reason: o.value,
+        stateLabel: state.options.find((s) => s.value === o.state)?.label ?? String(o.state),
+        reasonLabel: o.label,
+    }));
+}

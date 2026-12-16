@@ -7,14 +7,14 @@ import { createPptbFileStore } from "../../src/adapters/pptb/pptbFileStore";
 
 function host(selected: string | null) {
     const read: string[] = [];
-    const fileSystem = {
+    const fileSystem: Parameters<typeof createPptbFileStore>[0] = {
         saveFile: (name: string) => Promise.resolve(`C:/Users/dev/${name}`),
         selectPath: () => Promise.resolve(selected),
         readText: (path: string) => {
             read.push(path);
             return Promise.resolve('{"format":"tdg-collection"}');
         },
-    } as unknown as Parameters<typeof createPptbFileStore>[0];
+    };
     return { files: createPptbFileStore(fileSystem), read };
 }
 

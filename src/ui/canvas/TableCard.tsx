@@ -1,13 +1,15 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
-import { lookupChoices, MAX_COUNT, MIN_COUNT } from "../../core/plan";
+import { lookupChoices, MAX_COUNT, MIN_COUNT, statusChoices } from "../../core/plan";
+import { DraftInput } from "../components/DraftInput";
 import { Icon } from "../components/Icon";
 
 interface TableCardData extends Record<string, unknown> {
     store: PlanStore;
     label: string;
+    /** The table's display name, shown as placeholder while the card has no alias. */
+    tableName: string;
     logicalName: string;
     /** Card labels by node id, for the lookup targets. */
     labels: Record<string, string>;
@@ -15,40 +17,12 @@ interface TableCardData extends Record<string, unknown> {
 
 export type TableCardNode = Node<TableCardData, "table">;
 
-/** Commits on blur or Enter so typing "12" does not create a plan with 1 record in between. */
-function CountInput({ value, onCommit }: { value: number; onCommit: (count: number) => void }) {
-    const [draft, setDraft] = useState(String(value));
-    const [shown, setShown] = useState(value);
-    if (shown !== value) {
-        setShown(value);
-        setDraft(String(value));
-    }
-    return (
-        <input
-            type="number"
-            className="nodrag card-count"
-            aria-label="Anzahl"
-            min={MIN_COUNT}
-            max={MAX_COUNT}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-                onCommit(Number(draft));
-                // A refused or clamped value must not stay visible; a changed value arrives as a new `value`.
-                setDraft(String(value));
-            }}
-            onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-            }}
-        />
-    );
-}
-
 /** One table on the canvas: name, record count, bound lookups and a way to bind more. */
 export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
-    const { store, label, logicalName, labels } = data;
+    const { store, label, tableName, logicalName, labels } = data;
     const scenario = useStore(store, (s) => s.scenario);
-    const lookups = useStore(store, (s) => s.lookups[logicalName]);
+    const table = useStore(store, (s) => s.tables[logicalName]);
+    const lookups = table?.lookups;
     const failed = useStore(store, (s) => s.failedTables.includes(logicalName));
     const node = scenario.nodes.find((n) => n.id === id);
     if (!node) return null;
@@ -57,6 +31,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     // Bound edges come from the plan, not the metadata, so edges of unknown columns stay visible and removable.
     const bound = scenario.edges.filter((e) => e.from === id).map((edge) => ({ edge, lookup: lookups?.find((l) => l.column === edge.column) ?? null }));
     const options = choices.filter((c) => c.current === null).flatMap((c) => c.candidates.map((target) => ({ choice: c, target })));
+    const statuses = table ? statusChoices(table.columns) : [];
     const perParent = scenario.edges.find((e) => e.from === id && e.mode === "perParent");
     const state = store.getState();
 
@@ -74,9 +49,48 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 </button>
             </header>
             <label className="card-row">
-                <span>{perParent ? `Anzahl je ${labels[perParent.to] ?? ""}` : "Anzahl"}</span>
-                <CountInput value={node.count} onCommit={(count) => state.setCount(id, count)} />
+                <span>Name</span>
+                <DraftInput
+                    className="nodrag card-input"
+                    aria-label="Name der Karte"
+                    placeholder={tableName}
+                    value={node.alias ?? ""}
+                    onCommit={(alias) => state.setAlias(id, alias)}
+                />
             </label>
+            <label className="card-row">
+                <span>{perParent ? `Anzahl je ${labels[perParent.to] ?? ""}` : "Anzahl"}</span>
+                <DraftInput
+                    type="number"
+                    className="nodrag card-count"
+                    aria-label="Anzahl"
+                    min={MIN_COUNT}
+                    max={MAX_COUNT}
+                    value={String(node.count)}
+                    onCommit={(count) => state.setCount(id, Number(count))}
+                />
+            </label>
+            {statuses.length > 0 && (
+                <label className="card-row">
+                    <span>Status</span>
+                    <select
+                        className="nodrag card-input"
+                        aria-label="Status"
+                        value={node.status ? `${node.status.state}|${node.status.reason}` : ""}
+                        onChange={(e) => {
+                            const [state = "", reason = ""] = e.target.value.split("|");
+                            store.getState().setStatus(id, e.target.value ? { state: Number(state), reason: Number(reason) } : null);
+                        }}
+                    >
+                        <option value="">Standard</option>
+                        {statuses.map((c) => (
+                            <option key={c.reason} value={`${c.state}|${c.reason}`}>
+                                {c.stateLabel}: {c.reasonLabel}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
             {failed && <p className="card-note">Verweise konnten nicht geladen werden.</p>}
             {bound.length > 0 && (
                 <ul className="card-lookups" aria-label="Verweise">

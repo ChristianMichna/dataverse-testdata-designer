@@ -465,6 +465,16 @@
         color: var(--muted);
     }
 
+    .card-input {
+        width: 150px;
+        min-height: 24px;
+        padding: 0 4px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--bg);
+        color: var(--ink);
+    }
+
     .card-count {
         width: 64px;
         min-height: 24px;
@@ -713,6 +723,24 @@
         & .required {
             color: var(--accent-text);
             font-weight: 600;
+        }
+
+        & .value {
+            width: 220px;
+        }
+
+        & .field-input {
+            width: 100%;
+            min-height: 24px;
+            padding: 0 4px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--bg);
+            color: var(--ink);
+        }
+
+        & .field-none {
+            color: var(--muted);
         }
 
         & .rules {
