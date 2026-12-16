@@ -5,9 +5,23 @@ function fold(text: string): string {
     return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/ß/g, "ss");
 }
 
-/** Lower is better. Null means no match. */
-function rank(names: readonly string[], q: string): number | null {
-    const fields = names.map(fold);
+/**
+ * The folded names of each item, kept as long as the item lives. A catalog has thousands of tables and every
+ * keystroke searches all of them; folding (Unicode normalising) is the costly part, and the names never change.
+ */
+const foldedNames = new WeakMap<object, string[]>();
+
+function foldedNamesOf<T extends object>(item: T, namesOf: (item: T) => readonly string[]): string[] {
+    let folded = foldedNames.get(item);
+    if (!folded) {
+        folded = namesOf(item).map(fold);
+        foldedNames.set(item, folded);
+    }
+    return folded;
+}
+
+/** Lower is better. Null means no match. `fields` are folded already. */
+function rank(fields: readonly string[], q: string): number | null {
     if (fields.some((f) => f === q)) return 0;
     if (fields.some((f) => f.startsWith(q))) return 1;
     if (fields.some((f) => f.split(/[\s_\-.]+/).some((w) => w.startsWith(q)))) return 2;
@@ -20,11 +34,11 @@ function rank(names: readonly string[], q: string): number | null {
  * word prefixes, then any substring. Within a rank the original order is kept. An empty
  * query returns the items unchanged.
  */
-function searchByName<T>(items: readonly T[], query: string, namesOf: (item: T) => readonly string[]): T[] {
+function searchByName<T extends object>(items: readonly T[], query: string, namesOf: (item: T) => readonly string[]): T[] {
     const q = fold(query.trim());
     if (!q) return [...items];
     return items
-        .map((item, index) => ({ item, index, score: rank(namesOf(item), q) }))
+        .map((item, index) => ({ item, index, score: rank(foldedNamesOf(item, namesOf), q) }))
         .filter((x): x is { item: T; index: number; score: number } => x.score !== null)
         .sort((a, b) => a.score - b.score || a.index - b.index)
         .map((x) => x.item);
