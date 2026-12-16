@@ -7,6 +7,7 @@ import type { TableDetail } from "../core/metadata";
 import {
     addNode,
     connect,
+    collectionFileName,
     connectFirstFree,
     createCollection,
     disconnect,
@@ -44,6 +45,8 @@ export interface PlanState {
     scenario: Scenario;
     /** Further scenarios of an imported collection; not shown yet, but written back on export. */
     otherScenarios: Scenario[];
+    /** The library entry this plan was opened from or last saved to; null for a new, imported or AI-proposed plan. */
+    source: string | null;
     selected: string | null;
     /** Metadata per table on the canvas, loaded when the table is added. */
     tables: Record<string, TableDetail>;
@@ -74,8 +77,14 @@ export interface PlanState {
     reseed(): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
     exportCollection(): Promise<void>;
-    /** Replaces the plan with another scenario and loads the metadata of its tables. */
-    loadPlan(name: string, scenario: Scenario, otherScenarios?: Scenario[]): Promise<void>;
+    /** Loads the metadata of every card again, for example after the language of the names changed. */
+    refreshTables(): Promise<void>;
+    /** Replaces the plan with another scenario and loads the metadata of its tables. `source` names the library entry it comes from. */
+    loadPlan(name: string, scenario: Scenario, otherScenarios?: Scenario[], source?: string): Promise<void>;
+    /** Says which library entry the plan belongs to, e.g. after saving it there; null detaches it. */
+    setSource(source: string | null): void;
+    /** Starts over with an empty plan. */
+    reset(): void;
     /** Replaces the plan with a collection file; a cancelled dialog or a broken file keeps the plan. */
     importCollection(): Promise<void>;
 }
@@ -90,9 +99,6 @@ function freeSlot(scenario: Scenario): Position {
     return { x: 40 + (index % 4) * CARD_SPACING.x, y: 40 + Math.floor(index / 4) * CARD_SPACING.y };
 }
 
-/** The collection name without characters that file systems refuse. */
-const fileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, "-");
-
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -105,14 +111,21 @@ export interface PlanDefaults {
 
 export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults) {
     return createStore<PlanState>()((set, get) => {
-        async function loadTables(tables: readonly string[]): Promise<void> {
-            const missing = [...new Set(tables)].filter((t) => !(t in get().tables));
-            const results = await Promise.allSettled(missing.map(async (t) => [t, await details.get(t)] as const));
+        /**
+         * Loads the metadata of tables. With `reload`, tables that are already known are read again and
+         * replaced (a failed reload keeps the old entry). A load that finishes after the language of the
+         * names changed is dropped: the refresh that came with the change loads the cards again.
+         */
+        async function loadTables(tables: readonly string[], reload = false): Promise<void> {
+            const language = details.languageCode;
+            const wanted = [...new Set(tables)].filter((t) => reload || !(t in get().tables));
+            const results = await Promise.allSettled(wanted.map(async (t) => [t, await details.get(t)] as const));
+            if (details.languageCode !== language) return;
             const loaded = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-            const failed = missing.filter((_, i) => results[i]?.status === "rejected");
+            const failed = wanted.filter((_, i) => results[i]?.status === "rejected");
             set((s) => ({
                 tables: { ...s.tables, ...Object.fromEntries(loaded) },
-                failedTables: [...s.failedTables.filter((t) => !missing.includes(t)), ...failed],
+                failedTables: [...s.failedTables.filter((t) => !wanted.includes(t)), ...failed.filter((t) => !(t in s.tables))],
             }));
         }
 
@@ -142,6 +155,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             name: defaults.collection,
             scenario: emptyScenario(defaults.scenario),
             otherScenarios: [],
+            source: null,
             selected: null,
             tables: {},
             failedTables: [],
@@ -194,7 +208,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             async exportCollection() {
                 const { name, scenario, otherScenarios } = get();
                 try {
-                    await files.saveText(`${fileName(name)}.tdg.json`, serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
+                    await files.saveText(collectionFileName(name), serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
                 } catch (error) {
                     fail("save-failed", errorText(error));
                 }
@@ -216,9 +230,21 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 const [scenario = emptyScenario(defaults.scenario), ...otherScenarios] = parsed.collection.scenarios;
                 await get().loadPlan(parsed.collection.name, scenario, otherScenarios);
             },
-            async loadPlan(name, scenario, otherScenarios = []) {
-                set({ name, scenario, otherScenarios, selected: null, problem: null });
+            async refreshTables() {
+                await loadTables(
+                    get().scenario.nodes.map((n) => n.table),
+                    true,
+                );
+            },
+            async loadPlan(name, scenario, otherScenarios = [], source) {
+                set({ name, scenario, otherScenarios, source: source ?? null, selected: null, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
+            },
+            setSource(source) {
+                set({ source });
+            },
+            reset() {
+                set({ name: defaults.collection, scenario: emptyScenario(defaults.scenario), otherScenarios: [], source: null, selected: null, problem: null });
             },
         };
     });

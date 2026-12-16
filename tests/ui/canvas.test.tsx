@@ -14,6 +14,7 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { pick } from "../support/pick";
 
 const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
 
@@ -91,9 +92,9 @@ describe("canvas", () => {
         await add("Anfrage");
         const anfrage = await card("Anfrage");
         const choose = () => within(anfrage).getByRole("combobox", { name: "Verweis hinzufügen" });
-        await within(anfrage).findByRole("option", { name: "Kunde → Kontakt (1)" });
-        await user.selectOptions(choose(), "Kunde → Kontakt (1)");
-        await user.selectOptions(choose(), "Vermittler → Kontakt (2)");
+        await within(anfrage).findByRole("combobox", { name: "Verweis hinzufügen" });
+        await pick(user, choose(), "Kunde → Kontakt (1)");
+        await pick(user, choose(), "Vermittler → Kontakt (2)");
         const bound = within(anfrage).getByRole("list", { name: "Verweise" });
         expect(
             within(bound)

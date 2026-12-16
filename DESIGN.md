@@ -119,6 +119,8 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 - **Node card:** heading (display name), mono logical name, count stepper and status on the card, lookup ports on
   the edges, alias label when one table appears more than once.
 - **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
+- **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
+  chevron, the list uses `surface`, the hard card shadow, an accent tint on the active entry and a bar on the chosen one.
 - **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right.
 - **Buttons:** primary in `rust`, secondary as outlined `rule` buttons, icon buttons 28px square.
 

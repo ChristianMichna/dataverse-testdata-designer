@@ -3,6 +3,7 @@ import { editableKind, PATTERN_NUMBER, type FieldSetting } from "../../core/plan
 import type { Messages } from "../i18n";
 import { useMessages } from "../i18n/useMessages";
 import { DraftInput } from "./DraftInput";
+import { Select } from "./Select";
 
 interface FieldValueProps {
     column: ColumnInfo;
@@ -88,23 +89,16 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
         case "choice": {
             const options = optionsOf(column);
             return (
-                <select
+                <Select
                     className="field-input"
-                    aria-label={label}
+                    label={label}
                     value={current}
-                    onChange={(e) => {
-                        const value = e.target.value;
-                        if (value === "") onChange(null);
-                        else fixed(kind === "boolean" ? value === "true" : Number(value));
+                    options={[{ value: "", label: placeholder }, ...options]}
+                    onChange={(next) => {
+                        if (next === "") onChange(null);
+                        else fixed(kind === "boolean" ? next === "true" : Number(next));
                     }}
-                >
-                    <option value="">{placeholder}</option>
-                    {options.map((o) => (
-                        <option key={o.value} value={o.value}>
-                            {o.label}
-                        </option>
-                    ))}
-                </select>
+                />
             );
         }
     }

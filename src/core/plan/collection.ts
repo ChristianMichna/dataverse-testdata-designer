@@ -11,6 +11,11 @@ export function createCollection(name: string, scenarios: Scenario[]): Collectio
     return { format: "tdg-collection", version: 1, name, scenarios };
 }
 
+/** The file name of an exported collection: its name without characters that file systems refuse. */
+export function collectionFileName(name: string): string {
+    return `${name.replace(/[\\/:*?"<>|]+/g, "-")}.tdg.json`;
+}
+
 export function serializeCollection(collection: Collection): string {
     return `${JSON.stringify(collection, null, 2)}\n`;
 }
@@ -145,6 +150,11 @@ export function parseCollection(json: string): ParseResult {
     } catch (error) {
         return { ok: false, error: "invalid-json", detail: (error as Error).message };
     }
+    return readCollection(data);
+}
+
+/** The same checks on a value that is already parsed, e.g. a collection kept in the library. */
+export function readCollection(data: unknown): ParseResult {
     try {
         const root = object(data, "collection");
         if (root.format !== "tdg-collection") throw new ShapeError('collection.format must be "tdg-collection"', "wrong-format");

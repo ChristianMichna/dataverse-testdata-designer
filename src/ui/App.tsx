@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
+import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
 import { DOCK_HEIGHT, EXPLORER_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { followSelection } from "../app/followSelection";
@@ -18,10 +19,11 @@ import { Explorer } from "./components/Explorer";
 import { CATALOGS, type Locale } from "./i18n";
 import { MessagesProvider } from "./i18n/useMessages";
 import { PlanBar } from "./components/PlanBar";
+import { Settings } from "./components/Settings";
 import { RunButton } from "./components/RunButton";
 import { Splitter } from "./components/Splitter";
 import { TopBar } from "./components/TopBar";
-import { resolveTheme } from "./theme/themes";
+import { themeFor, type Appearance } from "./theme/themes";
 
 export interface AppProps {
     client: DataverseClient;
@@ -33,30 +35,48 @@ export interface AppProps {
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
-    /** The language of all texts; the composition root picks it (English unless the user saved another). */
+    /** The language the window starts in; the composition root picks it (English unless the user saved another). */
     locale: Locale;
+    /** Light, dark or like the host, as the user saved it; "auto" without a choice. */
+    appearance?: Appearance;
 }
 
 /** Room the rest of the window keeps: the canvas beside the explorer, and above the dock the plan bar and a strip of canvas. */
 const MAIN_COLUMN_MIN_WIDTH = 320;
 const MAIN_COLUMN_RESERVE = 200;
 
-export function App({ client, writer, files, clipboard, preferences, invocation, hostMode, locale }: AppProps) {
-    const { explorer, plan, run, log, agent, layout } = useMemo(() => {
-        const details = createTableDetails(client, CATALOGS[locale].languageCode);
-        const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
+export function App({
+    client,
+    writer,
+    files,
+    clipboard,
+    preferences,
+    invocation,
+    hostMode,
+    locale: initialLocale,
+    appearance: initialAppearance = "auto",
+}: AppProps) {
+    const [locale, setLocale] = useState(initialLocale);
+    const [appearance, setAppearance] = useState(initialAppearance);
+    const { details, explorer, plan, run, log, library, agent, layout } = useMemo(() => {
+        // Only the start language counts here: a later change moves the names over (see the effect below), the plan stays.
+        const details = createTableDetails(client, CATALOGS[initialLocale].languageCode);
+        const plan = createPlanStore(details, files, CATALOGS[initialLocale].defaults);
         const run = createRunStore(writer, plan);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
         const log = createRunLogStore({ preferences, client, run });
+        const library = createLibraryStore({ preferences, plan, files, defaults: CATALOGS[initialLocale].defaults });
         return {
-            explorer: createExplorerStore(client, CATALOGS[locale].languageCode, details),
+            library,
+            details,
+            explorer: createExplorerStore(client, details),
             layout: createLayoutStore(preferences),
             plan,
             run,
             log,
             agent: createAgentSession({ host: invocation, plan, run, log, client, now: () => new Date() }),
         };
-    }, [client, writer, files, invocation, locale, preferences]);
+    }, [client, writer, files, invocation, initialLocale, preferences]);
     const explorerWidth = useStore(layout, (s) => s.explorerWidth);
     const dockHeight = useStore(layout, (s) => s.dockHeight);
     const [tab, setTab] = useState<DockTab>("fields");
@@ -69,6 +89,17 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
         void explorer.getState().load();
     }, [explorer]);
 
+    // A language change keeps the plan and reads every table name again in the new language.
+    useEffect(() => {
+        document.documentElement.lang = locale;
+        const code = CATALOGS[locale].languageCode;
+        if (details.languageCode === code) return;
+        details.setLanguage(code);
+        // The explorer starts over first: it clears the shared cache, which the refresh then fills.
+        void explorer.getState().load();
+        void plan.getState().refreshTables();
+    }, [locale, details, plan, explorer]);
+
     useEffect(() => {
         void layout.getState().restore();
         return () => layout.getState().flush();
@@ -77,6 +108,25 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
     useEffect(() => {
         void log.getState().load();
     }, [log]);
+
+    useEffect(() => {
+        void library.getState().load({ quiet: true });
+    }, [library]);
+
+    // Ctrl+S (Cmd+S on a Mac) saves the plan to the library.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+                event.preventDefault();
+                if (event.repeat) return;
+                // A name still being typed is committed when its field loses focus; save after that, not before.
+                if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+                void library.getState().saveCurrent();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [library]);
 
     useEffect(() => followSelection(plan, explorer), [plan, explorer]);
 
@@ -92,10 +142,28 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
     const labels = cardLabels(scenario, displayName);
     const layoutLabels = CATALOGS[locale].layout;
 
+    /** A host without settings (or an older PPTB) simply does not remember the choice. */
+    const remember = (key: string, value: string) =>
+        void Promise.resolve()
+            .then(() => preferences?.set(key, value))
+            .catch(() => undefined);
+
     return (
         <MessagesProvider locale={locale}>
-            <div className="app" data-theme={resolveTheme(hostMode)}>
+            <div className="app" data-theme={themeFor(appearance, hostMode)}>
                 <TopBar environment={environment} collectionName={collectionName}>
+                    <Settings
+                        locale={locale}
+                        onLocale={(next) => {
+                            setLocale(next);
+                            remember("language", next);
+                        }}
+                        appearance={appearance}
+                        onAppearance={(next) => {
+                            setAppearance(next);
+                            remember("appearance", next);
+                        }}
+                    />
                     <RunButton
                         plan={plan}
                         run={run}
@@ -122,7 +190,7 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
                     <div className="main-column" style={{ "--dock-height": `${dockHeight}px` } as CSSProperties}>
                         <div>
                             <AgentBanner session={agent} />
-                            <PlanBar store={plan} />
+                            <PlanBar store={plan} library={library} />
                         </div>
                         <Canvas store={plan} displayName={displayName} />
                         <Splitter
@@ -136,7 +204,17 @@ export function App({ client, writer, files, clipboard, preferences, invocation,
                             onChange={(h) => layout.getState().setDockHeight(h)}
                             onReset={() => layout.getState().resetDockHeight()}
                         />
-                        <Dock store={explorer} plan={plan} run={run} log={log} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
+                        <Dock
+                            store={explorer}
+                            plan={plan}
+                            run={run}
+                            log={log}
+                            library={library}
+                            clipboard={clipboard}
+                            issues={issues}
+                            tab={tab}
+                            onTab={setTab}
+                        />
                     </div>
                 </div>
             </div>

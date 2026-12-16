@@ -166,4 +166,42 @@ describe("plan store", () => {
         expect(store.getState().failedTables).toEqual(["contact"]);
         expect(store.getState().scenario.nodes).toHaveLength(1);
     });
+
+    describe("language change", () => {
+        const lastname = (store: ReturnType<typeof setup>["store"]) =>
+            store.getState().tables.contact?.columns.find((c) => c.logicalName === "lastname")?.displayName;
+
+        it("reads the metadata of the cards again in the new language and keeps the plan", async () => {
+            const details = createTableDetails(createFakeDataverseClient(), 1031);
+            const store = createPlanStore(details, memoryFiles().files, en.defaults);
+            await store.getState().addTable("contact");
+            expect(lastname(store)).toBe("Nachname");
+
+            details.setLanguage(1033);
+            await store.getState().refreshTables();
+            expect(lastname(store)).toBe("Last Name");
+            expect(store.getState().scenario.nodes).toHaveLength(1);
+            expect(store.getState().failedTables).toEqual([]);
+        });
+
+        it("ignores a slow load that started in the old language", async () => {
+            const inner = createFakeDataverseClient();
+            let slow = true;
+            const client = {
+                getEnvironment: () => inner.getEnvironment(),
+                getJson: async (url: string) => {
+                    if (slow) await new Promise((resolve) => setTimeout(resolve, 40));
+                    return inner.getJson(url);
+                },
+            };
+            const details = createTableDetails(client, 1031);
+            const store = createPlanStore(details, memoryFiles().files, en.defaults);
+            const adding = store.getState().addTable("contact"); // starts in German, answers late
+            details.setLanguage(1033);
+            slow = false;
+            await store.getState().refreshTables();
+            await adding;
+            expect(lastname(store)).toBe("Last Name");
+        });
+    });
 });
