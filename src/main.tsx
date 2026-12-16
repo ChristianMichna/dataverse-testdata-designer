@@ -11,7 +11,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserFileStore } from "./adapters/browser/browserFileStore";
 import { createFakeDataverseClient } from "./adapters/fake/fakeDataverseClient";
-import { createPptbDataverseClient, hasPptbHost, pptbThemeMode } from "./adapters/pptb/pptbDataverseClient";
+import { createFakeDataverseWriter } from "./adapters/fake/fakeDataverseWriter";
+import { createPptbDataverseClient, createPptbDataverseWriter, hasPptbHost, pptbThemeMode } from "./adapters/pptb/pptbDataverseClient";
 import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
 import { App } from "./ui/App";
 
@@ -19,13 +20,14 @@ import { App } from "./ui/App";
 async function start() {
     const inPptb = hasPptbHost();
     const client = inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient();
+    const writer = inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter();
     const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem) : createBrowserFileStore();
     const hostMode = await pptbThemeMode();
     const root = document.getElementById("root");
     if (!root) throw new Error("#root missing in index.html");
     createRoot(root).render(
         <StrictMode>
-            <App client={client} files={files} hostMode={hostMode} />
+            <App client={client} writer={writer} files={files} hostMode={hostMode} />
         </StrictMode>,
     );
 }

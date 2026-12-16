@@ -4,10 +4,13 @@
  */
 import type { ColumnInfo, TableDetail } from "../metadata";
 
-const RUN_ID_LENGTH = 5;
+export const RUN_ID_LENGTH = 5;
 
-/** Length of "TDG-" + run id + "-", which every prefix column must have room for. */
-export const PREFIX_LENGTH = "TDG-".length + RUN_ID_LENGTH + 1;
+/** The text every record of the run starts with in its prefix column. */
+export const runPrefix = (runId: string) => `TDG-${runId}-`;
+
+/** Length of the run prefix, which every prefix column must have room for. */
+export const PREFIX_LENGTH = runPrefix("X".repeat(RUN_ID_LENGTH)).length;
 
 /** A text column that can be written on create and has room for at least the prefix. */
 const canHoldPrefix = (c: ColumnInfo) => c.type === "text" && c.isValidForCreate && !c.attributeOf && (c.maxLength === null || c.maxLength >= PREFIX_LENGTH);

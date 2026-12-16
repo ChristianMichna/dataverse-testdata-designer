@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
-import { previewRun } from "../../core/generate";
+import { previewRun, type GeneratedValue } from "../../core/generate";
 import type { ColumnInfo } from "../../core/metadata";
 import { recordTotals } from "../../core/plan";
 
@@ -86,7 +86,7 @@ export function PreviewPanel({ plan, labels }: PreviewPanelProps) {
 }
 
 /** A value as the user knows it: option labels for choices and yes/no columns. */
-function formatValue(column: ColumnInfo, value: string | number | boolean | undefined): string {
+function formatValue(column: ColumnInfo, value: GeneratedValue | undefined): string {
     if (value === undefined) return "";
     if (column.type === "boolean") return value ? column.trueOption.label : column.falseOption.label;
     if (column.type === "choice") return column.options.find((o) => o.value === value)?.label ?? String(value);

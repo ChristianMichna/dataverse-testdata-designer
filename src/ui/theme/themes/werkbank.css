@@ -26,5 +26,6 @@
         --radius-card: 0;
         --shadow-card: 3px 3px 0 #d9cfbd;
         --shadow-selected: 4px 4px 0 #b93a0b;
+        --scrim: rgb(42 38 32 / 40%);
     }
 }

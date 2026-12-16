@@ -5,13 +5,14 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 
 async function pickTable(name: string, client: DataverseClient = createFakeDataverseClient()) {
     const user = userEvent.setup();
-    render(<App client={client} hostMode="light" files={memoryFiles().files} />);
+    render(<App client={client} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} />);
     const list = await screen.findByRole("list", { name: "Tabellen" });
     await user.click(await within(list).findByRole("button", { name: new RegExp(`^${name}`), pressed: false }));
     return { user };
@@ -33,7 +34,7 @@ async function fieldRows() {
 
 describe("fields dock", () => {
     it("invites to pick a table before one is selected", async () => {
-        render(<App client={createFakeDataverseClient()} hostMode="light" files={memoryFiles().files} />);
+        render(<App client={createFakeDataverseClient()} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} />);
         expect(await screen.findByText("Wähle links eine Tabelle, um ihre Felder zu sehen.")).toBeTruthy();
     });
 

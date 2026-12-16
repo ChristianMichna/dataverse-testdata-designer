@@ -1,5 +1,5 @@
+import type { ReactNode } from "react";
 import type { EnvironmentInfo } from "../../core/ports";
-import { Icon } from "./Icon";
 
 function Logo() {
     return (
@@ -11,7 +11,14 @@ function Logo() {
     );
 }
 
-export function TopBar({ environment, collectionName }: { environment: EnvironmentInfo | null; collectionName: string }) {
+interface TopBarProps {
+    environment: EnvironmentInfo | null;
+    collectionName: string;
+    /** The run action on the right. */
+    children: ReactNode;
+}
+
+export function TopBar({ environment, collectionName, children }: TopBarProps) {
     return (
         <header className="topbar">
             <p className="brand">
@@ -25,10 +32,7 @@ export function TopBar({ environment, collectionName }: { environment: Environme
                     {environment?.stage && <span className="env-stage">{environment.stage}</span>}
                     <span className="env-name">{environment?.name ?? "Nicht verbunden"}</span>
                 </p>
-                <button type="button" className="btn primary" disabled>
-                    <Icon name="play" size={12} />
-                    Lauf starten
-                </button>
+                {children}
             </div>
         </header>
     );

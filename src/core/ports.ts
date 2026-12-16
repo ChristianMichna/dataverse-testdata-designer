@@ -21,14 +21,23 @@ export interface EnvironmentInfo {
  * `EntityDefinitions?$select=LogicalName`. Building the OData URL is the core's job,
  * so the same URLs run against the fake, PPTB and a live environment, and the
  * contract suite can prove they answer alike.
- *
- * Write operations (createMultiple, executeBatch, …) join this port with the
- * execution increment.
  */
 export interface DataverseClient {
     /** The environment this client talks to, or null when nothing is connected. */
     getEnvironment(): Promise<EnvironmentInfo | null>;
     getJson(relativeUrl: string): Promise<unknown>;
+}
+
+/**
+ * Write access for runs. `record` is a Web API body: column values by logical name and
+ * lookups as `<navigation property>@odata.bind: "/<entity set>(<id>)"`. Both methods reject
+ * with the error Dataverse returns. Single requests on purpose: the PPTB VS Code extension
+ * has no executeBatch, so this works on every host.
+ */
+export interface DataverseWriter {
+    /** Creates a record and returns its id. */
+    create(table: string, record: Record<string, unknown>): Promise<string>;
+    update(table: string, id: string, record: Record<string, unknown>): Promise<void>;
 }
 
 /** Collections are exported and imported through file dialogs. Both return null when the user cancels. */
