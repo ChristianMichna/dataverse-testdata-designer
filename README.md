@@ -19,12 +19,12 @@ and clean them up later with a bulk-delete job.
 ## Use it from an AI assistant (MCP)
 
 The ToolBox desktop app has a built-in MCP server (preview). Connect your MCP client to it and enable this tool for
-agents. The tool is one MCP tool with an `action`:
+agents. The tool is one MCP tool with an `action`; it needs a connection selected in the ToolBox:
 
 | Action     | What happens                                                                                                                                                                                 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `describe` | Finds tables or describes them (settable columns, lookups with targets, statuses), so the assistant uses valid logical names. Runs without a window and only reads.                          |
-| `check`    | Validates a plan against the connected environment and previews its first records. Runs without a window, creates nothing.                                                                   |
+| `check`    | Validates a plan against the connected environment and previews its first records. Runs without a window, creates nothing, covers at most 12 tables per call.                                |
 | `run`      | Opens the tool window with the plan on the canvas. You review it and confirm as for any run; the result (run id, counts, record ids, failures, cleanup FetchXML) goes back to the assistant. |
 
 `run` must be called with `__pptb.executionMode` set to `windowed`. Nothing is created without your confirmation, and
