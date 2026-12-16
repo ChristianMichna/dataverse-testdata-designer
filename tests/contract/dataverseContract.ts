@@ -181,6 +181,7 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 for (const s of solutions) {
                     expect(typeof s.solutionid).toBe("string");
                     expect(typeof s.uniquename).toBe("string");
+                    expect(typeof s.friendlyname).toBe("string");
                     expect(typeof s.ismanaged).toBe("boolean");
                 }
             });
