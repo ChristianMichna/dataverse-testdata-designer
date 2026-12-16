@@ -23,8 +23,12 @@ export function strOrNull(record: Raw, key: string): string | null {
 }
 
 export function num(record: Raw, key: string, fallback: number): number {
+    return numOrNull(record, key) ?? fallback;
+}
+
+export function numOrNull(record: Raw, key: string): number | null {
     const v = record[key];
-    return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 /** Booleans may be plain or managed properties ({ Value: true, CanBeChanged: … }). */
@@ -41,6 +45,11 @@ export function enumValue(record: Raw, key: string): string {
     if (typeof v === "string") return v;
     if (v && typeof v === "object" && "Value" in v) return String(v.Value);
     return "";
+}
+
+export function entity(response: unknown, url: string): Raw {
+    if (response === null || typeof response !== "object" || Array.isArray(response)) throw new Error(`Unexpected response for ${url}: expected an object.`);
+    return response as Raw;
 }
 
 export function collection(response: unknown, url: string): Raw[] {

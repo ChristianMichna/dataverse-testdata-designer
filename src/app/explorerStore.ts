@@ -9,7 +9,8 @@ import type { DataverseClient, EnvironmentInfo } from "../core/ports";
 type TableFilter = "all" | "custom";
 
 export interface ExplorerState {
-    status: "idle" | "loading" | "ready" | "error";
+    /** "disconnected": the host has no active connection, so nothing was queried. */
+    status: "idle" | "loading" | "disconnected" | "ready" | "error";
     environment: EnvironmentInfo | null;
     catalog: TableSummary[];
     query: string;
@@ -23,6 +24,8 @@ export interface ExplorerState {
 export type ExplorerStore = ReturnType<typeof createExplorerStore>;
 
 export function createExplorerStore(client: DataverseClient) {
+    // Only the latest load may write its result; an older, slower response is dropped.
+    let latestLoad = 0;
     return createStore<ExplorerState>()((set) => ({
         status: "idle",
         environment: null,
@@ -31,11 +34,21 @@ export function createExplorerStore(client: DataverseClient) {
         filter: "all",
         error: null,
         async load() {
+            const thisLoad = ++latestLoad;
+            const isStale = () => thisLoad !== latestLoad;
             set({ status: "loading", error: null });
             try {
-                const [environment, catalog] = await Promise.all([client.getEnvironment(), loadTableCatalog(client)]);
+                const environment = await client.getEnvironment();
+                if (isStale()) return;
+                if (!environment) {
+                    set({ status: "disconnected", environment: null, catalog: [] });
+                    return;
+                }
+                const catalog = await loadTableCatalog(client);
+                if (isStale()) return;
                 set({ status: "ready", environment, catalog });
             } catch (error) {
+                if (isStale()) return;
                 set({ status: "error", error: error instanceof Error ? error.message : String(error) });
             }
         },

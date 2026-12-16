@@ -9,16 +9,16 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
 
 ## Commands
 
-| Task                                 | Command                                                                                                            |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Everything CI runs                   | `npm run check`                                                                                                    |
-| Tests (core + ui)                    | `npm test` · `npm run test:core` · `npm run test:ui` · `npm run test:watch`                                        |
-| Contract against a real environment  | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live` (token via `az account get-access-token`) |
-| Types / lint / styles / format       | `npm run typecheck` · `npm run lint` · `npm run lint:styles` · `npm run format`                                    |
-| Dead code                            | `npm run knip`                                                                                                     |
-| Dev server with the demo environment | `npm run dev`                                                                                                      |
-| Build + PPTB manifest check          | `npm run build && npm run validate`                                                                                |
-| Restore third-party agent skills     | `npm run skills:install`                                                                                           |
+| Task                                 | Command                                                                                                                                               |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything CI runs                   | `npm run check`                                                                                                                                       |
+| Tests (core + ui)                    | `npm test` · `npm run test:core` · `npm run test:ui` · `npm run test:watch`                                                                           |
+| Contract against a real environment  | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`; sign-in via `az login`, or `DATAVERSE_AUTH=devicecode` (see `.env.example`) |
+| Types / lint / styles / format       | `npm run typecheck` · `npm run lint` · `npm run lint:styles` · `npm run format`                                                                       |
+| Dead code                            | `npm run knip`                                                                                                                                        |
+| Dev server with the demo environment | `npm run dev`                                                                                                                                         |
+| Build + PPTB manifest check          | `npm run build && npm run validate`                                                                                                                   |
+| Restore third-party agent skills     | `npm run skills:install`                                                                                                                              |
 
 ## Layers (enforced by eslint-plugin-boundaries)
 
@@ -50,8 +50,11 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
   as several plan nodes with an alias. Edges are unique by (from node, lookup column).
 - Every statecode/statuscode must be settable, including special transitions (salesorder fulfill/cancel, quote
   win/close, opportunity win/lose, incident close, lead qualify) and EnforceStateTransitions.
-- Security: no backend, no telemetry, no external endpoints, fonts self-hosted. Never read, log or store tokens;
-  all Dataverse access goes through the PPTB host APIs.
+- Security: no backend, no telemetry, no external endpoints, fonts self-hosted. The tool never reads, logs or
+  stores tokens; all Dataverse access goes through the PPTB host APIs.
+- The only exception is test support, never shipped: the live contract test's device-code sign-in keeps its
+  refresh token in the machine's temp folder (owner-only) so one confirmation covers a work session. The owner
+  chose this on 2026-12-16 over a stored password or secret. Nothing else may persist a token.
 - Plans are exportable/importable collection files. They are never stored in this repo.
 
 ## Design and theming

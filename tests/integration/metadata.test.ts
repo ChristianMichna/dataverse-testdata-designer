@@ -27,6 +27,11 @@ describe("table catalog", () => {
         expect(catalog.find((t) => t.logicalName === "new_kampagnenkanal")?.displayName).toBe("new_kampagnenkanal");
     });
 
+    it("uses a label in another language when the user's language has none", async () => {
+        const catalog = await loadTableCatalog(createFakeDataverseClient());
+        expect(catalog.find((t) => t.logicalName === "pricelevel")?.displayName).toBe("Price List");
+    });
+
     it("flags custom, activity and intersect tables", async () => {
         const catalog = await loadTableCatalog(createFakeDataverseClient());
         const byName = new Map(catalog.map((t) => [t.logicalName, t]));

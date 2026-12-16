@@ -46,10 +46,11 @@ type NumberType = "integer" | "bigint" | "decimal" | "double" | "money";
 type LookupType = "lookup" | "customer" | "owner";
 
 export type ColumnInfo = ColumnBase &
+    // Constraints are null when the environment did not report them; generators must not invent values.
     (
-        | { type: "text"; maxLength: number; format: string | null }
-        | { type: "memo"; maxLength: number }
-        | { type: NumberType; min: number; max: number; precision: number }
+        | { type: "text"; maxLength: number | null; format: string | null }
+        | { type: "memo"; maxLength: number | null }
+        | { type: NumberType; min: number | null; max: number | null; precision: number | null }
         | { type: "boolean"; trueOption: ChoiceOption; falseOption: ChoiceOption }
         | { type: "datetime"; dateOnly: boolean; behavior: string }
         | { type: "choice" | "choices"; options: ChoiceOption[] }

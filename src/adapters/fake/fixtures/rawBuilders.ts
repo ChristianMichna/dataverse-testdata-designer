@@ -11,10 +11,11 @@ function metadataId(): string {
     return `00000000-0000-4000-8000-${idCounter.toString(16).padStart(12, "0")}`;
 }
 
-function label(text: string | null): Raw {
+/** A Dataverse Label. `onlyOtherLanguage` mimics a label that has no translation in the user's language. */
+function label(text: string | null, onlyOtherLanguage = false): Raw {
     if (text === null) return { LocalizedLabels: [], UserLocalizedLabel: null };
-    const l = { Label: text, LanguageCode: 1031, IsManaged: true };
-    return { LocalizedLabels: [l], UserLocalizedLabel: l };
+    const l = { Label: text, LanguageCode: onlyOtherLanguage ? 1033 : 1031, IsManaged: true };
+    return { LocalizedLabels: [l], UserLocalizedLabel: onlyOtherLanguage ? null : l };
 }
 
 export interface TableSpec {
@@ -27,6 +28,8 @@ export interface TableSpec {
     activity?: boolean;
     intersect?: boolean;
     private?: boolean;
+    /** The display name exists only in another language than the user's. */
+    labelInOtherLanguage?: boolean;
     objectTypeCode: number;
 }
 
@@ -39,7 +42,7 @@ export function entityDefinition(t: TableSpec): Raw {
         MetadataId: metadataId(),
         LogicalName: t.logicalName,
         SchemaName: schema,
-        DisplayName: label(t.displayName),
+        DisplayName: label(t.displayName, t.labelInOtherLanguage),
         EntitySetName: t.entitySetName,
         PrimaryIdAttribute: t.primaryId ?? `${t.logicalName}id`,
         PrimaryNameAttribute: t.primaryName === undefined ? "name" : t.primaryName,

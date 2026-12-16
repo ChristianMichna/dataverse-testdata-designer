@@ -1,7 +1,7 @@
 import type { DataverseClient } from "../ports";
-import { toTableSummary } from "./catalog";
+import { TABLE_SELECT, toTableSummary } from "./catalog";
 import type { ChoiceOption, ColumnInfo, LookupInfo, ReferencingLookup, RequiredLevel, StatusOption, TableDetail } from "./model";
-import { bool, collection, enumValue, num, readLabel, str, strOrNull, type Raw } from "./raw";
+import { bool, collection, entity, enumValue, num, numOrNull, readLabel, str, strOrNull, type Raw } from "./raw";
 
 const BASE_PROPERTIES = [
     "LogicalName",
@@ -86,7 +86,7 @@ function readStatusOptions(raw: Raw | undefined): StatusOption[] {
 function readBooleanOption(raw: Raw | undefined, key: "TrueOption" | "FalseOption"): ChoiceOption {
     const option = ((raw?.OptionSet as Raw | null)?.[key] ?? {}) as Raw;
     const value = num(option, "Value", key === "TrueOption" ? 1 : 0);
-    return { value, label: readLabel(option.Label, key === "TrueOption" ? "Ja" : "Nein") };
+    return { value, label: readLabel(option.Label, String(value)) };
 }
 
 function toColumn(base: Raw, typed: Raw | undefined): ColumnInfo {
@@ -109,15 +109,15 @@ function toColumn(base: Raw, typed: Raw | undefined): ColumnInfo {
     const type = TYPE_BY_NAME[rawType] ?? "other";
     switch (type) {
         case "text":
-            return { ...common, type, maxLength: num(t, "MaxLength", 100), format: strOrNull(t, "Format") };
+            return { ...common, type, maxLength: numOrNull(t, "MaxLength"), format: strOrNull(t, "Format") };
         case "memo":
-            return { ...common, type, maxLength: num(t, "MaxLength", 2000) };
+            return { ...common, type, maxLength: numOrNull(t, "MaxLength") };
         case "integer":
         case "bigint":
         case "decimal":
         case "double":
         case "money":
-            return { ...common, type, min: num(t, "MinValue", 0), max: num(t, "MaxValue", 0), precision: num(t, "Precision", 0) };
+            return { ...common, type, min: numOrNull(t, "MinValue"), max: numOrNull(t, "MaxValue"), precision: numOrNull(t, "Precision") };
         case "boolean":
             return { ...common, type, trueOption: readBooleanOption(typed, "TrueOption"), falseOption: readBooleanOption(typed, "FalseOption") };
         case "datetime":
@@ -177,18 +177,14 @@ async function get(client: DataverseClient, table: string, url: string): Promise
  */
 export async function loadTableDetail(client: DataverseClient, table: string): Promise<TableDetail> {
     const root = tableUrl(table);
-    const tableRaw = (await get(
-        client,
-        table,
-        `${root}?$select=LogicalName,SchemaName,DisplayName,EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute,IsCustomEntity,IsActivity,IsIntersect`,
-    )) as Raw;
-
+    const tableUrlWithSelect = `${root}?${TABLE_SELECT}`;
     const baseUrl = `${root}/Attributes?$select=${BASE_PROPERTIES.join(",")}`;
     const m2oUrl = `${root}/ManyToOneRelationships?$select=${REL_PROPERTIES.join(",")}`;
     const o2mUrl = `${root}/OneToManyRelationships?$select=${REL_PROPERTIES.join(",")}`;
     const typedNames = Object.keys(TYPED_QUERIES) as TypedName[];
 
-    const [baseRes, m2oRes, o2mRes, ...typedRes] = await Promise.all([
+    const [tableRes, baseRes, m2oRes, o2mRes, ...typedRes] = await Promise.all([
+        get(client, table, tableUrlWithSelect),
         get(client, table, baseUrl),
         get(client, table, m2oUrl),
         get(client, table, o2mUrl),
@@ -213,5 +209,5 @@ export async function loadTableDetail(client: DataverseClient, table: string): P
         .map((r) => ({ table: str(r, "ReferencingEntity"), column: str(r, "ReferencingAttribute"), relationship: str(r, "SchemaName") }))
         .sort((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column));
 
-    return { table: toTableSummary(tableRaw), columns, lookups: buildLookups(columns, collection(m2oRes, m2oUrl)), referencedBy };
+    return { table: toTableSummary(entity(tableRes, tableUrlWithSelect)), columns, lookups: buildLookups(columns, collection(m2oRes, m2oUrl)), referencedBy };
 }

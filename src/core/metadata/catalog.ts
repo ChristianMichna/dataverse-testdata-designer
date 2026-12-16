@@ -15,7 +15,10 @@ const TABLE_PROPERTIES = [
     "IsPrivate",
 ];
 
-const catalogUrl = `EntityDefinitions?$select=${TABLE_PROPERTIES.join(",")}`;
+/** The $select for table metadata, shared by the catalog and the table detail. */
+export const TABLE_SELECT = `$select=${TABLE_PROPERTIES.join(",")}`;
+
+const catalogUrl = `EntityDefinitions?${TABLE_SELECT}`;
 
 export function toTableSummary(raw: Raw): TableSummary {
     const logicalName = str(raw, "LogicalName");

@@ -23,19 +23,8 @@ jobs:
                   node-version: 22
                   cache: npm
             - run: npm ci
-            - name: Types
-              run: npm run typecheck
-            - name: Lint
-              run: npm run lint
-            - name: Styles
-              run: npm run lint:styles
-            - name: Format
-              run: npm run format:check
-            - name: Dead code
-              run: npm run knip
-            - name: Tests
-              run: npm test
-            - name: Build
-              run: npm run build
-            - name: PPTB manifest
-              run: node scripts/validate-manifest.mjs ${{ github.event_name == 'pull_request' && '--allow-unreachable-readme' || '' }}
+            - name: Check (types, lint, styles, format, dead code, tests, build, manifest)
+              run: npm run check
+            - name: Strict manifest check (README must be reachable on main)
+              if: github.event_name == 'push'
+              run: npm run validate

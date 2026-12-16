@@ -19,7 +19,7 @@ and clean them up later with a bulk-delete job.
 
 - **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
   solution, changes no schema and writes no configuration.
-- **On your machine:** it stores tool settings through the ToolBox host. Plans are only saved where you save them.
+- **On your machine:** nothing, except the plan files you save yourself.
 - **Network and data:** all requests go through the ToolBox host's Dataverse connection. The tool has no backend,
   sends no telemetry, calls no external endpoints and never reads or stores access tokens. Fonts are bundled.
 
@@ -34,8 +34,8 @@ npm run check   # types, lint, styles, format, dead code, tests, build, manifest
 ```
 
 Tests run against an in-memory fake of the Dataverse Web API. The same contract suite also runs against a real
-environment, signed in with the Azure CLI (`az login`) or with a test-only app registration configured in a
-gitignored `.env.local` (see `.env.example`):
+environment. Sign in with the Azure CLI (`az login`), or set `DATAVERSE_AUTH=devicecode` to confirm a code in the
+browser once per work session. Settings can live in a gitignored `.env.local` (see `.env.example`):
 
 ```bash
 DATAVERSE_URL=https://yourorg.crm4.dynamics.com npm run test:contract:live

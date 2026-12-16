@@ -8,6 +8,7 @@ export default defineConfig({
                     name: "core",
                     include: [
                         "tests/integration/**/*.test.ts",
+                        "tests/adapters/**/*.test.ts",
                         "tests/properties/**/*.test.ts",
                         "tests/contract/fake.contract.test.ts",
                         "tests/theme/**/*.test.ts",

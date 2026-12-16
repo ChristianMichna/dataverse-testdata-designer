@@ -4,13 +4,15 @@
  *
  * Deliberately includes the awkward cases the tool must handle generically:
  * several lookups to the same table, polymorphic customer and owner lookups, helper
- * columns, global choices, a table without display name, an intersect table and a
+ * columns, global choices, a table without display name, a display name that exists only
+ * in another language, an intersect table and a
  * private table that must never show up.
  */
 import { A, entityDefinition, relationship, type Raw, type RelSpec } from "./rawBuilders";
 
 export interface RawEnvironment {
-    environment: { name: string; url: string; stage?: string };
+    /** Null mimics a host without an active connection. */
+    environment: { name: string; url: string; stage?: string } | null;
     entityDefinitions: Raw[];
     attributes: Record<string, Raw[]>;
     relationships: Raw[];
@@ -25,7 +27,7 @@ const tables = [
     entityDefinition({ logicalName: "team", displayName: "Team", entitySetName: "teams", objectTypeCode: 9 }),
     entityDefinition({ logicalName: "incident", displayName: "Fall", entitySetName: "incidents", primaryName: "title", objectTypeCode: 112 }),
     entityDefinition({ logicalName: "product", displayName: "Produkt", entitySetName: "products", objectTypeCode: 1024 }),
-    entityDefinition({ logicalName: "pricelevel", displayName: "Preisliste", entitySetName: "pricelevels", objectTypeCode: 1022 }),
+    entityDefinition({ logicalName: "pricelevel", displayName: "Price List", entitySetName: "pricelevels", labelInOtherLanguage: true, objectTypeCode: 1022 }),
     entityDefinition({ logicalName: "quote", displayName: "Angebot", entitySetName: "quotes", objectTypeCode: 1084 }),
     entityDefinition({ logicalName: "salesorder", displayName: "Auftrag", entitySetName: "salesorders", objectTypeCode: 1088 }),
     entityDefinition({
@@ -116,6 +118,7 @@ const attributes: Record<string, Raw[]> = {
         A.text("emailaddress1", "E-Mail", 100, { format: "Email" }),
         A.text("telephone1", "Telefon geschäftlich", 50, { format: "Phone" }),
         A.date("birthdate", "Geburtstag", true),
+        A.memo("description", "Beschreibung", 2000),
         A.boolean("donotemail", "Keine E-Mails", "Nicht zulassen", "Zulassen"),
         A.choice("gendercode", "Geschlecht", [
             [1, "Männlich"],

@@ -7,6 +7,7 @@
  * (for example that the contact table exists with a polymorphic parentcustomerid).
  */
 import { describe, expect, it } from "vitest";
+import { loadTableCatalog, loadTableDetail, type ColumnInfo, type TableDetail } from "../../src/core/metadata";
 import type { DataverseClient } from "../../src/core/ports";
 
 type Json = Record<string, unknown>;
@@ -15,6 +16,12 @@ async function collection(client: DataverseClient, url: string): Promise<Json[]>
     const result = (await client.getJson(url)) as { value?: unknown };
     expect(Array.isArray(result.value), `${url} should return a collection`).toBe(true);
     return result.value as Json[];
+}
+
+function column<T extends ColumnInfo["type"]>(detail: TableDetail, name: string, type: T): ColumnInfo & { type: T } {
+    const found = detail.columns.find((c) => c.logicalName === name);
+    expect(found?.type, `${detail.table.logicalName}.${name}`).toBe(type);
+    return found as ColumnInfo & { type: T };
 }
 
 function ownKeys(item: Json): string[] {
@@ -110,13 +117,6 @@ export function describeDataverseContract(name: string, createClient: () => Prom
             for (const c of cols) expect(c.OptionSet).toBeUndefined();
         });
 
-        it("returns one object for a single attribute", async () => {
-            const client = await createClient();
-            const col = (await client.getJson("EntityDefinitions(LogicalName='contact')/Attributes(LogicalName='lastname')?$select=LogicalName")) as Json;
-            expect(col.LogicalName).toBe("lastname");
-            expect(col.value).toBeUndefined();
-        });
-
         it("names the navigation property of every many-to-one relationship", async () => {
             const client = await createClient();
             const rels = await collection(
@@ -131,6 +131,46 @@ export function describeDataverseContract(name: string, createClient: () => Prom
         it("rejects an unknown table", async () => {
             const client = await createClient();
             await expect(client.getJson("EntityDefinitions(LogicalName='tdg_does_not_exist')/Attributes?$select=LogicalName")).rejects.toThrow();
+        });
+
+        // The queries the core really sends: a typo or an unsupported property in any of them fails here.
+        describe("core metadata queries", () => {
+            it("loads the catalog with standard tables", async () => {
+                const catalog = await loadTableCatalog(await createClient());
+                const contact = catalog.find((t) => t.logicalName === "contact");
+                expect(contact).toMatchObject({ entitySetName: "contacts", primaryIdColumn: "contactid", primaryNameColumn: "fullname", isCustom: false });
+                expect(contact?.displayName).not.toBe("contact");
+            });
+
+            it("loads the contact table with typed columns, states and polymorphic lookups", async () => {
+                const contact = await loadTableDetail(await createClient(), "contact");
+                expect(contact.table.entitySetName).toBe("contacts");
+                expect(contact.columns[0]?.logicalName).toBe("contactid");
+                expect(column(contact, "lastname", "text").maxLength).toBeGreaterThan(0);
+                expect(column(contact, "description", "memo").maxLength).toBeGreaterThan(0);
+                expect(column(contact, "birthdate", "datetime").dateOnly).toBe(true);
+                const donotemail = column(contact, "donotemail", "boolean");
+                expect([donotemail.trueOption.value, donotemail.falseOption.value]).toEqual([1, 0]);
+                expect(column(contact, "gendercode", "choice").options.length).toBeGreaterThanOrEqual(2);
+                expect(column(contact, "statecode", "state").options.map((o) => o.value)).toEqual(expect.arrayContaining([0, 1]));
+                const statuses = column(contact, "statuscode", "status").options;
+                expect(new Set(statuses.map((o) => o.state))).toEqual(new Set([0, 1]));
+
+                const customer = contact.lookups.find((l) => l.column === "parentcustomerid");
+                expect(customer?.targets.map((t) => t.table).sort()).toEqual(["account", "contact"]);
+                const navigation = customer?.targets.map((t) => t.navigationProperty) ?? [];
+                expect(new Set(navigation).size).toBe(2);
+                for (const nav of navigation) expect(nav).not.toBe("");
+                expect(contact.referencedBy.length).toBeGreaterThan(0);
+            });
+
+            it("loads number and money constraints", async () => {
+                const account = await loadTableDetail(await createClient(), "account");
+                const employees = column(account, "numberofemployees", "integer");
+                expect(typeof employees.min).toBe("number");
+                expect(typeof employees.max).toBe("number");
+                expect(typeof column(account, "revenue", "money").precision).toBe("number");
+            });
         });
     });
 }

@@ -39,9 +39,18 @@ export function Explorer({ store }: { store: ExplorerStore }) {
             </div>
 
             {state.status === "loading" && <p className="explorer-note">Metadaten werden geladen …</p>}
+            {state.status === "disconnected" && (
+                <div className="explorer-note" role="status">
+                    <p>Keine Verbindung ausgewählt. Wähle in der ToolBox eine Dataverse-Verbindung und lade dann neu.</p>
+                    <button type="button" className="btn" onClick={() => void state.load()}>
+                        Erneut laden
+                    </button>
+                </div>
+            )}
             {state.status === "error" && (
                 <div className="explorer-note" role="alert">
-                    <p>{state.error}</p>
+                    <p>Die Tabellen konnten nicht geladen werden.</p>
+                    <p className="explorer-detail">{state.error}</p>
                     <button type="button" className="btn" onClick={() => void state.load()}>
                         Erneut laden
                     </button>
@@ -51,7 +60,7 @@ export function Explorer({ store }: { store: ExplorerStore }) {
                 <>
                     <ul className="tables" aria-label="Tabellen">
                         {tables.map((t) => (
-                            <li key={t.logicalName} data-table={t.logicalName} className="table-row" title={t.logicalName}>
+                            <li key={t.logicalName} className="table-row" title={t.logicalName}>
                                 <Icon name={iconFor(t)} />
                                 <span className="name">{t.displayName}</span>
                                 <span className="logical">{t.logicalName}</span>
@@ -61,7 +70,6 @@ export function Explorer({ store }: { store: ExplorerStore }) {
                     {tables.length === 0 && <p className="explorer-note">Keine Tabelle passt zu „{state.query.trim()}“.</p>}
                 </>
             )}
-            <p className="explorer-foot">Auf die Fläche ziehen</p>
         </aside>
     );
 }

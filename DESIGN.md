@@ -101,7 +101,7 @@ FetchXML and run logs. One step of size difference is enough; weight and the con
 
 ## Layout
 
-Fixed 4px base grid. Panels are separated by 1px rules, not gaps. The canvas shows a line grid because it is a real
+Spacing uses a 2px base unit in compact steps (2, 4, 6, 8, 10, 12, 14, 16px); prefer the 4px multiples. Panels are separated by 1px rules, not gaps. The canvas shows a line grid because it is a real
 measuring surface for placing nodes (this is deliberate; the impeccable advisory about grid backgrounds does not
 apply here). Dense lists use 28 to 30px rows.
 

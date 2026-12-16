@@ -6,6 +6,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
 import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
 
@@ -17,10 +18,11 @@ async function renderApp(client: DataverseClient = createFakeDataverseClient(), 
     return { user, list, view };
 }
 
+/** Logical names of the listed tables, read from the tooltip every row shows. */
 const names = (list: HTMLElement) =>
     within(list)
         .getAllByRole("listitem")
-        .map((li) => li.getAttribute("data-table"));
+        .map((li) => li.title);
 
 describe("table explorer", () => {
     it("lists the environment's tables without intersect tables and names the environment", async () => {
@@ -67,9 +69,19 @@ describe("table explorer", () => {
         };
         const user = userEvent.setup();
         render(<App client={flaky} hostMode="light" />);
-        expect(await screen.findByText(/Keine Verbindung zur Umgebung/)).toBeTruthy();
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toContain("Die Tabellen konnten nicht geladen werden.");
+        expect(alert.textContent).toContain("Keine Verbindung zur Umgebung");
         fail = false;
         await user.click(screen.getByRole("button", { name: "Erneut laden" }));
         expect(await screen.findByText("Kontakt")).toBeTruthy();
+    });
+
+    it("asks for a connection instead of querying when the host has none", async () => {
+        const client = createFakeDataverseClient({ ...demoEnvironment, environment: null });
+        render(<App client={client} hostMode="light" />);
+        expect((await screen.findByRole("status")).textContent).toContain("Keine Verbindung ausgewählt");
+        expect(screen.getByText("Nicht verbunden")).toBeTruthy();
+        expect(client.requests).toEqual([]);
     });
 });

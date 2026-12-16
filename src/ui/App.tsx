@@ -24,9 +24,7 @@ export function App({ client, hostMode }: AppProps) {
             <TopBar environment={environment} />
             <div className="workspace">
                 <Explorer store={store} />
-                <main className="stage" aria-label="Plan">
-                    <p className="stage-empty">Zieh eine Tabelle aus der Liste hierher, um den Plan zu beginnen.</p>
-                </main>
+                <main className="stage" aria-label="Plan" />
             </div>
         </div>
     );

@@ -25,7 +25,7 @@ export function TopBar({ environment }: { environment: EnvironmentInfo | null })
                     {environment?.stage && <span className="env-stage">{environment.stage}</span>}
                     <span className="env-name">{environment?.name ?? "Nicht verbunden"}</span>
                 </p>
-                <button type="button" className="btn primary" disabled title="Kommt mit dem Ausführungs-Inkrement">
+                <button type="button" className="btn primary" disabled>
                     <Icon name="play" size={12} />
                     Lauf starten
                 </button>

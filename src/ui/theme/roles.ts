@@ -37,6 +37,7 @@ export const CONTRAST_PAIRS: Array<[text: ThemeRole, background: ThemeRole]> = [
     ["ink", "surface-2"],
     ["muted", "surface"],
     ["muted", "bg"],
+    ["muted", "surface-2"],
     ["accent-ink", "accent"],
     ["ink", "accent-tint"],
     ["accent-text", "accent-tint"],
