@@ -8,7 +8,7 @@
                     "enum": ["describe", "check", "run"],
                     "required": true,
                     "title": "Action",
-                    "description": "describe: find tables (search, limit) or describe tables (tables) so you use valid logical names. check: validate a plan against the environment (at most 12 tables) and preview its first records, creates nothing. run: create the plan's records. Needs __pptb.executionMode windowed: the plan appears in the tool window, the user reviews it and confirms, and the answer (run id, counts, record ids per card, failures, cleanup FetchXML) comes back afterwards."
+                    "description": "describe: find tables (search, limit) or describe tables (tables) so you use valid logical names. check: validate a plan against the environment (at most 12 tables) and preview its first records, creates nothing. run: create the plan's records. Needs __pptb.executionMode windowed: the plan appears in the tool window, the user reviews it and confirms, and the answer (run id, counts, record ids per card, failures, cleanup FetchXML) comes back afterwards. The user may take minutes, so wait for the answer with a long timeout. Always pass __pptb.connectionNames, otherwise PPTB asks which connection to use."
                 },
                 "search": {
                     "type": "string",
@@ -20,7 +20,12 @@
                     "type": "array",
                     "items": { "type": "string" },
                     "title": "Tables",
-                    "description": "describe: logical names of tables to describe, at most 8. The description lists the columns a card can be filled with (type, required, limits, options), the lookups with their target tables and the statuses."
+                    "description": "describe: logical names of tables to describe, at most 8. The description lists the columns a card can be filled with (type, required, limits, options), the lookups with their target tables and the statuses. At most 60 columns per table are listed, required ones first (columnCount and columnsTruncated tell if more exist), and a choice lists its first 25 options (optionCount gives the total); narrow the columns with columns."
+                },
+                "columns": {
+                    "type": "string",
+                    "title": "Columns",
+                    "description": "describe with tables: only list columns whose logical or display name contains this text (not case sensitive), for example 'address' or 'status'."
                 },
                 "plan": {
                     "type": "object",

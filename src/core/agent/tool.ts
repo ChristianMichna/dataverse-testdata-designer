@@ -56,7 +56,7 @@ function actionOf(input: unknown): { action: Action; fields: Record<string, unkn
 
 async function describe(fields: Record<string, unknown>, client: DataverseClient): Promise<object> {
     const tables = optionalNames(fields, "tables");
-    if (tables) return describeTables(client, tables);
+    if (tables) return describeTables(client, tables, { columns: optionalText(fields, "columns") });
     return findTables(client, { search: optionalText(fields, "search"), limit: optionalNumber(fields, "limit") });
 }
 
