@@ -11,7 +11,7 @@ function Logo() {
     );
 }
 
-export function TopBar({ environment }: { environment: EnvironmentInfo | null }) {
+export function TopBar({ environment, collectionName }: { environment: EnvironmentInfo | null; collectionName: string }) {
     return (
         <header className="topbar">
             <p className="brand">
@@ -19,7 +19,7 @@ export function TopBar({ environment }: { environment: EnvironmentInfo | null })
                 Testdata Designer
             </p>
             <span className="divider" />
-            <p className="crumb">Neue Collection</p>
+            <p className="crumb">{collectionName}</p>
             <div className="topbar-end">
                 <p className="env">
                     {environment?.stage && <span className="env-stage">{environment.stage}</span>}

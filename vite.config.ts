@@ -9,6 +9,7 @@ function fixHtmlForPPTB(): Plugin {
     return {
         name: "fix-html-for-pptb",
         enforce: "post",
+        apply: "build",
         transformIndexHtml(html) {
             html = html.replace(/\s*type="module"/g, "").replace(/\s*crossorigin/g, "");
             const scripts: string[] = [];
@@ -28,6 +29,8 @@ export default defineConfig(({ mode }) => ({
         outDir: "dist",
         assetsDir: "assets",
         sourcemap: mode === "development",
+        // PPTB loads one IIFE bundle without code splitting, so a single large chunk is expected.
+        chunkSizeWarningLimit: 1500,
         rolldownOptions: {
             output: { format: "iife", codeSplitting: false },
         },

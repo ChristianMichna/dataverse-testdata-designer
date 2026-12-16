@@ -9,10 +9,11 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
 import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
+import { memoryFiles } from "../support/memoryFiles";
 
 async function renderApp(client: DataverseClient = createFakeDataverseClient(), hostMode: "light" | "dark" = "light") {
     const user = userEvent.setup();
-    const view = render(<App client={client} hostMode={hostMode} />);
+    const view = render(<App client={client} hostMode={hostMode} files={memoryFiles().files} />);
     const list = await screen.findByRole("list", { name: "Tabellen" });
     await within(list).findByText("Kontakt");
     return { user, list, view };
@@ -21,8 +22,8 @@ async function renderApp(client: DataverseClient = createFakeDataverseClient(), 
 /** Logical names of the listed tables, read from the tooltip every row shows. */
 const names = (list: HTMLElement) =>
     within(list)
-        .getAllByRole("button")
-        .map((row) => row.title);
+        .getAllByRole("listitem")
+        .map((li) => within(li).getAllByRole("button")[0]?.title);
 
 describe("table explorer", () => {
     it("lists the environment's tables without intersect tables and names the environment", async () => {
@@ -68,7 +69,7 @@ describe("table explorer", () => {
             },
         };
         const user = userEvent.setup();
-        render(<App client={flaky} hostMode="light" />);
+        render(<App client={flaky} hostMode="light" files={memoryFiles().files} />);
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("Die Tabellen konnten nicht geladen werden.");
         expect(alert.textContent).toContain("Keine Verbindung zur Umgebung");
@@ -79,7 +80,7 @@ describe("table explorer", () => {
 
     it("asks for a connection instead of querying when the host has none", async () => {
         const client = createFakeDataverseClient({ ...demoEnvironment, environment: null });
-        render(<App client={client} hostMode="light" />);
+        render(<App client={client} hostMode="light" files={memoryFiles().files} />);
         expect((await screen.findByRole("status")).textContent).toContain("Keine Verbindung ausgewählt");
         expect(screen.getByText("Nicht verbunden")).toBeTruthy();
         expect(client.requests).toEqual([]);

@@ -9,19 +9,23 @@ import "./ui/theme/themes/werkbank.css";
 import "./ui/theme/themes/werkbank-abend.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createBrowserFileStore } from "./adapters/browser/browserFileStore";
 import { createFakeDataverseClient } from "./adapters/fake/fakeDataverseClient";
 import { createPptbDataverseClient, hasPptbHost, pptbThemeMode } from "./adapters/pptb/pptbDataverseClient";
+import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
 import { App } from "./ui/App";
 
 /** Inside PPTB the host connection is used; elsewhere (npm run dev) the demo environment. */
 async function start() {
-    const client = hasPptbHost() ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient();
+    const inPptb = hasPptbHost();
+    const client = inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient();
+    const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem) : createBrowserFileStore();
     const hostMode = await pptbThemeMode();
     const root = document.getElementById("root");
     if (!root) throw new Error("#root missing in index.html");
     createRoot(root).render(
         <StrictMode>
-            <App client={client} hostMode={hostMode} />
+            <App client={client} files={files} hostMode={hostMode} />
         </StrictMode>,
     );
 }

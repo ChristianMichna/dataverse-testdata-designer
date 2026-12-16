@@ -9,7 +9,10 @@ function iconFor(table: TableSummary) {
     return "table" as const;
 }
 
-export function Explorer({ store }: { store: ExplorerStore }) {
+/** The drag format a table row puts on the clipboard; the canvas reads it on drop. */
+export const TABLE_DRAG_TYPE = "application/x-tdg-table";
+
+export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table: string) => void }) {
     const state = useStore(store);
     const tables = visibleTables(state);
     const counts = tableCounts(state.catalog);
@@ -60,7 +63,15 @@ export function Explorer({ store }: { store: ExplorerStore }) {
                 <>
                     <ul className="tables" aria-label="Tabellen">
                         {tables.map((t) => (
-                            <li key={t.logicalName}>
+                            <li
+                                key={t.logicalName}
+                                className="table-item"
+                                draggable
+                                onDragStart={(e) => {
+                                    e.dataTransfer.setData(TABLE_DRAG_TYPE, t.logicalName);
+                                    e.dataTransfer.effectAllowed = "copy";
+                                }}
+                            >
                                 <button
                                     type="button"
                                     className="table-row"
@@ -71,6 +82,15 @@ export function Explorer({ store }: { store: ExplorerStore }) {
                                     <Icon name={iconFor(t)} />
                                     <span className="name">{t.displayName}</span>
                                     <span className="logical">{t.logicalName}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="add"
+                                    aria-label={`${t.displayName} zur Fläche hinzufügen`}
+                                    title="Zur Fläche hinzufügen"
+                                    onClick={() => onAdd(t.logicalName)}
+                                >
+                                    <Icon name="plus" size={14} />
                                 </button>
                             </li>
                         ))}

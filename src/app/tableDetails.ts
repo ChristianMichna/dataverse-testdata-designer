@@ -1,0 +1,48 @@
+/**
+ * Table metadata of the connected environment, loaded once per table and shared by the
+ * explorer, the fields tab and the plan. clear() starts over, for example after a reload,
+ * and bumps the generation so results of earlier requests can be recognised and dropped.
+ */
+import { loadTableDetail, type TableDetail } from "../core/metadata";
+import type { DataverseClient } from "../core/ports";
+
+export interface TableDetails {
+    get(table: string): Promise<TableDetail>;
+    peek(table: string): TableDetail | undefined;
+    clear(): void;
+    readonly generation: number;
+}
+
+export function createTableDetails(client: DataverseClient): TableDetails {
+    let pending = new Map<string, Promise<TableDetail>>();
+    let loaded = new Map<string, TableDetail>();
+    let generation = 0;
+    return {
+        get(table) {
+            const known = pending.get(table);
+            if (known) return known;
+            const forGeneration = generation;
+            const request = loadTableDetail(client, table).then(
+                (detail) => {
+                    if (forGeneration === generation) loaded.set(table, detail);
+                    return detail;
+                },
+                (error: unknown) => {
+                    if (forGeneration === generation) pending.delete(table); // a later pick may retry
+                    throw error;
+                },
+            );
+            pending.set(table, request);
+            return request;
+        },
+        peek: (table) => loaded.get(table),
+        clear() {
+            pending = new Map();
+            loaded = new Map();
+            generation++;
+        },
+        get generation() {
+            return generation;
+        },
+    };
+}

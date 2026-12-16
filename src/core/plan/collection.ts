@@ -1,0 +1,99 @@
+/**
+ * The collection file: what users export, share and import. Stable JSON so that files diff
+ * well. parseCollection checks the shape strictly and names the first problem it finds.
+ */
+import type { Collection, PlanEdge, PlanNode, Scenario } from "./model";
+
+export function createCollection(name: string, scenarios: Scenario[]): Collection {
+    return { format: "tdg-collection", version: 1, name, scenarios };
+}
+
+export function serializeCollection(collection: Collection): string {
+    return `${JSON.stringify(collection, null, 2)}\n`;
+}
+
+export type ParseResult = { ok: true; collection: Collection } | { ok: false; error: string };
+
+class ShapeError extends Error {}
+
+type Json = Record<string, unknown>;
+
+function object(value: unknown, path: string): Json {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) throw new ShapeError(`${path} must be an object`);
+    return value as Json;
+}
+
+function text(record: Json, key: string, path: string): string {
+    const value = record[key];
+    if (typeof value !== "string" || value === "") throw new ShapeError(`${path}.${key} must be a non-empty string`);
+    return value;
+}
+
+function finite(record: Json, key: string, path: string): number {
+    const value = record[key];
+    if (typeof value !== "number" || !Number.isFinite(value)) throw new ShapeError(`${path}.${key} must be a number`);
+    return value;
+}
+
+function list(record: Json, key: string, path: string): unknown[] {
+    const value = record[key];
+    if (!Array.isArray(value)) throw new ShapeError(`${path}.${key} must be a list`);
+    return value;
+}
+
+function readNode(value: unknown, path: string): PlanNode {
+    const node = object(value, path);
+    const position = object(node.position, `${path}.position`);
+    const alias = node.alias ?? null;
+    if (alias !== null && typeof alias !== "string") throw new ShapeError(`${path}.alias must be a string or null`);
+    const count = finite(node, "count", path);
+    if (!Number.isInteger(count) || count < 1) throw new ShapeError(`${path}.count must be a whole number of at least 1`);
+    return {
+        id: text(node, "id", path),
+        table: text(node, "table", path),
+        alias,
+        count,
+        position: { x: finite(position, "x", `${path}.position`), y: finite(position, "y", `${path}.position`) },
+    };
+}
+
+function readEdge(value: unknown, path: string, nodeIds: ReadonlySet<string>): PlanEdge {
+    const edge = object(value, path);
+    const mode = edge.mode;
+    if (mode !== "perParent" && mode !== "assign") throw new ShapeError(`${path}.mode must be "perParent" or "assign"`);
+    const result: PlanEdge = {
+        id: text(edge, "id", path),
+        from: text(edge, "from", path),
+        to: text(edge, "to", path),
+        column: text(edge, "column", path),
+        targetTable: text(edge, "targetTable", path),
+        mode,
+    };
+    for (const end of [result.from, result.to]) if (!nodeIds.has(end)) throw new ShapeError(`${path} points to the unknown node "${end}"`);
+    return result;
+}
+
+function readScenario(value: unknown, path: string): Scenario {
+    const scenario = object(value, path);
+    const nodes = list(scenario, "nodes", path).map((n, i) => readNode(n, `${path}.nodes[${i}]`));
+    const ids = new Set(nodes.map((n) => n.id));
+    if (ids.size !== nodes.length) throw new ShapeError(`${path}.nodes has duplicate ids`);
+    const edges = list(scenario, "edges", path).map((e, i) => readEdge(e, `${path}.edges[${i}]`, ids));
+    const bound = new Set(edges.map((e) => `${e.from}/${e.column}`));
+    if (bound.size !== edges.length) throw new ShapeError(`${path}.edges binds a lookup column twice`);
+    return { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges };
+}
+
+export function parseCollection(json: string): ParseResult {
+    try {
+        const root = object(JSON.parse(json) as unknown, "collection");
+        if (root.format !== "tdg-collection") throw new ShapeError('collection.format must be "tdg-collection"');
+        if (root.version !== 1) throw new ShapeError(`collection.version ${String(root.version)} is not supported`);
+        const scenarios = list(root, "scenarios", "collection").map((s, i) => readScenario(s, `collection.scenarios[${i}]`));
+        if (scenarios.length === 0) throw new ShapeError("collection.scenarios must not be empty");
+        return { ok: true, collection: createCollection(text(root, "name", "collection"), scenarios) };
+    } catch (error) {
+        if (error instanceof ShapeError || error instanceof SyntaxError) return { ok: false, error: error.message };
+        throw error;
+    }
+}

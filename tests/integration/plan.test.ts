@@ -1,0 +1,104 @@
+/**
+ * Designing a plan with the real lookup metadata of the demo environment.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { loadTableDetail, type LookupInfo } from "../../src/core/metadata";
+import { addNode, connect, connectFirstFree, emptyScenario, lookupChoices, removeNode, setCount, type Scenario } from "../../src/core/plan";
+
+const lookups: Record<string, LookupInfo[]> = {};
+
+beforeAll(async () => {
+    const client = createFakeDataverseClient();
+    for (const table of ["contact", "account", "new_anfrage", "salesorder"]) lookups[table] = (await loadTableDetail(client, table)).lookups;
+});
+
+function build(...tables: string[]): Scenario {
+    return tables.reduce((s, table, i) => addNode(s, table, { x: i * 300, y: 0 }).scenario, emptyScenario());
+}
+
+function must(result: ReturnType<typeof connect>): Scenario {
+    if (!result.ok) throw new Error(`connect refused: ${result.error}`);
+    return result.scenario;
+}
+
+describe("plan commands", () => {
+    it("adds the same table as several nodes", () => {
+        const s = build("contact", "contact", "new_anfrage");
+        expect(s.nodes.map((n) => [n.id, n.table])).toEqual([
+            ["n1", "contact"],
+            ["n2", "contact"],
+            ["n3", "new_anfrage"],
+        ]);
+    });
+
+    it("binds several lookups of one node to different nodes of the same table", () => {
+        let s = build("contact", "contact", "contact", "new_anfrage");
+        s = must(connect(s, { from: "n4", column: "new_kundeid", to: "n1" }, lookups.new_anfrage ?? []));
+        s = must(connect(s, { from: "n4", column: "new_ansprechpartnerid", to: "n2" }, lookups.new_anfrage ?? []));
+        s = must(connect(s, { from: "n4", column: "new_vermittlerid", to: "n3" }, lookups.new_anfrage ?? []));
+        expect(s.edges.map((e) => [e.column, e.to, e.mode])).toEqual([
+            ["new_kundeid", "n1", "perParent"],
+            ["new_ansprechpartnerid", "n2", "assign"],
+            ["new_vermittlerid", "n3", "assign"],
+        ]);
+    });
+
+    it("replaces the edge when a lookup column is bound again", () => {
+        let s = build("contact", "contact", "new_anfrage");
+        s = must(connect(s, { from: "n3", column: "new_kundeid", to: "n1" }, lookups.new_anfrage ?? []));
+        s = must(connect(s, { from: "n3", column: "new_kundeid", to: "n2" }, lookups.new_anfrage ?? []));
+        expect(s.edges).toHaveLength(1);
+        expect(s.edges[0]).toMatchObject({ id: "e1", to: "n2", mode: "perParent" });
+    });
+
+    it("records the chosen table of a polymorphic lookup", () => {
+        let s = build("account", "contact");
+        s = must(connect(s, { from: "n2", column: "parentcustomerid", to: "n1" }, lookups.contact ?? []));
+        expect(s.edges[0]?.targetTable).toBe("account");
+    });
+
+    it("refuses lookups to the wrong table, unknown columns, self references and cycles", () => {
+        const s = build("contact", "account");
+        expect(connect(s, { from: "n1", column: "parentcustomerid", to: "n1" }, lookups.contact ?? [])).toEqual({ ok: false, error: "self-reference" });
+        expect(connect(s, { from: "n1", column: "lastname", to: "n2" }, lookups.contact ?? [])).toEqual({ ok: false, error: "not-a-lookup" });
+        const withOrder = addNode(s, "salesorder", { x: 0, y: 0 }).scenario;
+        expect(connect(withOrder, { from: "n3", column: "pricelevelid", to: "n1" }, lookups.salesorder ?? [])).toEqual({ ok: false, error: "wrong-target" });
+
+        const linked = must(connect(s, { from: "n1", column: "parentcustomerid", to: "n2" }, lookups.contact ?? []));
+        expect(connect(linked, { from: "n2", column: "primarycontactid", to: "n1" }, lookups.account ?? [])).toEqual({ ok: false, error: "cycle" });
+    });
+
+    it("removes a node together with its edges", () => {
+        let s = build("account", "contact");
+        s = must(connect(s, { from: "n2", column: "parentcustomerid", to: "n1" }, lookups.contact ?? []));
+        s = removeNode(s, "n1");
+        expect(s.nodes.map((n) => n.id)).toEqual(["n2"]);
+        expect(s.edges).toEqual([]);
+    });
+
+    it("keeps counts whole and within limits", () => {
+        const s = build("contact");
+        expect(setCount(s, "n1", 0).nodes[0]?.count).toBe(1);
+        expect(setCount(s, "n1", 2.6).nodes[0]?.count).toBe(3);
+        expect(setCount(s, "n1", 5000).nodes[0]?.count).toBe(1000);
+    });
+
+    it("offers each lookup only the nodes of its target tables", () => {
+        const s = build("account", "contact", "new_anfrage");
+        const choices = lookupChoices(s, "n3", lookups.new_anfrage ?? []);
+        const kunde = choices.find((c) => c.lookup.column === "new_kundeid");
+        expect(kunde?.candidates.map((n) => n.id)).toEqual(["n2"]);
+        const customer = lookupChoices(s, "n2", lookups.contact ?? []).find((c) => c.lookup.column === "parentcustomerid");
+        expect(customer?.candidates.map((n) => n.id)).toEqual(["n1"]);
+    });
+
+    it("draws an edge through the first free lookup that fits", () => {
+        let s = build("contact", "contact", "new_anfrage");
+        s = must(connectFirstFree(s, "n3", "n1", lookups.new_anfrage ?? []));
+        s = must(connectFirstFree(s, "n3", "n2", lookups.new_anfrage ?? []));
+        expect(s.edges.map((e) => e.column)).toEqual(["new_ansprechpartnerid", "new_kundeid"]);
+        s = must(connectFirstFree(s, "n3", "n1", lookups.new_anfrage ?? []));
+        expect(connectFirstFree(s, "n3", "n2", lookups.new_anfrage ?? [])).toEqual({ ok: false, error: "no-free-lookup" });
+    });
+});

@@ -303,16 +303,282 @@
 
     .stage {
         position: relative;
+        min-height: 0;
+        background-color: var(--bg);
+
+        /* The canvas grid is a real measuring surface (see DESIGN.md), drawn by React Flow so it pans and zooms. */
+        & .react-flow__background path {
+            stroke: var(--grid);
+        }
+
+        & .react-flow__edge-path {
+            stroke: var(--line);
+            stroke-width: 1.5;
+        }
+
+        & .edge-per-parent .react-flow__edge-path {
+            stroke: var(--ink);
+        }
+
+        & .react-flow__edge.selected .react-flow__edge-path {
+            stroke: var(--accent);
+        }
+
+        & .react-flow__edge-text {
+            fill: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+
+        & .react-flow__edge-textbg {
+            fill: var(--bg);
+        }
+
+        & .react-flow__connection-path {
+            stroke: var(--accent);
+            stroke-width: 1.5;
+        }
+    }
+
+    .stage-empty {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        z-index: 5;
+        max-width: 34ch;
+        padding: 14px 16px;
+        border: 1px dashed var(--line);
+        background: var(--surface);
+        color: var(--muted);
+        text-align: center;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+    }
+
+    .planbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 14px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .planbar-name {
+        width: 240px;
+        min-height: 28px;
+        padding: 0 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+        background: transparent;
+        font-family: var(--font-head);
+        font-weight: 600;
+        font-size: 14px;
+
+        &:hover,
+        &:focus {
+            border-color: var(--line);
+            background: var(--bg);
+        }
+    }
+
+    .planbar-size {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--muted);
+        white-space: nowrap;
+    }
+
+    .planbar-message {
+        overflow: hidden;
+        color: var(--accent-text);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .planbar-actions {
+        margin-left: auto;
+        display: flex;
+        gap: 6px;
+
+        & .btn {
+            min-height: 28px;
+        }
+    }
+
+    .card {
+        width: 240px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        background: var(--surface);
+        box-shadow: var(--shadow-card);
+        font-size: 12px;
+
+        &.selected {
+            border-color: var(--accent);
+            box-shadow: var(--shadow-selected);
+        }
+    }
+
+    .card-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px 8px 6px 10px;
+        border-bottom: 1px solid var(--line-2);
+    }
+
+    .card-title {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .card-name {
+        overflow: hidden;
+        font-family: var(--font-head);
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .card-logical {
+        font-family: var(--font-mono);
+        color: var(--muted);
+    }
+
+    .card-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 10px;
+        color: var(--muted);
+    }
+
+    .card-count {
+        width: 64px;
+        min-height: 24px;
+        padding: 0 4px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--bg);
+        font-family: var(--font-mono);
+        text-align: right;
+    }
+
+    .card-note {
+        padding: 0 10px 6px;
+        color: var(--accent-text);
+    }
+
+    .card-lookups {
+        border-top: 1px solid var(--line-2);
+    }
+
+    .card-lookup {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 26px;
+        padding: 0 4px 0 10px;
+    }
+
+    .lookup-text {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .lookup-mode {
+        padding: 0 4px;
+        background: var(--ink);
+        color: var(--surface);
+        font-family: var(--font-mono);
+        font-size: 11px;
+    }
+
+    .card-add {
+        display: block;
+        width: calc(100% - 16px);
+        min-height: 26px;
+        margin: 6px 8px 8px;
+        border: 1px dashed var(--line);
+        border-radius: var(--radius);
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    .icon-btn {
         display: grid;
         place-items: center;
-        background-color: var(--bg);
-        background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-        background-size: 24px 24px;
+        width: 24px;
+        height: 24px;
+        border: 0;
+        border-radius: var(--radius);
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+
+        &:hover {
+            background: var(--surface-2);
+            color: var(--ink);
+        }
+    }
+
+    .port {
+        width: 8px;
+        height: 8px;
+        border: 1px solid var(--ink);
+        border-radius: 0;
+        background: var(--surface);
+    }
+
+    .port-in {
+        background: var(--ink);
+    }
+
+    .port-lookup {
+        left: -4px;
+        background: var(--accent);
+        border-color: var(--accent);
+    }
+
+    .table-item {
+        position: relative;
+
+        & .add {
+            position: absolute;
+            top: 50%;
+            right: 4px;
+            display: grid;
+            place-items: center;
+            width: 24px;
+            height: 24px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--surface);
+            color: var(--ink);
+            cursor: pointer;
+            opacity: 0;
+            transform: translateY(-50%);
+        }
+
+        &:hover .add,
+        &:focus-within .add {
+            opacity: 1;
+        }
     }
 
     .main-column {
         display: grid;
-        grid-template-rows: minmax(0, 1fr) minmax(200px, 42%);
+        grid-template-rows: 44px minmax(0, 1fr) minmax(200px, 38%);
         min-height: 0;
     }
 

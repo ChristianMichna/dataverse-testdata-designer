@@ -31,4 +31,10 @@ export interface DataverseClient {
     getJson(relativeUrl: string): Promise<unknown>;
 }
 
-// FileStore, SettingsStore, Random and Clock join this file with the increments that need them (see the architecture doc).
+/** Collections are exported and imported through file dialogs. Both return null when the user cancels. */
+export interface FileStore {
+    saveText(suggestedName: string, content: string): Promise<string | null>;
+    openText(): Promise<string | null>;
+}
+
+// SettingsStore, Random and Clock join this file with the increments that need them (see the architecture doc).
