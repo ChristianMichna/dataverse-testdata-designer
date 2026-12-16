@@ -104,28 +104,31 @@ export function FieldsPanel({ store, plan, card, tableName }: FieldsPanelProps) 
                                 <tr aria-hidden="true" className="fields-spacer" style={{ height: before }}>
                                     <td colSpan={columnCount} />
                                 </tr>
-                                {columns.slice(start, end).map((c, i) => (
-                                    <tr key={c.logicalName} aria-rowindex={start + i + 2}>
-                                        <td className="mono" title={c.logicalName}>
-                                            {c.logicalName}
-                                        </td>
-                                        <td title={c.displayName}>{c.displayName}</td>
-                                        <td>{typeLabel(c, tableName, messages)}</td>
-                                        <td className="required">{requiredLabel(c, messages)}</td>
-                                        <td className="rules" title={detailsLabel(c, detail.data, messages)}>
-                                            {detailsLabel(c, detail.data, messages)}
-                                        </td>
-                                        {card && (
-                                            <td className="value">
-                                                <FieldValue
-                                                    column={c}
-                                                    setting={card.fields[c.logicalName]}
-                                                    onChange={(setting) => plan.getState().setField(card.id, c.logicalName, setting)}
-                                                />
+                                {columns.slice(start, end).map((c, i) => {
+                                    const rules = detailsLabel(c, detail.data, messages);
+                                    return (
+                                        <tr key={c.logicalName} aria-rowindex={start + i + 2}>
+                                            <td className="mono" title={c.logicalName}>
+                                                {c.logicalName}
                                             </td>
-                                        )}
-                                    </tr>
-                                ))}
+                                            <td title={c.displayName}>{c.displayName}</td>
+                                            <td>{typeLabel(c, tableName, messages)}</td>
+                                            <td className="required">{requiredLabel(c, messages)}</td>
+                                            <td className="rules" title={rules}>
+                                                {rules}
+                                            </td>
+                                            {card && (
+                                                <td className="value">
+                                                    <FieldValue
+                                                        column={c}
+                                                        setting={card.fields[c.logicalName]}
+                                                        onChange={(setting) => plan.getState().setField(card.id, c.logicalName, setting)}
+                                                    />
+                                                </td>
+                                            )}
+                                        </tr>
+                                    );
+                                })}
                                 <tr aria-hidden="true" className="fields-spacer" style={{ height: after }}>
                                     <td colSpan={columnCount} />
                                 </tr>

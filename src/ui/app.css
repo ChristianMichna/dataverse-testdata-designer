@@ -1346,9 +1346,15 @@
         /* Rows are drawn on demand, so the columns cannot size themselves by the rows that happen to be drawn. */
         table-layout: fixed;
         width: 100%;
+
+        /* The fixed columns (660px, 900px with the value column) plus room for the details column, which takes the rest. */
         min-width: 920px;
         border-collapse: collapse;
         font-size: 12px;
+
+        &:has(.col-value) {
+            min-width: 1160px;
+        }
 
         & .col-column {
             width: 230px;
