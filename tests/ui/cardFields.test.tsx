@@ -48,7 +48,7 @@ describe("fields on a card", () => {
         await add("Kontakt");
         const kontakt = await card("Kontakt");
         await within(kontakt).findByRole("combobox", { name: "Feld hinzufügen" });
-        expect(within(kontakt).queryByRole("list", { name: "Felder" })).toBeNull();
+        expect(within(kontakt).queryByRole("list", { name: "Felder der Karte" })).toBeNull();
         expect((await exported())?.fields).toEqual({});
     });
 
@@ -57,7 +57,7 @@ describe("fields on a card", () => {
         await add("Kontakt");
         await addField("Kontakt", "Beschreibung (description)");
 
-        const rows = within(await card("Kontakt")).getByRole("list", { name: "Felder" });
+        const rows = within(await card("Kontakt")).getByRole("list", { name: "Felder der Karte" });
         const value = within(rows).getByRole<HTMLInputElement>("textbox", { name: "Wert für Beschreibung" });
         expect(value.placeholder).toBe("automatisch");
         expect((await exported())?.fields).toEqual({ description: { kind: "generated" } });
@@ -97,7 +97,7 @@ describe("fields on a card", () => {
 
         // A value typed in the tab puts the column on the card too.
         await user.type(within(table).getByRole("textbox", { name: "Wert für Vorname" }), "Anna{Enter}");
-        expect(within(within(await card("Kontakt")).getByRole("list", { name: "Felder" })).getAllByRole("listitem")).toHaveLength(2);
+        expect(within(within(await card("Kontakt")).getByRole("list", { name: "Felder der Karte" })).getAllByRole("listitem")).toHaveLength(2);
         expect((await exported())?.fields).toEqual({
             birthdate: { kind: "fixed", value: "1990-05-17" },
             firstname: { kind: "fixed", value: "Anna" },

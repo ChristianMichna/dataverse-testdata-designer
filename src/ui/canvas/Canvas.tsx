@@ -38,7 +38,7 @@ function Flow({ store, displayName }: CanvasProps) {
                 type: "table" as const,
                 position: n.position,
                 selected: n.id === selected,
-                data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels },
+                data: { store, label: labels[n.id] ?? n.table, tableName: displayName(n.table), logicalName: n.table, labels, displayName },
                 ...live[n.id],
             })),
         [scenario, selected, labels, store, live, displayName],

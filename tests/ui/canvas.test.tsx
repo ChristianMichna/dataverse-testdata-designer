@@ -112,7 +112,7 @@ describe("canvas", () => {
         await openLookup(user, anfrage, "Kunde");
         const row = within(within(anfrage).getByRole("list", { name: "Verweise" })).getByRole("listitem");
         expect(row.textContent).toContain("Kunde");
-        expect(within(row).getByText("Zieh eine Karte hierher")).toBeTruthy();
+        expect(within(row).getByText("Erst Karte hinzufügen: Kontakt")).toBeTruthy();
         expect(within(row).queryByRole("combobox")).toBeNull();
 
         // A table that the lookup cannot point to does not become a target; a fitting one does.

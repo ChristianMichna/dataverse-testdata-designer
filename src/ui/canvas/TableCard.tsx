@@ -16,6 +16,8 @@ interface TableCardData extends Record<string, unknown> {
     logicalName: string;
     /** Card labels by node id, for the lookup targets. */
     labels: Record<string, string>;
+    /** The display name of a table, for hints that name the tables a lookup can point to. */
+    displayName: (table: string) => string;
 }
 
 const NONE: readonly string[] = [];
@@ -28,7 +30,7 @@ export type TableCardNode = Node<TableCardData, "table">;
 /** One table on the canvas: name, record count, bound lookups and a way to bind more. */
 export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     const m = useMessages().card;
-    const { store, label, tableName, logicalName, labels } = data;
+    const { store, label, tableName, logicalName, labels, displayName } = data;
     const scenario = useStore(store, (s) => s.scenario);
     const table = useStore(store, (s) => s.tables[logicalName]);
     const lookups = table?.lookups;
@@ -60,7 +62,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
 
     return (
         <article className={`card${selected ? " selected" : ""}${cardDrop}`} role="group" aria-label={m.label(label)}>
-            <Handle type="target" position={Position.Right} id="in" className="port port-in" />
+            <Handle type="target" position={Position.Right} id="in" className="port port-in" title={m.dragPortTitle} />
             <Handle type="source" position={Position.Left} id="out" className="port port-out" />
             <header className="card-head">
                 <div className="card-title">
@@ -121,14 +123,22 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                         const drop = dragFrom?.type === "target" ? (state.canConnect(id, row.column, dragFrom.nodeId) ? " drop-ok" : " drop-no") : "";
                         return (
                             <li key={row.column} className={`card-lookup${edge ? "" : " open"}${drop}`}>
-                                <Handle type="source" position={Position.Left} id={row.column} className="port port-lookup" />
+                                <Handle
+                                    type="source"
+                                    position={Position.Left}
+                                    id={row.column}
+                                    className="port port-lookup"
+                                    title={edge ? undefined : m.dropPortTitle}
+                                />
                                 {edge ? (
                                     <span className="lookup-text">
                                         {name} → {labels[edge.to]}
                                     </span>
                                 ) : (
                                     <>
-                                        <span className="lookup-name">{name}</span>
+                                        <span className="lookup-name" title={name}>
+                                            {name}
+                                        </span>
                                         {row.candidates.length > 0 ? (
                                             <Select
                                                 className="nodrag card-input lookup-target"
@@ -141,7 +151,9 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                                 onChange={(to) => state.connect(id, row.column, to)}
                                             />
                                         ) : (
-                                            <span className="lookup-hint">{m.dropHint}</span>
+                                            <span className="lookup-hint">
+                                                {m.needCard(row.lookup?.targets.map((t) => displayName(t.table)).join(", ") ?? "")}
+                                            </span>
                                         )}
                                     </>
                                 )}
