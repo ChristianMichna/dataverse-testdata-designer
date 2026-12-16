@@ -23,19 +23,22 @@ import { createPptbLinks } from "./adapters/pptb/pptbLinks";
 import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
 import { createPptbPreferences } from "./adapters/pptb/pptbPreferences";
 import { App } from "./ui/App";
-import { CATALOGS, resolveLocale } from "./ui/i18n";
+import { CATALOGS, chooseLocale } from "./ui/i18n";
+
+/** The preference that holds the user's language. */
+const LANGUAGE_PREFERENCE = "language";
 
 /** Inside PPTB the host connection is used; elsewhere (npm run dev) the demo environment. */
 async function start() {
-    // The system language, English when the tool does not speak it. Inside PPTB this is the language of the host's web view.
-    const locale = resolveLocale(navigator.languages);
-    document.documentElement.lang = locale;
     const inPptb = hasPptbHost();
+    const preferences = inPptb ? createPptbPreferences(window.toolboxAPI.settings) : createBrowserPreferences();
+    // English for everyone, unless the user saved another language of the tool.
+    const locale = chooseLocale(await preferences.get(LANGUAGE_PREFERENCE).catch(() => undefined));
+    document.documentElement.lang = locale;
     const client = inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient();
     const writer = inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter();
     const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem, CATALOGS[locale].fileDialogs) : createBrowserFileStore();
     const clipboard = inPptb ? createPptbClipboard(window.toolboxAPI.utils) : createBrowserClipboard();
-    const preferences = inPptb ? createPptbPreferences(window.toolboxAPI.settings) : createBrowserPreferences();
     const links = inPptb ? createPptbLinks(window.toolboxAPI.utils) : createBrowserLinks();
     const invocation = inPptb ? createPptbInvocation(window.toolboxAPI.invocation) : createNoInvocation();
     const hostMode = await pptbThemeMode();

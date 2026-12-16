@@ -35,7 +35,7 @@ export interface AppProps {
     /** How an AI agent launched the tool; stays the same for the life of the window. */
     invocation: InvocationHost;
     hostMode: "light" | "dark";
-    /** The language of all texts; the composition root picks it from the system language. */
+    /** The language of all texts; the composition root picks it (English unless the user saved another). */
     locale: Locale;
 }
 

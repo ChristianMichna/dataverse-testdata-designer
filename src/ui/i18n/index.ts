@@ -11,19 +11,12 @@ export const CATALOGS = { en, de } satisfies Record<string, Messages>;
 
 export type Locale = keyof typeof CATALOGS;
 
-/** Used when none of the system's languages is one the tool speaks. */
-const FALLBACK_LOCALE: Locale = "en";
+/** What everyone starts with, whatever their system language is. */
+const DEFAULT_LOCALE: Locale = "en";
 
-const isSupported = (language: string): language is Locale => Object.hasOwn(CATALOGS, language);
+const isSupported = (language: unknown): language is Locale => typeof language === "string" && Object.hasOwn(CATALOGS, language);
 
-/**
- * The language to show: the first of the user's preferred languages (most wanted first, as in
- * `navigator.languages`) that the tool speaks, else English. Regions are ignored: "de-AT" is "de".
- */
-export function resolveLocale(preferred: readonly string[]): Locale {
-    for (const tag of preferred) {
-        const language = tag.toLowerCase().split(/[-_]/)[0] ?? "";
-        if (isSupported(language)) return language;
-    }
-    return FALLBACK_LOCALE;
+/** The language to show: the one the user saved if the tool speaks it, else English. */
+export function chooseLocale(saved: unknown): Locale {
+    return isSupported(saved) ? saved : DEFAULT_LOCALE;
 }

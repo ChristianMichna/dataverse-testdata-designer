@@ -44,7 +44,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
 - MCP access: an AI describes tables, checks plans and proposes a run through the PPTB MCP server; the plan appears
   in the UI and the user confirms before anything is created. Built, not yet verified in the PPTB desktop app.
-- The UI speaks German and English and follows the system language (English as fallback). German terminology: Tabelle, Spalte, Verweis, Lauf, Aufräumen; English: table, column, lookup, run, cleanup.
+- The UI speaks German and English and starts in English for everyone (a language saved in the preferences wins). German terminology: Tabelle, Spalte, Verweis, Lauf, Aufräumen; English: table, column, lookup, run, cleanup.
 
 ## Brand Commitments
 

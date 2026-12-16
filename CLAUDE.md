@@ -68,8 +68,9 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
   `src/ui/theme/themes/*.css`; stylelint blocks color literals elsewhere.
 - A new theme = one CSS file + one entry in `src/ui/theme/themes.ts`. `tests/theme/themes.test.ts` checks that
   every role exists and that text contrast meets WCAG AA.
-- UI text comes in German and English; code, comments and docs are English. The tool starts in the system language
-  (`navigator.languages`) and falls back to English when that language is not supported.
+- UI text comes in German and English; code, comments and docs are English. The tool starts in English for
+  everyone (owner's decision, 2026-12-16), whatever the system language is; a language the user saved in the
+  `language` preference wins when the tool speaks it.
 - No literal UI text in components: every text lives in the catalogs in `src/ui/i18n/` (`en.ts` defines the shape,
   `de.ts` must satisfy it) and is read with `useMessages()`. A new language = one file like `de.ts` + one line in
   `src/ui/i18n/index.ts`; the compiler lists what is missing. Keep metadata from Dataverse (table and column names) as it is.
