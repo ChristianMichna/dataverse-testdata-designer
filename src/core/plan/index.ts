@@ -1,11 +1,13 @@
 export { collectionFileName, createCollection, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
 export {
     addNode,
+    clearField,
     connect,
     connectFirstFree,
     disconnect,
     emptyScenario,
     lookupChoices,
+    lookupRows,
     MAX_COUNT,
     MIN_COUNT,
     moveNode,

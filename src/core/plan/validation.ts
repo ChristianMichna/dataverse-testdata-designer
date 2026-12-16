@@ -39,6 +39,7 @@ export interface Issue {
 
 /** The longest text a setting produces for a card with `total` records; null for non-text values. */
 function longestText(setting: FieldSetting, total: number): number | null {
+    if (setting.kind === "generated") return null;
     if (setting.kind === "pattern") return setting.pattern.replaceAll(PATTERN_NUMBER, String(total)).length;
     return typeof setting.value === "string" ? setting.value.length : null;
 }

@@ -6,6 +6,7 @@ import { createStore } from "zustand/vanilla";
 import type { TableDetail } from "../core/metadata";
 import {
     addNode,
+    clearField,
     connect,
     collectionFileName,
     connectFirstFree,
@@ -48,6 +49,11 @@ export interface PlanState {
     /** The library entry this plan was opened from or last saved to; null for a new, imported or AI-proposed plan. */
     source: string | null;
     selected: string | null;
+    /**
+     * The lookups the user opened on each card, in the order they were opened (see lookupRows). Only the
+     * view of a card, not part of the plan: an opened lookup without a target creates nothing.
+     */
+    shownLookups: Record<string, string[]>;
     /** Metadata per table on the canvas, loaded when the table is added. */
     tables: Record<string, TableDetail>;
     /** Tables whose metadata could not be loaded; their cards cannot be connected. */
@@ -66,6 +72,12 @@ export interface PlanState {
     setCount(nodeId: string, count: number): void;
     setAlias(nodeId: string, alias: string): void;
     remove(nodeId: string): void;
+    /** Opens a lookup of a card as an empty row, ready to be bound by dragging or by choosing a target. */
+    showLookup(nodeId: string, column: string): void;
+    /** Closes a lookup row; a bound lookup is unbound with it. */
+    hideLookup(nodeId: string, column: string): void;
+    /** True when connect would accept this binding; changes nothing, so a drag can mark valid targets. */
+    canConnect(from: string, column: string, to: string): boolean;
     connect(from: string, column: string, to: string): boolean;
     /** Connects through the first free lookup that fits, as when an edge is drawn on the canvas. */
     connectAny(from: string, to: string): boolean;
@@ -98,6 +110,9 @@ function freeSlot(scenario: Scenario): Position {
     const index = scenario.nodes.length;
     return { x: 40 + (index % 4) * CARD_SPACING.x, y: 40 + Math.floor(index / 4) * CARD_SPACING.y };
 }
+
+/** The record without one key. */
+const without = <T>(record: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
@@ -157,6 +172,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             otherScenarios: [],
             source: null,
             selected: null,
+            shownLookups: {},
             tables: {},
             failedTables: [],
             problem: null,
@@ -182,7 +198,33 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 change(setAlias(get().scenario, nodeId, alias));
             },
             remove(nodeId) {
-                set((s) => ({ scenario: removeNode(s.scenario, nodeId), selected: s.selected === nodeId ? null : s.selected, problem: null }));
+                set((s) => ({
+                    scenario: removeNode(s.scenario, nodeId),
+                    selected: s.selected === nodeId ? null : s.selected,
+                    shownLookups: without(s.shownLookups, nodeId),
+                    problem: null,
+                }));
+            },
+            showLookup(nodeId, column) {
+                set((s) => {
+                    const shown = s.shownLookups[nodeId] ?? [];
+                    return shown.includes(column) ? s : { shownLookups: { ...s.shownLookups, [nodeId]: [...shown, column] } };
+                });
+            },
+            hideLookup(nodeId, column) {
+                set((s) => {
+                    const shown = (s.shownLookups[nodeId] ?? []).filter((c) => c !== column);
+                    return {
+                        scenario: disconnect(s.scenario, nodeId, column),
+                        shownLookups: shown.length > 0 ? { ...s.shownLookups, [nodeId]: shown } : without(s.shownLookups, nodeId),
+                        problem: null,
+                    };
+                });
+            },
+            canConnect(from, column, to) {
+                const { scenario, tables } = get();
+                const table = tables[scenario.nodes.find((n) => n.id === from)?.table ?? ""];
+                return table !== undefined && connect(scenario, { from, column, to }, table.lookups).ok;
             },
             connect(from, column, to) {
                 return applyWithTable(from, (scenario, table) => connect(scenario, { from, column, to }, table.lookups));
@@ -194,6 +236,11 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 change(disconnect(get().scenario, from, column));
             },
             setField(nodeId, column, setting) {
+                // Taking a column off the card needs no metadata; this also removes columns the environment does not know.
+                if (setting === null) {
+                    change(clearField(get().scenario, nodeId, column));
+                    return;
+                }
                 applyWithTable(nodeId, (scenario, table) => {
                     const info = table.columns.find((c) => c.logicalName === column);
                     return info ? setField(scenario, nodeId, info, setting) : { ok: false, error: "not-editable" };
@@ -237,14 +284,22 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 );
             },
             async loadPlan(name, scenario, otherScenarios = [], source) {
-                set({ name, scenario, otherScenarios, source: source ?? null, selected: null, problem: null });
+                set({ name, scenario, otherScenarios, source: source ?? null, selected: null, shownLookups: {}, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
             },
             setSource(source) {
                 set({ source });
             },
             reset() {
-                set({ name: defaults.collection, scenario: emptyScenario(defaults.scenario), otherScenarios: [], source: null, selected: null, problem: null });
+                set({
+                    name: defaults.collection,
+                    scenario: emptyScenario(defaults.scenario),
+                    otherScenarios: [],
+                    source: null,
+                    selected: null,
+                    shownLookups: {},
+                    problem: null,
+                });
             },
         };
     });

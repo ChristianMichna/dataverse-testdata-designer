@@ -10,7 +10,7 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
-import { pick } from "../support/pick";
+import { bindLookup } from "../support/lookups";
 import { memoryFiles } from "../support/memoryFiles";
 
 async function setup() {
@@ -47,7 +47,7 @@ describe("cleanup tab", () => {
         await add("Kontakt");
         await add("Anfrage");
         await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
-        await pick(user, await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" }), "Kunde → Kontakt");
+        await bindLookup(user, await card("Anfrage"), "Kunde", "Kontakt");
         await openCleanup();
 
         expect(steps().map((li) => within(li).getByRole("heading").textContent)).toEqual(["1. Anfrage", "2. Kontakt"]);
