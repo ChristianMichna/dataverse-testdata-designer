@@ -10,12 +10,11 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
-import { memoryLinks } from "../support/memoryLinks";
 import { memoryPreferences } from "../support/memoryPreferences";
 
-async function setup(preferences = memoryPreferences().preferences, writer = createFakeDataverseWriter(), host = memoryLinks()) {
+async function setup(preferences = memoryPreferences().preferences, writer = createFakeDataverseWriter(), board = memoryClipboard()) {
     const user = userEvent.setup();
-    const { links, opened } = host;
+    const { clipboard, copied } = board;
     const view = render(
         <App
             invocation={createNoInvocation()}
@@ -24,9 +23,8 @@ async function setup(preferences = memoryPreferences().preferences, writer = cre
             hostMode="light"
             locale="de"
             files={memoryFiles().files}
-            clipboard={memoryClipboard().clipboard}
+            clipboard={clipboard}
             preferences={preferences}
-            links={links}
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });
@@ -53,7 +51,7 @@ async function setup(preferences = memoryPreferences().preferences, writer = cre
             .filter((item) => item.parentElement === list);
     };
     const openLog = () => user.click(screen.getByRole("tab", { name: /^Letzte Läufe/ }));
-    return { user, writer, view, addContacts, run, entries, openLog, opened };
+    return { user, writer, view, addContacts, run, entries, openLog, copied };
 }
 
 describe("run log tab", () => {
@@ -64,7 +62,7 @@ describe("run log tab", () => {
     });
 
     it("shows what a run created, with a link to each record in the environment", async () => {
-        const { user, writer, addContacts, run, entries, openLog, opened } = await setup();
+        const { user, writer, addContacts, run, entries, openLog, copied } = await setup();
         await addContacts(2);
         const runId = await run();
         await openLog();
@@ -82,20 +80,21 @@ describe("run log tab", () => {
         const records = within(within(entry).getByRole("list", { name: "Kontakt" })).getAllByRole("listitem");
         expect(records).toHaveLength(2);
         const [id, record] = [...writer.records][0] ?? ["", undefined];
-        const link = within(entry).getByRole("button", { name: `${String(record?.values.lastname)} in Dynamics öffnen` });
+        const link = within(entry).getByRole("button", { name: `Link zu ${String(record?.values.lastname)} kopieren` });
         await user.click(link);
-        expect(opened).toEqual([`https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=${id}`]);
+        expect(copied).toEqual([`https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=${id}`]);
+        expect((await screen.findByRole("status")).textContent).toBe("Link kopiert");
     });
 
-    it("tells when the host cannot open a record", async () => {
-        const host = memoryLinks();
-        host.links.open = () => Promise.reject(new Error("Keine Verbindung."));
-        const { user, addContacts, run, openLog } = await setup(memoryPreferences().preferences, createFakeDataverseWriter(), host);
+    it("tells when the link could not be copied", async () => {
+        const board = memoryClipboard();
+        board.clipboard.copyText = () => Promise.reject(new Error("Kein Zugriff."));
+        const { user, addContacts, run, openLog } = await setup(memoryPreferences().preferences, createFakeDataverseWriter(), board);
         await addContacts(1);
         await run();
         await openLog();
-        await user.click(await screen.findByRole("button", { name: /in Dynamics öffnen$/ }));
-        expect((await screen.findByRole("alert")).textContent).toBe("Der Datensatz konnte nicht geöffnet werden: Keine Verbindung.");
+        await user.click(await screen.findByRole("button", { name: /^Link zu .* kopieren$/ }));
+        expect((await screen.findByRole("alert")).textContent).toBe("Der Link konnte nicht kopiert werden: Kein Zugriff.");
     });
 
     it("marks an aborted run", async () => {
@@ -142,7 +141,7 @@ describe("run log tab", () => {
         expect(head.textContent).toContain("Unterbrochen");
         expect(screen.getByText("Der Lauf wurde unterbrochen: Out of memory")).toBeTruthy();
         expect(screen.getByText("TDG-ABCDE-Test")).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /in Dynamics öffnen$/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Link zu/ })).toBeNull();
         expect(screen.getByText("und 2 weitere")).toBeTruthy();
     });
 

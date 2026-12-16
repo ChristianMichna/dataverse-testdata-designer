@@ -11,7 +11,6 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
-import { memoryLinks } from "../support/memoryLinks";
 import { memoryPreferences } from "../support/memoryPreferences";
 import type { Preferences } from "../../src/core/ports";
 
@@ -27,7 +26,6 @@ async function renderApp(preferences: Preferences = memoryPreferences().preferen
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
             preferences={preferences}
-            links={memoryLinks().links}
         />,
     );
     await within(await screen.findByRole("list", { name: "Tabellen" })).findByText("Kontakt");

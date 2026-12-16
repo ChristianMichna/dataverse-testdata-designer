@@ -1000,6 +1000,7 @@
         }
     }
 
+    .runlog-copied,
     .runlog-status,
     .runlog-more {
         color: var(--muted);
