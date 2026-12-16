@@ -66,6 +66,9 @@ export const de: Messages = {
         export: "Exportieren",
         save: "Speichern",
         unsaved: "Ungespeicherte Änderungen",
+        importTitle: "Plan ersetzen?",
+        importBody: "Der Plan auf der Fläche hat ungespeicherte Änderungen. Das Importieren einer Datei ersetzt ihn.",
+        importDiscard: "Verwerfen und importieren",
     },
     layout: { explorerEdge: "Breite des Tabellen-Explorers", dockEdge: "Höhe des unteren Bereichs" },
     dock: {

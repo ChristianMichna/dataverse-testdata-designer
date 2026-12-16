@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { totalRecords } from "../../core/plan";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -19,6 +19,18 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
     const libraryProblem = useStore(library, (s) => s.problem);
     const unsaved = useUnsavedChanges(library, store);
     const actions = store.getState();
+    const dialog = useRef<HTMLDialogElement>(null);
+    const cancel = useRef<HTMLButtonElement>(null);
+
+    // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
+    const startImport = () => {
+        if (!unsaved) {
+            void actions.importCollection();
+            return;
+        }
+        dialog.current?.showModal();
+        cancel.current?.focus();
+    };
 
     return (
         <div className="planbar">
@@ -40,13 +52,34 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                 <button type="button" className="btn" onClick={() => void library.getState().saveCurrent()}>
                     {m.planBar.save}
                 </button>
-                <button type="button" className="btn" onClick={() => void actions.importCollection()}>
+                <button type="button" className="btn" onClick={startImport}>
                     {m.planBar.import}
                 </button>
                 <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
                     {m.planBar.export}
                 </button>
             </div>
+            <dialog
+                ref={dialog}
+                className="confirm"
+                aria-labelledby="import-confirm-title"
+                onClose={() => {
+                    const confirmed = dialog.current?.returnValue === "import";
+                    if (dialog.current) dialog.current.returnValue = "";
+                    if (confirmed) void actions.importCollection();
+                }}
+            >
+                <h1 id="import-confirm-title">{m.planBar.importTitle}</h1>
+                <p>{m.planBar.importBody}</p>
+                <div className="confirm-actions">
+                    <button ref={cancel} type="button" className="btn" onClick={() => dialog.current?.close("")}>
+                        {m.library.cancel}
+                    </button>
+                    <button type="button" className="btn primary" onClick={() => dialog.current?.close("import")}>
+                        {m.planBar.importDiscard}
+                    </button>
+                </div>
+            </dialog>
         </div>
     );
 }

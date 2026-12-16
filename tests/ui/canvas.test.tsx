@@ -120,6 +120,8 @@ describe("canvas", () => {
         expect(saved[0]?.name).toBe("Neue Collection.tdg.json");
 
         await user.click(screen.getByRole("button", { name: "Importieren" }));
+        // The drawn plan is unsaved, so the import asks before it replaces it.
+        await user.click(screen.getByRole("button", { name: "Verwerfen und importieren" }));
         expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
         expect(await card("Kunde")).toBeTruthy();
         expect(await card("Vermittler")).toBeTruthy();
