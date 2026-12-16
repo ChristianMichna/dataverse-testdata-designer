@@ -15,7 +15,7 @@ export {
     setField,
     setStatus,
 } from "./commands";
-export { createsInvoice, editableKind, fitsColumn, INITIAL_STATE, statusPath, maxLengthOf, PATTERN_NUMBER, statusChoices } from "./fields";
+export { createsInvoice, editableKind, fitsColumn, INITIAL_STATE, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
 export type * from "./model";
 export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, runPrefix } from "./identifier";
 export { buildPlan, recordTotals, totalRecords } from "./planner";

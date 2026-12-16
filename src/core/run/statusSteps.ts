@@ -4,7 +4,7 @@
  * close activity (order, quote, opportunity, case) or qualifies a lead. These messages belong to the
  * platform, so this is the one place that names standard tables; customer tables always get an update.
  */
-import type { ColumnInfo, TableDetail } from "../metadata";
+import type { TableDetail } from "../metadata";
 import { createsInvoice, statusPath, type TargetStatus } from "../plan";
 import type { ActionRequest } from "../ports";
 
@@ -67,11 +67,7 @@ export function statusSteps({ detail, id, status, subject }: StatusTarget): Stat
         const parameters = { CreateAccount: false, CreateContact: false, CreateOpportunity: false, Status: status.reason };
         return [{ kind: "action", action: { name: "QualifyLead", bound: { table, id }, parameters } }];
     }
-    const reasons = statusPath(detail, status) ?? [status.reason];
-    return reasons.map((reason) => ({ kind: "update", values: { statecode: stateOf(detail.columns, reason) ?? status.state, statuscode: reason } }));
-}
-
-function stateOf(columns: readonly ColumnInfo[], reason: number): number | undefined {
-    const status = columns.find((c) => c.type === "status");
-    return status?.type === "status" ? status.options.find((o) => o.value === reason)?.state : undefined;
+    // Validation blocks unreachable targets before a run; the direct update is only a fallback.
+    const path = statusPath(detail, status) ?? [status];
+    return path.map((step) => ({ kind: "update", values: { statecode: step.state, statuscode: step.reason } }));
 }
