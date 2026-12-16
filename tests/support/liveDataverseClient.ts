@@ -3,6 +3,9 @@
  * inside PPTB the host handles sign-in and the tool never sees a token.
  */
 import { execFile } from "node:child_process";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import type { DataverseClient } from "../../src/core/ports";
 
@@ -31,17 +34,45 @@ const AZURE_CLI_CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46";
 
 interface TokenResponse {
     access_token?: string;
+    refresh_token?: string;
     error?: string;
     error_description?: string;
 }
 
 /**
- * Interactive device-code sign-in: prints a code, the developer confirms it in any browser (MFA works),
- * the token stays in memory for this test run only.
+ * The refresh token of a device-code sign-in is kept in the temp folder of this machine (owner-only) so that one
+ * confirmation covers every test run of a work session. Delete the file to sign out.
+ */
+function refreshTokenFile(tenant: string): string {
+    return join(tmpdir(), `tdg-live-refresh-${tenant.replace(/[^\w.-]/g, "_")}.txt`);
+}
+
+async function redeem(authority: string, params: Record<string, string>): Promise<TokenResponse & { status: number }> {
+    const response = await fetch(`${authority}/token`, { method: "POST", body: new URLSearchParams({ client_id: AZURE_CLI_CLIENT_ID, ...params }) });
+    return { ...((await response.json()) as TokenResponse), status: response.status };
+}
+
+function keep(tenant: string, body: TokenResponse): string {
+    if (body.refresh_token) {
+        const file = refreshTokenFile(tenant);
+        writeFileSync(file, body.refresh_token, { mode: 0o600 });
+        chmodSync(file, 0o600);
+    }
+    return body.access_token ?? "";
+}
+
+/**
+ * Interactive device-code sign-in: prints a code, the developer confirms it in any browser (MFA works).
+ * Later runs on the same machine reuse the refresh token until it expires.
  */
 async function deviceCodeToken(resource: string, tenant: string): Promise<string> {
     const authority = `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0`;
-    const scope = `${resource}/.default`;
+    const scope = `${resource}/.default offline_access`;
+    const file = refreshTokenFile(tenant);
+    if (existsSync(file)) {
+        const refreshed = await redeem(authority, { grant_type: "refresh_token", refresh_token: readFileSync(file, "utf8").trim(), scope });
+        if (refreshed.access_token) return keep(tenant, refreshed);
+    }
     const start = (await (
         await fetch(`${authority}/devicecode`, { method: "POST", body: new URLSearchParams({ client_id: AZURE_CLI_CLIENT_ID, scope }) })
     ).json()) as { device_code: string; message: string; interval: number; expires_in: number };
@@ -49,17 +80,9 @@ async function deviceCodeToken(resource: string, tenant: string): Promise<string
     const deadline = Date.now() + start.expires_in * 1000;
     while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, start.interval * 1000));
-        const response = await fetch(`${authority}/token`, {
-            method: "POST",
-            body: new URLSearchParams({
-                grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-                client_id: AZURE_CLI_CLIENT_ID,
-                device_code: start.device_code,
-            }),
-        });
-        const body = (await response.json()) as TokenResponse;
-        if (body.access_token) return body.access_token;
-        if (body.error !== "authorization_pending" && body.error !== "slow_down") throw new Error(`Device sign-in failed: ${body.error ?? response.status}`);
+        const body = await redeem(authority, { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: start.device_code });
+        if (body.access_token) return keep(tenant, body);
+        if (body.error !== "authorization_pending" && body.error !== "slow_down") throw new Error(`Device sign-in failed: ${body.error ?? body.status}`);
     }
     throw new Error("Device sign-in timed out.");
 }
