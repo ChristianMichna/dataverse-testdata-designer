@@ -16,7 +16,7 @@ Rules:
 - If the slice needs a new Web API query, add an assertion to `tests/contract/dataverseContract.ts` so the fake and
   a real environment are checked alike.
 - Use fast-check property tests where an input space is large (search, generators, ordering, prefixes).
-- UI tests: Testing Library queries by role and visible German text; `userEvent` for interaction.
+- UI tests: Testing Library queries by role and visible text (render `App` with `locale="de"`); `userEvent` for interaction.
 - Every test must be able to fail for a real bug. Do not write tests that restate constants or the implementation.
 - Run the new tests and confirm they fail for the expected reason. Report which tests you added and why each one
   matters. Do not write production code.

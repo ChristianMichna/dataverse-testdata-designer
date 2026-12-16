@@ -38,7 +38,7 @@ Run `npm run check` yourself and include any failure.
 6. **Product rules.** Generic for any table, multi-lookup and alias rules, statecode/statuscode completeness.
 7. **Security and privacy.** No new endpoints, telemetry, token handling, secrets, or logging of record data;
    CSP unchanged unless justified; dependencies justified and maintained.
-8. **Design system.** Only role variables, no raw colours/fonts outside themes, DESIGN.md respected, German UI copy.
+8. **Design system.** Only role variables, no raw colours/fonts outside themes, DESIGN.md respected, UI text only through the i18n catalogs (German and English).
 9. **Repo hygiene.** Config duplication, scripts that drift from CI, docs that no longer match the code.
 
 ## Output

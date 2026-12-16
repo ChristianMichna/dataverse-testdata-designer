@@ -21,7 +21,7 @@ import { CATALOGS, resolveLocale } from "./ui/i18n";
 
 /** Inside PPTB the host connection is used; elsewhere (npm run dev) the demo environment. */
 async function start() {
-    // The system language, English when the tool does not speak it. In PPTB the web view follows the host's language.
+    // The system language, English when the tool does not speak it. Inside PPTB this is the language of the host's web view.
     const locale = resolveLocale(navigator.languages);
     document.documentElement.lang = locale;
     const inPptb = hasPptbHost();
