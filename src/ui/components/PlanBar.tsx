@@ -1,14 +1,14 @@
-import { useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
-import { PLAN_ERROR_TEXT } from "../planErrors";
+import { PLAN_PROBLEM_TEXT } from "../planErrors";
 
 /** The row under the header: collection name, plan size, import and export. */
 export function PlanBar({ store }: { store: PlanStore }) {
-    const { name, scenario, problem } = useStore(store);
+    const name = useStore(store, (s) => s.name);
+    const cards = useStore(store, (s) => s.scenario.nodes.length);
+    const links = useStore(store, (s) => s.scenario.edges.length);
+    const problem = useStore(store, (s) => s.problem);
     const actions = store.getState();
-    const [importError, setImportError] = useState<string | null>(null);
-    const message = importError ?? (problem ? PLAN_ERROR_TEXT[problem] : null);
 
     return (
         <div className="planbar">
@@ -23,23 +23,16 @@ export function PlanBar({ store }: { store: PlanStore }) {
                 }}
             />
             <span className="planbar-size">
-                {scenario.nodes.length} Karten · {scenario.edges.length} Verweise
+                {cards} {cards === 1 ? "Karte" : "Karten"} · {links} {links === 1 ? "Verweis" : "Verweise"}
             </span>
-            {message && (
+            {problem && (
                 <p className="planbar-message" role="alert">
-                    {message}
+                    {PLAN_PROBLEM_TEXT[problem.code]}
+                    {problem.detail && <code className="planbar-detail">{problem.detail}</code>}
                 </p>
             )}
             <div className="planbar-actions">
-                <button
-                    type="button"
-                    className="btn"
-                    onClick={() =>
-                        void actions.importCollection().then((result) => {
-                            setImportError(result.ok || result.error === null ? null : `Die Datei ist keine gültige Collection: ${result.error}`);
-                        })
-                    }
-                >
+                <button type="button" className="btn" onClick={() => void actions.importCollection()}>
                     Importieren
                 </button>
                 <button type="button" className="btn" onClick={() => void actions.exportCollection()}>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useStore } from "zustand";
 import { createExplorerStore } from "../app/explorerStore";
+import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createTableDetails } from "../app/tableDetails";
 import type { DataverseClient, FileStore } from "../core/ports";
@@ -31,16 +32,7 @@ export function App({ client, files, hostMode }: AppProps) {
         void explorer.getState().load();
     }, [explorer]);
 
-    // The fields tab follows the selected card.
-    useEffect(
-        () =>
-            plan.subscribe((state, previous) => {
-                if (state.selected === previous.selected || !state.selected) return;
-                const table = state.scenario.nodes.find((n) => n.id === state.selected)?.table;
-                if (table) void explorer.getState().select(table);
-            }),
-        [plan, explorer],
-    );
+    useEffect(() => followSelection(plan, explorer), [plan, explorer]);
 
     return (
         <div className="app" data-theme={resolveTheme(hostMode)}>

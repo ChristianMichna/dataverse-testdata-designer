@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createPlanStore } from "../../src/app/planStore";
 import { createTableDetails } from "../../src/app/tableDetails";
+import type { FileStore } from "../../src/core/ports";
 import { memoryFiles } from "../support/memoryFiles";
 
 function setup(openWith: string | null = null) {
@@ -40,7 +41,7 @@ describe("plan store", () => {
         expect(store.getState().connect("n2", "new_kundeid", "n1")).toBe(true);
         expect(store.getState().scenario.edges).toHaveLength(1);
         expect(store.getState().connect("n1", "parentcustomerid", "n1")).toBe(false);
-        expect(store.getState().problem).toBe("self-reference");
+        expect(store.getState().problem).toEqual({ code: "self-reference", detail: null });
         store.getState().disconnect("n2", "new_kundeid");
         expect(store.getState().scenario.edges).toEqual([]);
         expect(store.getState().problem).toBeNull();
@@ -50,7 +51,7 @@ describe("plan store", () => {
         const { store, saved } = setup();
         store.getState().rename("Vertrieb Q1");
         await store.getState().addTable("contact");
-        expect(await store.getState().exportCollection()).toBe(true);
+        await store.getState().exportCollection();
         expect(saved[0]?.name).toBe("Vertrieb Q1.tdg.json");
         expect(JSON.parse(saved[0]?.content ?? "")).toMatchObject({
             format: "tdg-collection",
@@ -62,7 +63,7 @@ describe("plan store", () => {
     it("imports a collection and loads the lookups of its tables", async () => {
         const golden = readFileSync(new URL("../golden/collection.v1.json", import.meta.url), "utf8");
         const { store } = setup(golden);
-        expect(await store.getState().importCollection()).toEqual({ ok: true });
+        await store.getState().importCollection();
         const state = store.getState();
         expect(state.name).toBe("Vertrieb");
         expect(state.scenario.nodes).toHaveLength(3);
@@ -73,11 +74,31 @@ describe("plan store", () => {
     it("keeps the current plan when the file is not a collection or the dialog is cancelled", async () => {
         const broken = setup('{"format":"postman"}');
         await broken.store.getState().addTable("contact");
-        expect(await broken.store.getState().importCollection()).toEqual({ ok: false, error: 'collection.format must be "tdg-collection"' });
+        await broken.store.getState().importCollection();
+        expect(broken.store.getState().problem).toMatchObject({ code: "wrong-format" });
         expect(broken.store.getState().scenario.nodes).toHaveLength(1);
+        await broken.store.getState().addTable("account");
+        expect(broken.store.getState().problem).toBeNull();
 
         const cancelled = setup(null);
-        expect(await cancelled.store.getState().importCollection()).toEqual({ ok: false, error: null });
+        await cancelled.store.getState().addTable("contact");
+        await cancelled.store.getState().importCollection();
+        expect(cancelled.store.getState().problem).toBeNull();
+        expect(cancelled.store.getState().scenario.nodes).toHaveLength(1);
+    });
+
+    it("reports a file that cannot be saved or opened and keeps the plan", async () => {
+        const failing: FileStore = {
+            saveText: () => Promise.reject(new Error("disk full")),
+            openText: () => Promise.reject(new Error("access denied")),
+        };
+        const store = createPlanStore(createTableDetails(createFakeDataverseClient()), failing);
+        await store.getState().addTable("contact");
+        await store.getState().exportCollection();
+        expect(store.getState().problem).toEqual({ code: "save-failed", detail: "disk full" });
+        await store.getState().importCollection();
+        expect(store.getState().problem).toEqual({ code: "open-failed", detail: "access denied" });
+        expect(store.getState().scenario.nodes).toHaveLength(1);
     });
 
     it("writes back further scenarios of an imported collection", async () => {

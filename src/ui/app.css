@@ -398,6 +398,13 @@
         text-overflow: ellipsis;
     }
 
+    .planbar-detail {
+        margin-left: 8px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-weight: 400;
+    }
+
     .planbar-actions {
         margin-left: auto;
         display: flex;
@@ -499,6 +506,12 @@
         padding: 0 4px;
         background: var(--ink);
         color: var(--surface);
+        font-family: var(--font-mono);
+        font-size: 11px;
+    }
+
+    .lookup-unknown {
+        color: var(--accent-text);
         font-family: var(--font-mono);
         font-size: 11px;
     }

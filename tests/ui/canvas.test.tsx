@@ -34,9 +34,8 @@ describe("canvas", () => {
     });
 
     it("adds a table dropped from the explorer", async () => {
-        const { canvas, card } = await setup();
-        const pane = canvas().querySelector(".react-flow__pane") ?? canvas();
-        fireEvent.drop(pane, {
+        const { card } = await setup();
+        fireEvent.drop(screen.getByText(/Zieh eine Tabelle aus der Liste hierher/), {
             clientX: 200,
             clientY: 150,
             dataTransfer: { getData: (type: string) => (type === "application/x-tdg-table" ? "account" : ""), types: ["application/x-tdg-table"] },
@@ -45,13 +44,14 @@ describe("canvas", () => {
     });
 
     it("sets how many records a card creates", async () => {
-        const { user, add, card } = await setup();
+        const { user, add, card, saved } = await setup();
         await add("Kontakt");
         const count = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(count);
         await user.type(count, "12");
         await user.tab();
-        expect((count as HTMLInputElement).value).toBe("12");
+        await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        expect(JSON.parse(saved[0]?.content ?? "")).toMatchObject({ scenarios: [{ nodes: [{ count: 12 }] }] });
     });
 
     it("binds several lookups of one card to different cards of the same table", async () => {
@@ -98,6 +98,19 @@ describe("canvas", () => {
     it("explains a file that is not a collection", async () => {
         const { user } = await setup('{"format":"postman"}');
         await user.click(screen.getByRole("button", { name: "Importieren" }));
-        expect((await screen.findByRole("alert")).textContent).toContain("Die Datei ist keine gültige Collection");
+        expect((await screen.findByRole("alert")).textContent).toContain("Die Datei ist keine Testdata-Collection.");
+    });
+
+    it("shows a lookup the environment does not know and lets the user remove it", async () => {
+        const collection = JSON.parse(golden) as { scenarios: Array<{ edges: Array<{ column: string }> }> };
+        collection.scenarios[0]!.edges[1]!.column = "new_altervermittlerid";
+        const { user, card } = await setup(JSON.stringify(collection));
+        await user.click(screen.getByRole("button", { name: "Importieren" }));
+        const bound = within(await card("Anfrage")).getByRole("list", { name: "Verweise" });
+        const unknown = await within(bound).findByText("unbekannt");
+        expect(unknown.closest("li")?.textContent).toContain("new_altervermittlerid → Vermittler");
+
+        await user.click(within(bound).getByRole("button", { name: "Verweis new_altervermittlerid lösen" }));
+        expect(screen.getByText("3 Karten · 1 Verweis")).toBeTruthy();
     });
 });

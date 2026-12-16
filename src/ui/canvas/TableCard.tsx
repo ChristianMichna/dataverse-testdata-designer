@@ -50,7 +50,8 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     if (!node) return null;
 
     const choices = lookups ? lookupChoices(scenario, id, lookups) : [];
-    const bound = choices.filter((c) => c.current !== null);
+    // Bound edges come from the plan, not the metadata, so edges of unknown columns stay visible and removable.
+    const bound = scenario.edges.filter((e) => e.from === id).map((edge) => ({ edge, lookup: lookups?.find((l) => l.column === edge.column) ?? null }));
     const options = choices.filter((c) => c.current === null).flatMap((c) => c.candidates.map((target) => ({ choice: c, target })));
     const perParent = scenario.edges.find((e) => e.from === id && e.mode === "perParent");
     const state = store.getState();
@@ -75,24 +76,33 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
             {failed && <p className="card-note">Verweise konnten nicht geladen werden.</p>}
             {bound.length > 0 && (
                 <ul className="card-lookups" aria-label="Verweise">
-                    {bound.map(({ lookup, current }) => (
-                        <li key={lookup.column} className="card-lookup">
-                            <Handle type="source" position={Position.Left} id={lookup.column} className="port port-lookup" />
-                            <span className="lookup-text">
-                                {lookup.displayName} → {current ? labels[current.to] : ""}
-                            </span>
-                            {current?.mode === "perParent" && <span className="lookup-mode">je</span>}
-                            <button
-                                type="button"
-                                className="nodrag icon-btn"
-                                aria-label={`Verweis ${lookup.displayName} lösen`}
-                                title="Verweis lösen"
-                                onClick={() => state.disconnect(id, lookup.column)}
-                            >
-                                <Icon name="close" size={12} />
-                            </button>
-                        </li>
-                    ))}
+                    {bound.map(({ edge, lookup }) => {
+                        const name = lookup?.displayName ?? edge.column;
+                        const unknown = lookups !== undefined && lookup === null;
+                        return (
+                            <li key={edge.column} className="card-lookup">
+                                <Handle type="source" position={Position.Left} id={edge.column} className="port port-lookup" />
+                                <span className="lookup-text">
+                                    {name} → {labels[edge.to]}
+                                </span>
+                                {unknown && (
+                                    <span className="lookup-unknown" title="Diese Spalte gibt es in dieser Umgebung nicht.">
+                                        unbekannt
+                                    </span>
+                                )}
+                                {edge.mode === "perParent" && <span className="lookup-mode">je</span>}
+                                <button
+                                    type="button"
+                                    className="nodrag icon-btn"
+                                    aria-label={`Verweis ${name} lösen`}
+                                    title="Verweis lösen"
+                                    onClick={() => state.disconnect(id, edge.column)}
+                                >
+                                    <Icon name="close" size={12} />
+                                </button>
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
             {options.length > 0 && (

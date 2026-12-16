@@ -63,6 +63,29 @@ function reaches(edges: readonly PlanEdge[], start: string, goal: string): boole
 }
 
 /**
+ * The rules the commands keep, checked on a whole scenario (for imported files). Returns the
+ * first broken rule in words, or null. Lookup columns themselves are checked against metadata later.
+ */
+export function brokenPlanRule(scenario: Scenario): string | null {
+    const tableOf = new Map(scenario.nodes.map((n) => [n.id, n.table]));
+    for (const e of scenario.edges) {
+        if (e.from === e.to) return `edge ${e.id} points to its own node`;
+        if (tableOf.get(e.to) !== e.targetTable) return `edge ${e.id} has targetTable "${e.targetTable}" but its node is "${tableOf.get(e.to) ?? ""}"`;
+        if (
+            reaches(
+                scenario.edges.filter((o) => o !== e),
+                e.to,
+                e.from,
+            )
+        )
+            return `edge ${e.id} closes a cycle`;
+    }
+    const perParent = scenario.edges.filter((e) => e.mode === "perParent").map((e) => e.from);
+    const twice = perParent.find((from, i) => perParent.indexOf(from) !== i);
+    return twice ? `node ${twice} has more than one perParent edge` : null;
+}
+
+/**
  * Binds the lookup `column` of node `from` to node `to`. Each lookup column holds at most one
  * edge, so binding it again replaces the old edge. The first edge of a node decides its count
  * per parent; further edges assign records. Cycles are refused because parents are created first.
@@ -109,8 +132,16 @@ export function disconnect(scenario: Scenario, from: string, column: string): Sc
     return { ...scenario, edges: scenario.edges.filter((e) => !(e.from === from && e.column === column)) };
 }
 
+export interface LookupChoice {
+    lookup: LookupInfo;
+    /** Nodes this lookup may point to. */
+    candidates: PlanNode[];
+    /** The edge that binds this lookup now, if any. */
+    current: PlanEdge | null;
+}
+
 /** For each lookup of a node: the nodes it may point to, and the one it points to now. */
-export function lookupChoices(scenario: Scenario, nodeId: string, lookups: readonly LookupInfo[]) {
+export function lookupChoices(scenario: Scenario, nodeId: string, lookups: readonly LookupInfo[]): LookupChoice[] {
     return lookups.map((lookup) => ({
         lookup,
         candidates: scenario.nodes.filter((n) => n.id !== nodeId && lookup.targets.some((t) => t.table === n.table)),

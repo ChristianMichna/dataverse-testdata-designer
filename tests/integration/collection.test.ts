@@ -85,21 +85,30 @@ describe("collection file", () => {
             change(json);
             return parseCollection(JSON.stringify(json));
         };
-        expect(parseCollection("not json")).toMatchObject({ ok: false });
-        expect(broken((c) => (c.format = "postman"))).toEqual({ ok: false, error: 'collection.format must be "tdg-collection"' });
-        expect(broken((c) => (c.version = 2))).toEqual({ ok: false, error: "collection.version 2 is not supported" });
-        const scenario = (c: Record<string, unknown>) => (c.scenarios as Array<Record<string, unknown[]>>)[0] as Record<string, Array<Record<string, unknown>>>;
-        expect(broken((c) => ((scenario(c).nodes as Array<Record<string, unknown>>)[0]!.count = 0))).toEqual({
-            ok: false,
-            error: "collection.scenarios[0].nodes[0].count must be a whole number of at least 1",
-        });
-        expect(broken((c) => ((scenario(c).edges as Array<Record<string, unknown>>)[0]!.to = "n9"))).toEqual({
-            ok: false,
-            error: 'collection.scenarios[0].edges[0] points to the unknown node "n9"',
-        });
-        expect(broken((c) => ((scenario(c).edges as Array<Record<string, unknown>>)[1]!.column = "new_kundeid"))).toEqual({
-            ok: false,
-            error: "collection.scenarios[0].edges binds a lookup column twice",
-        });
+        expect(parseCollection("not json")).toMatchObject({ ok: false, error: "invalid-json" });
+        expect(broken((c) => (c.format = "postman"))).toEqual({ ok: false, error: "wrong-format", detail: 'collection.format must be "tdg-collection"' });
+        expect(broken((c) => (c.version = 2))).toEqual({ ok: false, error: "unsupported-version", detail: "collection.version 2 is not supported" });
+        const nodes = (c: Record<string, unknown>) => (c.scenarios as Array<{ nodes: Array<Record<string, unknown>> }>)[0]!.nodes;
+        const edges = (c: Record<string, unknown>) => (c.scenarios as Array<{ edges: Array<Record<string, unknown>> }>)[0]!.edges;
+        const invalid = (detail: string) => ({ ok: false, error: "invalid-content", detail });
+        expect(broken((c) => (nodes(c)[0]!.count = 0))).toEqual(invalid("collection.scenarios[0].nodes[0].count must be a whole number of at least 1"));
+        expect(broken((c) => (edges(c)[0]!.to = "n9"))).toEqual(invalid('collection.scenarios[0].edges[0] points to the unknown node "n9"'));
+        expect(broken((c) => (edges(c)[1]!.column = "new_kundeid"))).toEqual(invalid("collection.scenarios[0].edges binds a lookup column twice"));
+    });
+
+    it("refuses a file that breaks the plan rules the canvas keeps", () => {
+        const withEdges = (extra: Array<Record<string, unknown>>, change: (edges: Array<Record<string, unknown>>) => void = () => {}) => {
+            const json = JSON.parse(golden) as { scenarios: Array<{ edges: Array<Record<string, unknown>> }> };
+            const scenario = json.scenarios[0]!;
+            scenario.edges.push(...extra);
+            change(scenario.edges);
+            const result = parseCollection(JSON.stringify(json));
+            return result.ok ? "accepted" : `${result.error}: ${result.detail}`;
+        };
+        const edge = (id: string, from: string, to: string, column: string) => ({ id, from, to, column, targetTable: "contact", mode: "assign" });
+        expect(withEdges([edge("e3", "n1", "n1", "parentcustomerid")])).toBe("invalid-content: collection.scenarios[0]: edge e3 points to its own node");
+        expect(withEdges([], (e) => (e[0]!.targetTable = "account"))).toContain('edge e1 has targetTable "account" but its node is "contact"');
+        expect(withEdges([{ ...edge("e3", "n1", "n3", "new_anfrageid"), targetTable: "new_anfrage" }])).toContain("closes a cycle");
+        expect(withEdges([], (e) => (e[1]!.mode = "perParent"))).toContain("node n3 has more than one perParent edge");
     });
 });

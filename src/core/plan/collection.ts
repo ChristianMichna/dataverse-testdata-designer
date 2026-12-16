@@ -1,7 +1,9 @@
 /**
  * The collection file: what users export, share and import. Stable JSON so that files diff
- * well. parseCollection checks the shape strictly and names the first problem it finds.
+ * well. parseCollection checks the shape and the plan rules strictly and names the first problem
+ * it finds: a code for the user and a technical detail with the path in the file.
  */
+import { brokenPlanRule } from "./commands";
 import type { Collection, PlanEdge, PlanNode, Scenario } from "./model";
 
 export function createCollection(name: string, scenarios: Scenario[]): Collection {
@@ -12,9 +14,18 @@ export function serializeCollection(collection: Collection): string {
     return `${JSON.stringify(collection, null, 2)}\n`;
 }
 
-export type ParseResult = { ok: true; collection: Collection } | { ok: false; error: string };
+export type ImportError = "invalid-json" | "wrong-format" | "unsupported-version" | "invalid-content";
 
-class ShapeError extends Error {}
+export type ParseResult = { ok: true; collection: Collection } | { ok: false; error: ImportError; detail: string };
+
+class ShapeError extends Error {
+    constructor(
+        message: string,
+        readonly code: ImportError = "invalid-content",
+    ) {
+        super(message);
+    }
+}
 
 type Json = Record<string, unknown>;
 
@@ -81,19 +92,28 @@ function readScenario(value: unknown, path: string): Scenario {
     const edges = list(scenario, "edges", path).map((e, i) => readEdge(e, `${path}.edges[${i}]`, ids));
     const bound = new Set(edges.map((e) => `${e.from}/${e.column}`));
     if (bound.size !== edges.length) throw new ShapeError(`${path}.edges binds a lookup column twice`);
-    return { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges };
+    const result = { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges };
+    const broken = brokenPlanRule(result);
+    if (broken) throw new ShapeError(`${path}: ${broken}`);
+    return result;
 }
 
 export function parseCollection(json: string): ParseResult {
+    let data: unknown;
     try {
-        const root = object(JSON.parse(json) as unknown, "collection");
-        if (root.format !== "tdg-collection") throw new ShapeError('collection.format must be "tdg-collection"');
-        if (root.version !== 1) throw new ShapeError(`collection.version ${String(root.version)} is not supported`);
+        data = JSON.parse(json);
+    } catch (error) {
+        return { ok: false, error: "invalid-json", detail: (error as Error).message };
+    }
+    try {
+        const root = object(data, "collection");
+        if (root.format !== "tdg-collection") throw new ShapeError('collection.format must be "tdg-collection"', "wrong-format");
+        if (root.version !== 1) throw new ShapeError(`collection.version ${String(root.version)} is not supported`, "unsupported-version");
         const scenarios = list(root, "scenarios", "collection").map((s, i) => readScenario(s, `collection.scenarios[${i}]`));
         if (scenarios.length === 0) throw new ShapeError("collection.scenarios must not be empty");
         return { ok: true, collection: createCollection(text(root, "name", "collection"), scenarios) };
     } catch (error) {
-        if (error instanceof ShapeError || error instanceof SyntaxError) return { ok: false, error: error.message };
+        if (error instanceof ShapeError) return { ok: false, error: error.code, detail: error.message };
         throw error;
     }
 }

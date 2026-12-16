@@ -18,12 +18,22 @@ import {
     setAlias,
     setCount,
     type CommandResult,
+    type ImportError,
     type PlanError,
     type Position,
     type Scenario,
 } from "../core/plan";
 import type { FileStore } from "../core/ports";
 import type { TableDetails } from "./tableDetails";
+
+/** A file dialog or file access failed (not a cancel). */
+type FileError = "save-failed" | "open-failed";
+
+/** Why the last action did not change the plan; cleared by the next change. detail is technical. */
+export interface PlanProblem {
+    code: PlanError | ImportError | FileError;
+    detail: string | null;
+}
 
 export interface PlanState {
     name: string;
@@ -35,8 +45,7 @@ export interface PlanState {
     lookups: Record<string, LookupInfo[]>;
     /** Tables whose metadata could not be loaded; their cards cannot be connected. */
     failedTables: string[];
-    /** Why the last connection was refused; cleared by the next successful change. */
-    problem: PlanError | null;
+    problem: PlanProblem | null;
     rename(name: string): void;
     addTable(table: string, position?: Position): Promise<void>;
     select(nodeId: string | null): void;
@@ -48,9 +57,10 @@ export interface PlanState {
     /** Connects through the first free lookup that fits, as when an edge is drawn on the canvas. */
     connectAny(from: string, to: string): boolean;
     disconnect(from: string, column: string): void;
-    exportCollection(): Promise<boolean>;
-    /** error null: the user cancelled. */
-    importCollection(): Promise<{ ok: true } | { ok: false; error: string | null }>;
+    /** Saves the collection file; a cancelled dialog changes nothing. */
+    exportCollection(): Promise<void>;
+    /** Replaces the plan with a collection file; a cancelled dialog or a broken file keeps the plan. */
+    importCollection(): Promise<void>;
 }
 
 export type PlanStore = ReturnType<typeof createPlanStore>;
@@ -62,6 +72,8 @@ function freeSlot(scenario: Scenario): Position {
     const index = scenario.nodes.length;
     return { x: 40 + (index % 4) * CARD_SPACING.x, y: 40 + Math.floor(index / 4) * CARD_SPACING.y };
 }
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function createPlanStore(details: TableDetails, files: FileStore) {
     return createStore<PlanState>()((set, get) => {
@@ -78,13 +90,15 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
 
         const change = (scenario: Scenario) => set({ scenario, problem: null });
 
+        const fail = (code: PlanProblem["code"], detail: string | null = null) => set({ problem: { code, detail } });
+
         /** Runs a connect command with the lookups of the `from` node's table. */
-        function apply(from: string, command: (scenario: Scenario, lookups: readonly LookupInfo[]) => CommandResult): boolean {
+        function applyConnect(from: string, command: (scenario: Scenario, lookups: readonly LookupInfo[]) => CommandResult): boolean {
             const { scenario, lookups } = get();
             const table = scenario.nodes.find((n) => n.id === from)?.table ?? "";
             const result = command(scenario, lookups[table] ?? []);
             if (!result.ok) {
-                set({ problem: result.error });
+                fail(result.error);
                 return false;
             }
             change(result.scenario);
@@ -123,28 +137,39 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
                 set((s) => ({ scenario: removeNode(s.scenario, nodeId), selected: s.selected === nodeId ? null : s.selected, problem: null }));
             },
             connect(from, column, to) {
-                return apply(from, (scenario, lookups) => connect(scenario, { from, column, to }, lookups));
+                return applyConnect(from, (scenario, lookups) => connect(scenario, { from, column, to }, lookups));
             },
             connectAny(from, to) {
-                return apply(from, (scenario, lookups) => connectFirstFree(scenario, from, to, lookups));
+                return applyConnect(from, (scenario, lookups) => connectFirstFree(scenario, from, to, lookups));
             },
             disconnect(from, column) {
                 change(disconnect(get().scenario, from, column));
             },
             async exportCollection() {
                 const { name, scenario, otherScenarios } = get();
-                const saved = await files.saveText(`${name}.tdg.json`, serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
-                return saved !== null;
+                try {
+                    await files.saveText(`${name}.tdg.json`, serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
+                } catch (error) {
+                    fail("save-failed", errorText(error));
+                }
             },
             async importCollection() {
-                const text = await files.openText();
-                if (text === null) return { ok: false, error: null };
+                let text: string | null;
+                try {
+                    text = await files.openText();
+                } catch (error) {
+                    fail("open-failed", errorText(error));
+                    return;
+                }
+                if (text === null) return;
                 const parsed = parseCollection(text);
-                if (!parsed.ok) return { ok: false, error: parsed.error };
+                if (!parsed.ok) {
+                    fail(parsed.error, parsed.detail);
+                    return;
+                }
                 const [scenario = emptyScenario(), ...otherScenarios] = parsed.collection.scenarios;
                 set({ name: parsed.collection.name, scenario, otherScenarios, selected: null, problem: null });
                 await loadLookups(scenario.nodes.map((n) => n.table));
-                return { ok: true };
             },
         };
     });
