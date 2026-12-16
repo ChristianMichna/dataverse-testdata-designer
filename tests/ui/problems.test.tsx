@@ -10,7 +10,6 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import type { DataverseClient } from "../../src/core/ports";
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
-import { memoryLinks } from "../support/memoryLinks";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { pick } from "../support/pick";
 
@@ -25,7 +24,6 @@ async function setup(client: DataverseClient = createFakeDataverseClient()) {
             locale="de"
             files={memoryFiles().files}
             clipboard={memoryClipboard().clipboard}
-            links={memoryLinks().links}
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });

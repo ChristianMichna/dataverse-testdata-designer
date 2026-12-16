@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useStore } from "zustand";
 import type { RunLogStore } from "../../app/runLogStore";
-import type { LinkOpener } from "../../core/ports";
+import type { Clipboard } from "../../core/ports";
 import { recordLink, type RunLogEntry } from "../../core/run";
 import { cardLabels } from "../cardLabels";
 import { useMessages } from "../i18n/useMessages";
@@ -9,25 +9,26 @@ import { Icon } from "./Icon";
 
 interface RunLogPanelProps {
     log: RunLogStore;
-    links?: LinkOpener;
+    clipboard: Clipboard;
     tableName: (table: string) => string;
 }
 
 /**
  * The tab "Letzte Läufe": every run with the records it created per card, each with a link to its
- * form in the environment the run wrote to. The newest run starts open, older ones open on request.
+ * form in the environment the run wrote to. A click on a record copies that link to the clipboard: the user
+ * pastes it into the browser profile of the right environment. The newest run starts open, older ones open on request.
  */
-export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
+export function RunLogPanel({ log, clipboard, tableName }: RunLogPanelProps) {
     const m = useMessages();
     const entries = useStore(log, (s) => s.entries);
     const saveError = useStore(log, (s) => s.saveError);
     const loadError = useStore(log, (s) => s.loadError);
-    /** Why the host could not open the last record the user clicked, or null. */
-    const [openError, setOpenError] = useState<string | null>(null);
-    const open = (url: string) => {
-        (links?.open(url) ?? Promise.resolve()).then(
-            () => setOpenError(null),
-            (reason: unknown) => setOpenError(reason instanceof Error ? reason.message : String(reason)),
+    /** The record whose link was copied last, and why copying failed when it did. */
+    const [copy, setCopy] = useState<{ id: string; error: string | null } | null>(null);
+    const copyLink = (id: string, url: string) => {
+        clipboard.copyText(url).then(
+            () => setCopy({ id, error: null }),
+            (reason: unknown) => setCopy({ id, error: reason instanceof Error ? reason.message : String(reason) }),
         );
     };
     /** Runs the user opened or closed; every other run follows the default (only the newest is open). */
@@ -41,9 +42,9 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
                     {m.runLog.loadFailed(loadError)}
                 </p>
             )}
-            {openError && (
+            {copy?.error && (
                 <p className="dock-note" role="alert">
-                    {m.runLog.openFailed(openError)}
+                    {m.runLog.copyFailed(copy.error)}
                 </p>
             )}
             {saveError && (
@@ -57,7 +58,7 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
                     return (
                         <li key={entry.runId}>
                             <RunLogHead entry={entry} open={expanded} onToggle={() => setToggled((t) => ({ ...t, [entry.runId]: !expanded }))} />
-                            {expanded && <RunLogBody entry={entry} onOpen={links ? open : null} tableName={tableName} />}
+                            {expanded && <RunLogBody entry={entry} copiedId={copy && !copy.error ? copy.id : null} onCopy={copyLink} tableName={tableName} />}
                         </li>
                     );
                 })}
@@ -85,7 +86,18 @@ function RunLogHead({ entry, open, onToggle }: { entry: RunLogEntry; open: boole
     );
 }
 
-function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: ((url: string) => void) | null; tableName: (table: string) => string }) {
+function RunLogBody({
+    entry,
+    copiedId,
+    onCopy,
+    tableName,
+}: {
+    entry: RunLogEntry;
+    /** The record whose link was just copied. */
+    copiedId: string | null;
+    onCopy: (id: string, url: string) => void;
+    tableName: (table: string) => string;
+}) {
     const messages = useMessages();
     const m = messages.runLog;
     const environmentUrl = entry.environment?.url ?? null;
@@ -127,13 +139,12 @@ function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: 
                                 const name = record.name ?? `${labels[card.nodeId] ?? card.table} ${String(record.number)}`;
                                 return (
                                     <li key={`${String(record.number)}-${record.id}`}>
-                                        {environmentUrl !== null && onOpen ? (
-                                            // The host opens it in the browser profile of the connection; a bare link would not.
+                                        {environmentUrl !== null ? (
                                             <button
                                                 type="button"
                                                 className="linklike"
-                                                aria-label={m.openRecord(name)}
-                                                onClick={() => onOpen(recordLink(environmentUrl, card.table, record.id))}
+                                                aria-label={m.copyLink(name)}
+                                                onClick={() => onCopy(record.id, recordLink(environmentUrl, card.table, record.id))}
                                             >
                                                 {name}
                                             </button>
@@ -141,6 +152,11 @@ function RunLogBody({ entry, onOpen, tableName }: { entry: RunLogEntry; onOpen: 
                                             <span>{name}</span>
                                         )}
                                         <code>{record.id}</code>
+                                        {copiedId === record.id && (
+                                            <span role="status" className="runlog-copied">
+                                                {m.copied}
+                                            </span>
+                                        )}
                                     </li>
                                 );
                             })}
