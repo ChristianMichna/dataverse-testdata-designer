@@ -23,6 +23,8 @@ jobs:
                   node-version: 22
                   cache: npm
             - run: npm ci
+            - name: Audit shipped dependencies (fails on high severity)
+              run: npm audit --omit=dev --audit-level=high
             - name: Check (types, lint, styles, format, dead code, tests, build, manifest)
               run: npm run check
             - name: Strict manifest check (README must be reachable on main)

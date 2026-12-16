@@ -1,6 +1,7 @@
 import type { DataverseClient } from "../ports";
 import { TABLE_SELECT, toTableSummary } from "./catalog";
 import type { ChoiceOption, ColumnInfo, LookupInfo, ReferencingLookup, RequiredLevel, StateOption, StatusOption, TableDetail } from "./model";
+import { isLogicalName } from "./names";
 import { bool, collection, entity, enumValue, num, numOrNull, readLabel, str, strOrNull, type Raw } from "./raw";
 
 const BASE_PROPERTIES = [
@@ -69,7 +70,8 @@ const TYPE_BY_NAME: Record<string, ColumnInfo["type"]> = {
 const REQUIRED: Record<string, RequiredLevel> = { None: "none", Recommended: "recommended", ApplicationRequired: "required", SystemRequired: "system" };
 
 function tableUrl(table: string): string {
-    return `EntityDefinitions(LogicalName='${table.replace(/'/g, "''")}')`;
+    if (!isLogicalName(table)) throw new Error(`"${table}" is not a valid table name.`);
+    return `EntityDefinitions(LogicalName='${table}')`;
 }
 
 function readOptions(raw: Raw | undefined): ChoiceOption[] {

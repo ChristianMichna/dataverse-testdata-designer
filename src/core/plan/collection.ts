@@ -3,6 +3,7 @@
  * well. parseCollection checks the shape and the plan rules strictly and names the first problem
  * it finds: a code for the user and a technical detail with the path in the file.
  */
+import { isLogicalName } from "../metadata";
 import { brokenPlanRule, MAX_COUNT, MIN_COUNT } from "./commands";
 import type { Collection, FieldSetting, PlanEdge, PlanNode, Scenario, TargetStatus } from "./model";
 
@@ -37,6 +38,12 @@ function object(value: unknown, path: string): Json {
 function text(record: Json, key: string, path: string): string {
     const value = record[key];
     if (typeof value !== "string" || value === "") throw new ShapeError(`${path}.${key} must be a non-empty string`);
+    return value;
+}
+
+function logicalName(record: Json, key: string, path: string, kind: "table" | "column"): string {
+    const value = text(record, key, path);
+    if (!isLogicalName(value)) throw new ShapeError(`${path}.${key} must be a ${kind} logical name (letters, digits and _)`);
     return value;
 }
 
@@ -92,7 +99,7 @@ function readNode(value: unknown, path: string): PlanNode {
     }
     return {
         id: text(node, "id", path),
-        table: text(node, "table", path),
+        table: logicalName(node, "table", path, "table"),
         alias: alias?.trim() || null,
         count,
         position: { x: finite(position, "x", `${path}.position`), y: finite(position, "y", `${path}.position`) },
@@ -109,8 +116,8 @@ function readEdge(value: unknown, path: string, nodeIds: ReadonlySet<string>): P
         id: text(edge, "id", path),
         from: text(edge, "from", path),
         to: text(edge, "to", path),
-        column: text(edge, "column", path),
-        targetTable: text(edge, "targetTable", path),
+        column: logicalName(edge, "column", path, "column"),
+        targetTable: logicalName(edge, "targetTable", path, "table"),
         mode,
     };
     for (const end of [result.from, result.to]) if (!nodeIds.has(end)) throw new ShapeError(`${path} points to the unknown node "${end}"`);
