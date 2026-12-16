@@ -125,7 +125,7 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 ## Do's and Don'ts
 
 - Do use role variables only; new colours go into every theme file and `THEME_ROLES`.
-- Do keep German UI copy short and concrete ("Lauf starten", "Erneut laden").
+- Do keep UI copy short and concrete in both languages ("Lauf starten" / "Start run", "Erneut laden" / "Reload").
 - Don't add rounded corners, soft shadows, gradients or decorative illustrations.
 - Don't use the accent for decoration; it marks action, selection and problems only.
 - Don't add a right-hand inspector or crowd the header with status information.

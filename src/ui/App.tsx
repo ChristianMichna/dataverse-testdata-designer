@@ -11,6 +11,8 @@ import { Canvas } from "./canvas/Canvas";
 import { cardLabels } from "./cardLabels";
 import { Dock, type DockTab } from "./components/Dock";
 import { Explorer } from "./components/Explorer";
+import { CATALOGS, type Locale } from "./i18n";
+import { MessagesProvider } from "./i18n/useMessages";
 import { PlanBar } from "./components/PlanBar";
 import { RunButton } from "./components/RunButton";
 import { TopBar } from "./components/TopBar";
@@ -22,14 +24,16 @@ export interface AppProps {
     files: FileStore;
     clipboard: Clipboard;
     hostMode: "light" | "dark";
+    /** The language of all texts; the composition root picks it from the system language. */
+    locale: Locale;
 }
 
-export function App({ client, writer, files, clipboard, hostMode }: AppProps) {
+export function App({ client, writer, files, clipboard, hostMode, locale }: AppProps) {
     const { explorer, plan, run } = useMemo(() => {
         const details = createTableDetails(client);
-        const plan = createPlanStore(details, files);
+        const plan = createPlanStore(details, files, CATALOGS[locale].defaults);
         return { explorer: createExplorerStore(client, details), plan, run: createRunStore(writer, plan) };
-    }, [client, writer, files]);
+    }, [client, writer, files, locale]);
     const [tab, setTab] = useState<DockTab>("fields");
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
@@ -50,25 +54,27 @@ export function App({ client, writer, files, clipboard, hostMode }: AppProps) {
     const labels = cardLabels(scenario, displayName);
 
     return (
-        <div className="app" data-theme={resolveTheme(hostMode)}>
-            <TopBar environment={environment} collectionName={collectionName}>
-                <RunButton
-                    plan={plan}
-                    run={run}
-                    environment={environment}
-                    labels={labels}
-                    ready={loaded && issues.length === 0}
-                    onStarted={() => setTab("run")}
-                />
-            </TopBar>
-            <div className="workspace">
-                <Explorer store={explorer} onAdd={(table) => void plan.getState().addTable(table)} />
-                <div className="main-column">
-                    <PlanBar store={plan} />
-                    <Canvas store={plan} displayName={displayName} />
-                    <Dock store={explorer} plan={plan} run={run} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
+        <MessagesProvider locale={locale}>
+            <div className="app" data-theme={resolveTheme(hostMode)}>
+                <TopBar environment={environment} collectionName={collectionName}>
+                    <RunButton
+                        plan={plan}
+                        run={run}
+                        environment={environment}
+                        labels={labels}
+                        ready={loaded && issues.length === 0}
+                        onStarted={() => setTab("run")}
+                    />
+                </TopBar>
+                <div className="workspace">
+                    <Explorer store={explorer} onAdd={(table) => void plan.getState().addTable(table)} />
+                    <div className="main-column">
+                        <PlanBar store={plan} />
+                        <Canvas store={plan} displayName={displayName} />
+                        <Dock store={explorer} plan={plan} run={run} clipboard={clipboard} issues={issues} tab={tab} onTab={setTab} />
+                    </div>
                 </div>
             </div>
-        </div>
+        </MessagesProvider>
     );
 }

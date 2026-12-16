@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { EnvironmentInfo } from "../../core/ports";
+import { useMessages } from "../i18n/useMessages";
 
 function Logo() {
     return (
@@ -19,6 +20,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ environment, collectionName, children }: TopBarProps) {
+    const m = useMessages();
     return (
         <header className="topbar">
             <p className="brand">
@@ -30,7 +32,7 @@ export function TopBar({ environment, collectionName, children }: TopBarProps) {
             <div className="topbar-end">
                 <p className="env">
                     {environment?.stage && <span className="env-stage">{environment.stage}</span>}
-                    <span className="env-name">{environment?.name ?? "Nicht verbunden"}</span>
+                    <span className="env-name">{environment?.name ?? m.notConnected}</span>
                 </p>
                 {children}
             </div>

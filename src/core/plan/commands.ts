@@ -9,7 +9,7 @@ import type { CommandResult, FieldSetting, PlanEdge, PlanNode, Position, Scenari
 export const MIN_COUNT = 1;
 export const MAX_COUNT = 1000;
 
-export function emptyScenario(name = "Szenario 1"): Scenario {
+export function emptyScenario(name = "Scenario 1"): Scenario {
     return { id: "s1", name, nodes: [], edges: [] };
 }
 

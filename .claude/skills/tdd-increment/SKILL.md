@@ -11,7 +11,7 @@ description: Build one feature slice of the Testdata Designer test-first, from a
    - integration test through the public entry point against the fake environment,
    - contract assertion for every new Web API query in `tests/contract/dataverseContract.ts`,
    - property test where the input space is large,
-   - UI test by role and German text for every new visible state (loading, empty, error, ready).
+   - UI test by role and visible text (`locale="de"`) for every new visible state (loading, empty, error, ready).
    Run them and check they fail for the expected reason.
 3. **Implement the smallest change** that makes them pass, layer by layer: core, adapters (pptb and fake), app
    store, ui. Keep core pure.

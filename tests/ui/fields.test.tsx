@@ -13,7 +13,16 @@ import { memoryClipboard } from "../support/memoryClipboard";
 
 async function pickTable(name: string, client: DataverseClient = createFakeDataverseClient()) {
     const user = userEvent.setup();
-    render(<App client={client} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} clipboard={memoryClipboard().clipboard} />);
+    render(
+        <App
+            client={client}
+            writer={createFakeDataverseWriter()}
+            hostMode="light"
+            locale="de"
+            files={memoryFiles().files}
+            clipboard={memoryClipboard().clipboard}
+        />,
+    );
     const list = await screen.findByRole("list", { name: "Tabellen" });
     await user.click(await within(list).findByRole("button", { name: new RegExp(`^${name}`), pressed: false }));
     return { user };
@@ -40,6 +49,7 @@ describe("fields dock", () => {
                 client={createFakeDataverseClient()}
                 writer={createFakeDataverseWriter()}
                 hostMode="light"
+                locale="de"
                 files={memoryFiles().files}
                 clipboard={memoryClipboard().clipboard}
             />,

@@ -39,7 +39,7 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
   (fast-check) for search and generators, and the Dataverse contract suite (`tests/contract/`) that runs the same
   assertions against the fake and a live environment. No tests that only restate the implementation or mock
   internals. When the fake learns a new query, add a contract assertion so fake and live cannot drift apart.
-- UI tests use Testing Library with roles and visible German text, never CSS classes or test ids.
+- UI tests use Testing Library with roles and visible text (render `App` with `locale="de"`), never CSS classes or test ids.
 - Use the `tdd-increment` skill for a new feature slice.
 - **PR acceptance:** every PR is accepted by a fresh `code-reviewer` agent instance, never by hand. The reviewer
   only reports; the implementer fixes the findings and a new fresh reviewer checks again until it accepts.
@@ -66,7 +66,11 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
   `src/ui/theme/themes/*.css`; stylelint blocks color literals elsewhere.
 - A new theme = one CSS file + one entry in `src/ui/theme/themes.ts`. `tests/theme/themes.test.ts` checks that
   every role exists and that text contrast meets WCAG AA.
-- UI text is German; code, comments and docs are English.
+- UI text comes in German and English; code, comments and docs are English. The tool starts in the system language
+  (`navigator.languages`) and falls back to English when that language is not supported.
+- No literal UI text in components: every text lives in the catalogs in `src/ui/i18n/` (`en.ts` defines the shape,
+  `de.ts` must satisfy it) and is read with `useMessages()`. A new language = one file like `de.ts` + one line in
+  `src/ui/i18n/index.ts`; the compiler lists what is missing. Keep metadata from Dataverse (table and column names) as it is.
 
 ## PPTB specifics
 

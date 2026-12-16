@@ -16,7 +16,14 @@ import { memoryClipboard } from "../support/memoryClipboard";
 async function renderApp(client: DataverseClient = createFakeDataverseClient(), hostMode: "light" | "dark" = "light") {
     const user = userEvent.setup();
     const view = render(
-        <App client={client} writer={createFakeDataverseWriter()} hostMode={hostMode} files={memoryFiles().files} clipboard={memoryClipboard().clipboard} />,
+        <App
+            client={client}
+            writer={createFakeDataverseWriter()}
+            hostMode={hostMode}
+            locale="de"
+            files={memoryFiles().files}
+            clipboard={memoryClipboard().clipboard}
+        />,
     );
     const list = await screen.findByRole("list", { name: "Tabellen" });
     await within(list).findByText("Kontakt");
@@ -74,7 +81,14 @@ describe("table explorer", () => {
         };
         const user = userEvent.setup();
         render(
-            <App client={flaky} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} clipboard={memoryClipboard().clipboard} />,
+            <App
+                client={flaky}
+                writer={createFakeDataverseWriter()}
+                hostMode="light"
+                locale="de"
+                files={memoryFiles().files}
+                clipboard={memoryClipboard().clipboard}
+            />,
         );
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("Die Tabellen konnten nicht geladen werden.");
@@ -87,7 +101,14 @@ describe("table explorer", () => {
     it("asks for a connection instead of querying when the host has none", async () => {
         const client = createFakeDataverseClient({ ...demoEnvironment, environment: null });
         render(
-            <App client={client} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} clipboard={memoryClipboard().clipboard} />,
+            <App
+                client={client}
+                writer={createFakeDataverseWriter()}
+                hostMode="light"
+                locale="de"
+                files={memoryFiles().files}
+                clipboard={memoryClipboard().clipboard}
+            />,
         );
         expect((await screen.findByRole("status")).textContent).toContain("Keine Verbindung ausgewählt");
         expect(screen.getByText("Nicht verbunden")).toBeTruthy();

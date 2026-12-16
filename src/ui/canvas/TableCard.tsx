@@ -4,6 +4,7 @@ import type { PlanStore } from "../../app/planStore";
 import { lookupChoices, MAX_COUNT, MIN_COUNT, statusChoices } from "../../core/plan";
 import { DraftInput } from "../components/DraftInput";
 import { Icon } from "../components/Icon";
+import { useMessages } from "../i18n/useMessages";
 
 interface TableCardData extends Record<string, unknown> {
     store: PlanStore;
@@ -19,6 +20,7 @@ export type TableCardNode = Node<TableCardData, "table">;
 
 /** One table on the canvas: name, record count, bound lookups and a way to bind more. */
 export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
+    const m = useMessages().card;
     const { store, label, tableName, logicalName, labels } = data;
     const scenario = useStore(store, (s) => s.scenario);
     const table = useStore(store, (s) => s.tables[logicalName]);
@@ -36,7 +38,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     const state = store.getState();
 
     return (
-        <article className={`card${selected ? " selected" : ""}`} role="group" aria-label={`Karte ${label}`}>
+        <article className={`card${selected ? " selected" : ""}`} role="group" aria-label={m.label(label)}>
             <Handle type="target" position={Position.Right} id="in" className="port port-in" />
             <Handle type="source" position={Position.Left} id="out" className="port port-out" />
             <header className="card-head">
@@ -44,26 +46,26 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                     <p className="card-name">{label}</p>
                     <p className="card-logical">{logicalName}</p>
                 </div>
-                <button type="button" className="nodrag icon-btn" aria-label="Karte entfernen" title="Karte entfernen" onClick={() => state.remove(id)}>
+                <button type="button" className="nodrag icon-btn" aria-label={m.remove} title={m.remove} onClick={() => state.remove(id)}>
                     <Icon name="close" size={14} />
                 </button>
             </header>
             <label className="card-row">
-                <span>Name</span>
+                <span>{m.nameRow}</span>
                 <DraftInput
                     className="nodrag card-input"
-                    aria-label="Name der Karte"
+                    aria-label={m.nameLabel}
                     placeholder={tableName}
                     value={node.alias ?? ""}
                     onCommit={(alias) => state.setAlias(id, alias)}
                 />
             </label>
             <label className="card-row">
-                <span>{perParent ? `Anzahl je ${labels[perParent.to] ?? ""}` : "Anzahl"}</span>
+                <span>{perParent ? m.countPer(labels[perParent.to] ?? "") : m.count}</span>
                 <DraftInput
                     type="number"
                     className="nodrag card-count"
-                    aria-label="Anzahl"
+                    aria-label={m.count}
                     min={MIN_COUNT}
                     max={MAX_COUNT}
                     value={String(node.count)}
@@ -72,17 +74,17 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
             </label>
             {statuses.length > 0 && (
                 <label className="card-row">
-                    <span>Status</span>
+                    <span>{m.status}</span>
                     <select
                         className="nodrag card-input"
-                        aria-label="Status"
+                        aria-label={m.status}
                         value={node.status ? `${node.status.state}|${node.status.reason}` : ""}
                         onChange={(e) => {
                             const [stateCode = "", reasonCode = ""] = e.target.value.split("|");
                             state.setStatus(id, e.target.value ? { state: Number(stateCode), reason: Number(reasonCode) } : null);
                         }}
                     >
-                        <option value="">Standard</option>
+                        <option value="">{m.statusDefault}</option>
                         {statuses.map((c) => (
                             <option key={c.reason} value={`${c.state}|${c.reason}`}>
                                 {c.stateLabel}: {c.reasonLabel}
@@ -91,9 +93,9 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                     </select>
                 </label>
             )}
-            {failed && <p className="card-note">Verweise konnten nicht geladen werden.</p>}
+            {failed && <p className="card-note">{m.lookupsFailed}</p>}
             {bound.length > 0 && (
-                <ul className="card-lookups" aria-label="Verweise">
+                <ul className="card-lookups" aria-label={m.lookupsLabel}>
                     {bound.map(({ edge, lookup }) => {
                         const name = lookup?.displayName ?? edge.column;
                         const unknown = lookups !== undefined && lookup === null;
@@ -104,16 +106,16 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                     {name} → {labels[edge.to]}
                                 </span>
                                 {unknown && (
-                                    <span className="lookup-unknown" title="Diese Spalte gibt es in dieser Umgebung nicht.">
-                                        unbekannt
+                                    <span className="lookup-unknown" title={m.unknownLookupTitle}>
+                                        {m.unknownLookup}
                                     </span>
                                 )}
-                                {edge.mode === "perParent" && <span className="lookup-mode">je</span>}
+                                {edge.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
                                 <button
                                     type="button"
                                     className="nodrag icon-btn"
-                                    aria-label={`Verweis ${name} lösen`}
-                                    title="Verweis lösen"
+                                    aria-label={m.unlink(name)}
+                                    title={m.unlinkTitle}
                                     onClick={() => state.disconnect(id, edge.column)}
                                 >
                                     <Icon name="close" size={12} />
@@ -126,14 +128,14 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
             {options.length > 0 && (
                 <select
                     className="nodrag card-add"
-                    aria-label="Verweis hinzufügen"
+                    aria-label={m.addLookup}
                     value=""
                     onChange={(e) => {
                         const [column = "", to = ""] = e.target.value.split("|");
                         state.connect(id, column, to);
                     }}
                 >
-                    <option value="">Verweis hinzufügen …</option>
+                    <option value="">{m.addLookupPlaceholder}</option>
                     {options.map(({ choice, target }) => (
                         <option key={`${choice.lookup.column}|${target.id}`} value={`${choice.lookup.column}|${target.id}`}>
                             {choice.lookup.displayName} → {labels[target.id]}

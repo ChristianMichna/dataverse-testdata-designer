@@ -5,6 +5,7 @@ import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import type { EnvironmentInfo } from "../../core/ports";
 import { recordTotals, totalRecords } from "../../core/plan";
+import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
 
 interface RunButtonProps {
@@ -19,10 +20,11 @@ interface RunButtonProps {
 }
 
 /**
- * "Lauf starten" and the confirmation before anything is written: which environment, how many
- * records per card. Abbrechen comes first and gets the focus, so Enter alone never writes to an environment.
+ * "Start run" and the confirmation before anything is written: which environment, how many
+ * records per card. Cancel comes first and gets the focus, so Enter alone never writes to an environment.
  */
 export function RunButton({ plan, run, environment, labels, ready, onStarted }: RunButtonProps) {
+    const m = useMessages();
     const dialog = useRef<HTMLDialogElement>(null);
     // The content exists only while the dialog is open, so the closed dialog adds no hidden text to the page.
     const [open, setOpen] = useState(false);
@@ -30,6 +32,7 @@ export function RunButton({ plan, run, environment, labels, ready, onStarted }: 
     const running = useStore(run, (s) => s.status === "running");
     const totals = recordTotals(scenario);
     const total = totalRecords(scenario);
+    const [before, after] = m.run.confirmBody(total);
     const disabled = !ready || !environment || total === 0 || running;
 
     const openDialog = () => {
@@ -51,14 +54,16 @@ export function RunButton({ plan, run, environment, labels, ready, onStarted }: 
         <>
             <button type="button" className="btn primary" disabled={disabled} onClick={openDialog}>
                 <Icon name="play" size={12} />
-                Lauf starten
+                {m.run.start}
             </button>
             <dialog ref={dialog} className="confirm" aria-labelledby="run-confirm-title" onClose={onClose}>
                 {open && (
                     <>
-                        <h1 id="run-confirm-title">Datensätze anlegen?</h1>
+                        <h1 id="run-confirm-title">{m.run.confirmTitle}</h1>
                         <p>
-                            In <strong>{environment?.name}</strong> werden {total} {total === 1 ? "Datensatz" : "Datensätze"} angelegt.
+                            {before}
+                            <strong>{environment?.name}</strong>
+                            {after}
                         </p>
                         <code className="confirm-url">{environment?.url}</code>
                         <ul className="confirm-cards">
@@ -71,10 +76,10 @@ export function RunButton({ plan, run, environment, labels, ready, onStarted }: 
                         </ul>
                         <div className="confirm-actions">
                             <button type="button" className="btn" onClick={() => dialog.current?.close("")}>
-                                Abbrechen
+                                {m.run.cancel}
                             </button>
                             <button type="button" className="btn primary" onClick={() => dialog.current?.close("run")}>
-                                Anlegen
+                                {m.run.create}
                             </button>
                         </div>
                     </>

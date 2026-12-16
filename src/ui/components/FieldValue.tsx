@@ -1,5 +1,7 @@
 import { isRequired, type ColumnInfo } from "../../core/metadata";
 import { editableKind, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
+import type { Messages } from "../i18n";
+import { useMessages } from "../i18n/useMessages";
 import { DraftInput } from "./DraftInput";
 
 interface FieldValueProps {
@@ -24,9 +26,9 @@ function optionsOf(column: ColumnInfo): Array<{ value: string; label: string }> 
 }
 
 /** Why a column takes no value here. */
-function noValueText(column: ColumnInfo): string {
-    if (column.type === "lookup" || column.type === "customer" || column.type === "owner") return "über Verweis";
-    if (column.type === "state" || column.type === "status") return "an der Karte";
+function noValueText(column: ColumnInfo, m: Messages["fieldValue"]): string {
+    if (column.type === "lookup" || column.type === "customer" || column.type === "owner") return m.viaLookup;
+    if (column.type === "state" || column.type === "status") return m.onCard;
     return "–";
 }
 
@@ -35,15 +37,16 @@ function noValueText(column: ColumnInfo): string {
  * columns and empty otherwise. Text with {n} becomes a pattern, e.g. "Müller {n}".
  */
 export function FieldValue({ column, setting, onChange }: FieldValueProps) {
+    const m = useMessages().fieldValue;
     const kind = editableKind(column);
-    const label = `Wert für ${column.displayName}`;
-    const placeholder = isRequired(column) ? "automatisch" : "leer";
+    const label = m.valueFor(column.displayName);
+    const placeholder = isRequired(column) ? m.automatic : m.empty;
     const current = setting === undefined ? "" : setting.kind === "pattern" ? setting.pattern : String(setting.value);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
 
     switch (kind) {
         case null:
-            return <span className="field-none">{noValueText(column)}</span>;
+            return <span className="field-none">{noValueText(column, m)}</span>;
         case "text":
             return (
                 <DraftInput
