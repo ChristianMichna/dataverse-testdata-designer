@@ -4,7 +4,7 @@ A [Power Platform ToolBox](https://www.powerplatformtoolbox.com/) tool for Dynam
 chains of test records linked by lookups, by drag and drop, on any table of your environment. Run them in one click
 and clean them up later with a bulk-delete job.
 
-> Status: early development. Increment 1 (connection and table explorer) is in progress.
+> Status: early development. The designer, runs and cleanup work; the AI connection (MCP) is built but not yet verified in the ToolBox desktop app.
 
 ## What it does
 
@@ -14,12 +14,30 @@ and clean them up later with a bulk-delete job.
 - Creates the records in dependency order, including any status and status reason and special state transitions.
 - Puts a run prefix `TDG-<RunID>-` in the primary name of every record and shows the FetchXML for a bulk-delete job.
 - Saves plans as collection files that you export, import and share yourself.
+- Lets an AI assistant design and run a plan through the ToolBox MCP server (see below).
+
+## Use it from an AI assistant (MCP)
+
+The ToolBox desktop app has a built-in MCP server (preview). Connect your MCP client to it and enable this tool for
+agents. The tool is one MCP tool with an `action`; it needs a connection selected in the ToolBox:
+
+| Action     | What happens                                                                                                                                                                                 |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `describe` | Finds tables or describes them (settable columns, lookups with targets, statuses), so the assistant uses valid logical names. Runs without a window and only reads.                          |
+| `check`    | Validates a plan against the connected environment and previews its first records. Runs without a window, creates nothing, covers at most 12 tables per call.                                |
+| `run`      | Opens the tool window with the plan on the canvas. You review it and confirm as for any run; the result (run id, counts, record ids, failures, cleanup FetchXML) goes back to the assistant. |
+
+`run` must be called with `__pptb.executionMode` set to `windowed`. Nothing is created without your confirmation, and
+every record carries the run prefix, so the cleanup works as for plans you built yourself. The plan format is
+described in the tool's input schema; it is the collection format with optional ids, positions and edge details.
+Example prompt: _"Create two contacts with a request each, one request closed, in my dev environment."_
 
 ## What this tool changes
 
 - **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
   solution, changes no schema and writes no configuration.
 - **On your machine:** nothing, except the plan files you save yourself.
+- **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
 - **Network and data:** all requests go through the ToolBox host's Dataverse connection. The tool has no backend,
   sends no telemetry, calls no external endpoints and never reads or stores access tokens. Fonts are bundled.
 

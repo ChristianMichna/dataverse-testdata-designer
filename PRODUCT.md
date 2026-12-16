@@ -42,7 +42,8 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 - No backend, no telemetry, no external endpoints, self-hosted fonts; tokens never touched by the tool.
 - Plans are never stored in the repository; they are exported and imported as files.
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
-- Later phase: MCP access so an AI can create test data through tool calls, with changes visible live in the UI.
+- MCP access: an AI describes tables, checks plans and proposes a run through the PPTB MCP server; the plan appears
+  in the UI and the user confirms before anything is created. Built, not yet verified in the PPTB desktop app.
 - The UI speaks German and English and follows the system language (English as fallback). German terminology: Tabelle, Spalte, Verweis, Lauf, Aufräumen; English: table, column, lookup, run, cleanup.
 
 ## Brand Commitments
