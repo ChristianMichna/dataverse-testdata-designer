@@ -41,7 +41,7 @@ export function createRunLogStore({ settings, client, run }: RunLogDeps) {
     let loading: Promise<void> | null = null;
     /** True while the saved log could not be read; saving then would replace runs the tool cannot see. */
     let unreadable = false;
-    /** Runs are added one after the other, so two finished runs never overwrite each other's save. */
+    /** Runs are added one after the other (a save that never settles holds back the runs after it), so two finished runs never overwrite each other's save. */
     let queue: Promise<void> = Promise.resolve();
     /** The environment the current run writes to, asked when it starts: the connection may change during a long run. */
     let environment: Promise<EnvironmentInfo | null> = Promise.resolve(null);

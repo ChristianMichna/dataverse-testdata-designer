@@ -45,7 +45,8 @@ async function atMost(work: Promise<void>, ms: number): Promise<void> {
         timer = setTimeout(resolve, ms);
     });
     try {
-        await Promise.race([work, timeout]);
+        // The AI's answer must not depend on the log: whatever the log does, the race ends.
+        await Promise.race([work.catch(() => undefined), timeout]);
     } finally {
         clearTimeout(timer);
     }

@@ -56,7 +56,7 @@ export function RunLogPanel({ log, links, tableName }: RunLogPanelProps) {
                     const expanded = toggled[entry.runId] ?? index === 0;
                     return (
                         <li key={entry.runId}>
-                            <RunLogHead entry={entry} open={expanded} onToggle={() => setToggled({ ...toggled, [entry.runId]: !expanded })} />
+                            <RunLogHead entry={entry} open={expanded} onToggle={() => setToggled((t) => ({ ...t, [entry.runId]: !expanded }))} />
                             {expanded && <RunLogBody entry={entry} onOpen={open} tableName={tableName} />}
                         </li>
                     );
