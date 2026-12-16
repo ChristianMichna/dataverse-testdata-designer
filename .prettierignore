@@ -5,3 +5,4 @@ package-lock.json
 skills-lock.json
 .claude/skills
 .agents
+tests/golden

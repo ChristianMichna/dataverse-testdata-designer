@@ -1,0 +1,61 @@
+{
+  "format": "tdg-collection",
+  "version": 1,
+  "name": "Vertrieb",
+  "scenarios": [
+    {
+      "id": "s1",
+      "name": "Anfrage mit Kontakten",
+      "nodes": [
+        {
+          "id": "n1",
+          "table": "contact",
+          "alias": "Kunde",
+          "count": 2,
+          "position": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        {
+          "id": "n2",
+          "table": "contact",
+          "alias": "Vermittler",
+          "count": 1,
+          "position": {
+            "x": 0,
+            "y": 200
+          }
+        },
+        {
+          "id": "n3",
+          "table": "new_anfrage",
+          "alias": null,
+          "count": 3,
+          "position": {
+            "x": 320,
+            "y": 0
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n3",
+          "to": "n1",
+          "column": "new_kundeid",
+          "targetTable": "contact",
+          "mode": "perParent"
+        },
+        {
+          "id": "e2",
+          "from": "n3",
+          "to": "n2",
+          "column": "new_vermittlerid",
+          "targetTable": "contact",
+          "mode": "assign"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+/**
+ * The plan a user designs: a scenario is a graph of nodes (tables) and edges (lookups).
+ * It holds logical names only, never record ids, so it runs on every environment
+ * with the same tables.
+ */
+
+export interface Position {
+    x: number;
+    y: number;
+}
+
+export interface PlanNode {
+    id: string;
+    table: string;
+    /** Name shown on the card when the same table appears more than once, e.g. "Vermittler". */
+    alias: string | null;
+    /** Records to create: in total, or per parent record when the node has a perParent edge. */
+    count: number;
+    position: Position;
+}
+
+/**
+ * An edge points from the record holding the lookup (`from`) to the record it refers to (`to`).
+ * perParent: `from` records are created for each `to` record. assign: `to` records are handed out
+ * to the `from` records in turn, without changing the count.
+ */
+export interface PlanEdge {
+    id: string;
+    from: string;
+    to: string;
+    column: string;
+    /** The table of `to`; needed for polymorphic lookups such as customer or owner. */
+    targetTable: string;
+    mode: "perParent" | "assign";
+}
+
+export interface Scenario {
+    id: string;
+    name: string;
+    nodes: PlanNode[];
+    edges: PlanEdge[];
+}
+
+export interface Collection {
+    format: "tdg-collection";
+    version: 1;
+    name: string;
+    scenarios: Scenario[];
+}
+
+/** Why a command was refused. The UI turns the code into a message. */
+export type PlanError = "unknown-node" | "not-a-lookup" | "wrong-target" | "self-reference" | "cycle" | "no-free-lookup";
+
+export type CommandResult = { ok: true; scenario: Scenario } | { ok: false; error: PlanError };

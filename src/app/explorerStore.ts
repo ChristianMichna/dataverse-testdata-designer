@@ -4,17 +4,9 @@
  * so it can run headless later (MCP).
  */
 import { createStore } from "zustand/vanilla";
-import {
-    isRequired,
-    loadTableCatalog,
-    loadTableDetail,
-    searchColumns,
-    searchTables,
-    type ColumnInfo,
-    type TableDetail,
-    type TableSummary,
-} from "../core/metadata";
+import { isRequired, loadTableCatalog, searchColumns, searchTables, type ColumnInfo, type TableDetail, type TableSummary } from "../core/metadata";
 import type { DataverseClient, EnvironmentInfo } from "../core/ports";
+import { createTableDetails, type TableDetails } from "./tableDetails";
 
 type TableFilter = "all" | "custom";
 type ColumnFilter = "all" | "required" | "lookups";
@@ -48,12 +40,10 @@ export interface ExplorerState {
 
 export type ExplorerStore = ReturnType<typeof createExplorerStore>;
 
-export function createExplorerStore(client: DataverseClient) {
+export function createExplorerStore(client: DataverseClient, details: TableDetails = createTableDetails(client)) {
     // Only the latest load and the latest pick may write their result; older, slower responses are dropped.
     let latestLoad = 0;
     let latestPick = 0;
-    // Table metadata of the current environment. Cleared on every load, because the connection may have changed.
-    let details = new Map<string, TableDetail>();
     return createStore<ExplorerState>()((set) => ({
         status: "idle",
         environment: null,
@@ -67,7 +57,7 @@ export function createExplorerStore(client: DataverseClient) {
         async load() {
             const thisLoad = ++latestLoad;
             const isStale = () => thisLoad !== latestLoad;
-            details = new Map();
+            details.clear(); // the connection may have changed
             set({ status: "loading", error: null, detail: { status: "idle", table: null } });
             try {
                 const environment = await client.getEnvironment();
@@ -92,19 +82,18 @@ export function createExplorerStore(client: DataverseClient) {
         },
         async select(table) {
             const thisPick = ++latestPick;
-            const cache = details; // a reload in between replaces the cache; results for the old one are dropped
-            const isCurrent = () => thisPick === latestPick && cache === details;
+            const generation = details.generation; // a reload in between starts a new generation; old results are dropped
+            const isCurrent = () => thisPick === latestPick && generation === details.generation;
             // A new table starts with an empty column search, so a leftover query cannot hide its columns.
             const fresh = { columnQuery: "", columnFilter: "all" as const };
-            const cached = cache.get(table);
+            const cached = details.peek(table);
             if (cached) {
                 set({ ...fresh, detail: { status: "ready", table, data: cached } });
                 return;
             }
             set({ ...fresh, detail: { status: "loading", table } });
             try {
-                const data = await loadTableDetail(client, table);
-                cache.set(table, data);
+                const data = await details.get(table);
                 if (isCurrent()) set({ detail: { status: "ready", table, data } });
             } catch (error) {
                 if (isCurrent()) set({ detail: { status: "error", table, error: error instanceof Error ? error.message : String(error) } });
