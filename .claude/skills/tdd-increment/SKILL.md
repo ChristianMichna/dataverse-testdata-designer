@@ -18,6 +18,9 @@ description: Build one feature slice of the Testdata Designer test-first, from a
 4. **Refactor** while green. Remove dead code (`npm run knip`).
 5. **Check everything:** `npm run check`. If a live environment is available, also
    `DATAVERSE_URL=… npm run test:contract:live`.
-6. **Review:** run the `architecture-reviewer` agent, and the `design-critic` agent if UI changed. Fix must-fix items.
+6. **Self-review:** run the `design-critic` agent if UI changed and fix its must-fix items.
 7. **Update docs:** architecture doc if ports or models changed, DESIGN.md if tokens or components changed.
 8. **Commit and open a PR** with a summary of behaviour, tests and anything still open.
+9. **Acceptance review:** spawn a fresh `code-reviewer` agent on the PR. The reviewer only reports. You, the
+   implementer, fix every must-fix and should-fix finding (or answer why not), push, and spawn another fresh
+   reviewer until it returns `VERDICT: ACCEPT`. The owner does not review PRs by hand.

@@ -40,6 +40,8 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
   internals. When the fake learns a new query, add a contract assertion so fake and live cannot drift apart.
 - UI tests use Testing Library with roles and visible German text, never CSS classes or test ids.
 - Use the `tdd-increment` skill for a new feature slice.
+- **PR acceptance:** every PR is accepted by a fresh `code-reviewer` agent instance, never by hand. The reviewer
+  only reports; the implementer fixes the findings and a new fresh reviewer checks again until it accepts.
 
 ## Product rules that must not be broken
 
