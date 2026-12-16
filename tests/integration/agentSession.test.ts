@@ -10,7 +10,7 @@ import { createPlanStore } from "../../src/app/planStore";
 import { createRunLogStore } from "../../src/app/runLogStore";
 import { createRunStore } from "../../src/app/runStore";
 import { createTableDetails } from "../../src/app/tableDetails";
-import type { InvocationHost } from "../../src/core/ports";
+import type { InvocationHost, SettingsStore } from "../../src/core/ports";
 import { memoryFiles } from "../support/memoryFiles";
 import { memorySettings } from "../support/memorySettings";
 
@@ -25,7 +25,7 @@ const plan = {
     edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
 };
 
-function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false) {
+function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false, saving: SettingsStore | null = null) {
     const client = createFakeDataverseClient();
     const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
     const runStore = createRunStore(writer, planStore, () => now);
@@ -39,8 +39,8 @@ function setup(launch: Record<string, unknown> | null, writer = createFakeDatave
         },
     };
     const { settings, values } = memorySettings();
-    const log = createRunLogStore({ settings, client, run: runStore });
-    const session = createAgentSession({ host, plan: planStore, run: runStore, log, client, now: () => now });
+    const log = createRunLogStore({ settings: saving ?? settings, client, run: runStore });
+    const session = createAgentSession({ host, plan: planStore, run: runStore, log, logWaitMs: 50, client, now: () => now });
     /** The answer goes back once the run is in the log, so it arrives a moment after the run ends. */
     const answered = () => expect.poll(() => answers.length).toBeGreaterThan(0);
     return { session, planStore, runStore, writer, answers, log, values, answered };
@@ -139,6 +139,15 @@ describe("an AI launches the tool", () => {
         expect(values.get("runLog")).toEqual([expect.objectContaining({ runId: runStore.getState().runId, created: 6 })]);
         // Nothing was saved yet when the run finished: the answer really waited for the save.
         expect(answeredWith).toEqual([undefined]);
+    });
+
+    it("answers the AI even when the run log cannot be saved in time", async () => {
+        const stuck: SettingsStore = { get: () => Promise.resolve(undefined), set: () => new Promise(() => undefined) };
+        const { session, runStore, answers } = setup({ action: "run", plan }, createFakeDataverseWriter(), false, stuck);
+        await session.getState().open();
+        await runStore.getState().start();
+        await expect.poll(() => answers.length).toBe(1);
+        expect(answers[0]).toMatchObject({ status: "success" });
     });
 
     it("answers describe and check in the window as well, in case the agent asked for a windowed run", async () => {

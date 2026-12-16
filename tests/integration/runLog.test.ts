@@ -9,7 +9,7 @@ import { createPlanStore } from "../../src/app/planStore";
 import { createRunLogStore } from "../../src/app/runLogStore";
 import { createRunStore } from "../../src/app/runStore";
 import { createTableDetails } from "../../src/app/tableDetails";
-import { recordLink, RUN_LOG_LIMIT } from "../../src/core/run";
+import { parseRunLog, recordLink, RUN_LOG_LIMIT } from "../../src/core/run";
 import { en } from "../../src/ui/i18n/en";
 import { memoryFiles } from "../support/memoryFiles";
 import { memorySettings } from "../support/memorySettings";
@@ -37,7 +37,7 @@ async function setup(initial: Record<string, unknown> = {}) {
 describe("run log", () => {
     it("is empty before the first run", async () => {
         const { log } = await setup();
-        expect(log.getState()).toMatchObject({ status: "ready", entries: [] });
+        expect(log.getState()).toMatchObject({ entries: [], saveError: null });
     });
 
     it("records a run: when, where and the records of each card with their names and links", async () => {
@@ -143,6 +143,85 @@ describe("run log", () => {
         await expect.poll(() => failing.getState().entries).toHaveLength(1);
         expect(failing.getState().saveError).toBe("disk full");
         expect(log.getState().entries).toHaveLength(1);
+    });
+
+    it("keeps the saved runs when they could not be read, and finds them again for the next save", async () => {
+        const first = await setup();
+        await first.plan.getState().addTable("contact");
+        await first.runPlan();
+        const saved = first.values.get("runLog");
+
+        const client = createFakeDataverseClient();
+        const writes: unknown[] = [];
+        let readable = false;
+        const settings = {
+            get: () => (readable ? Promise.resolve(saved) : Promise.reject(new Error("Settings are locked."))),
+            set: (_key: string, value: unknown) => {
+                writes.push(value);
+                return Promise.resolve();
+            },
+        };
+        const plan = createPlanStore(createTableDetails(client), memoryFiles().files, en.defaults);
+        const run = createRunStore(createFakeDataverseWriter(), plan, () => now);
+        const log = createRunLogStore({ settings, client, run });
+        await plan.getState().addTable("contact");
+
+        await run.getState().start();
+        await log.getState().flush();
+        expect(writes).toEqual([]);
+        expect(log.getState()).toMatchObject({ saveError: "Settings are locked." });
+        expect(log.getState().entries).toHaveLength(1);
+
+        readable = true;
+        await run.getState().start();
+        await log.getState().flush();
+        expect(writes).toHaveLength(1);
+        expect((writes[0] as Array<{ runId: string }>).map((e) => e.runId)).toEqual([
+            run.getState().runId,
+            ...log
+                .getState()
+                .entries.slice(1)
+                .map((e) => e.runId),
+        ]);
+        expect(log.getState().entries).toHaveLength(3);
+        expect(log.getState().saveError).toBeNull();
+    });
+
+    it("names the environment the run started in, even when the connection changes during the run", async () => {
+        const client = createFakeDataverseClient();
+        let current = { name: "Contoso DEV (Demo)", url: "https://contoso-dev.crm4.dynamics.com" };
+        client.getEnvironment = () => Promise.resolve(current);
+        const writer = createFakeDataverseWriter();
+        const { settings } = memorySettings();
+        const plan = createPlanStore(createTableDetails(client), memoryFiles().files, en.defaults);
+        const run = createRunStore(writer, plan, () => now);
+        const log = createRunLogStore({ settings, client, run });
+        await plan.getState().addTable("contact");
+        const release = writer.hold();
+        const running = run.getState().start();
+        await Promise.resolve();
+        current = { name: "Fabrikam PROD", url: "https://fabrikam.crm4.dynamics.com" };
+        release();
+        await running;
+        await log.getState().flush();
+        expect(log.getState().entries[0]?.environment?.name).toBe("Contoso DEV (Demo)");
+    });
+
+    it("reads back only what it can trust: complete entries once each, links only to web addresses", async () => {
+        const { plan, runPlan, log } = await setup();
+        await plan.getState().addTable("contact");
+        await runPlan();
+        const [good] = log.getState().entries;
+        if (!good) throw new Error("missing entry");
+        const stored = [
+            good,
+            good,
+            { ...good, runId: "OTHER", environment: { name: "Evil", url: "javascript:alert(1)" } },
+            { ...good, runId: "BROKEN", cards: [{ nodeId: "n1" }] },
+            { ...good, runId: "BADTIME", at: "yesterday" },
+        ];
+        expect(parseRunLog(stored).map((e) => e.runId)).toEqual([good.runId]);
+        expect(parseRunLog("nope")).toEqual([]);
     });
 
     it("links a record to its form in the environment", () => {

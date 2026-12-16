@@ -108,6 +108,8 @@ type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json => value !== null && typeof value === "object" && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === "string";
+/** Only web addresses become links, whatever the settings hold. */
+const isWebUrl = (value: unknown): value is string => isText(value) && URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isNullable = (check: (value: unknown) => boolean) => (value: unknown) => value === null || check(value);
 const isList = (check: (value: unknown) => boolean) => (value: unknown) => Array.isArray(value) && value.every(check);
@@ -120,7 +122,7 @@ const isEntry = (value: unknown): value is RunLogEntry =>
     hasShape(value, {
         runId: isText,
         at: (v) => isText(v) && !Number.isNaN(Date.parse(v)),
-        environment: isNullable((v) => hasShape(v, { name: isText, url: isText })),
+        environment: isNullable((v) => hasShape(v, { name: isText, url: isWebUrl })),
         outcome: (v) => v === "done" || v === "aborted" || v === "error",
         error: isNullable(isText),
         created: isCount,
@@ -140,9 +142,14 @@ const isEntry = (value: unknown): value is RunLogEntry =>
         ),
     });
 
-/** The entries of a stored log that are readable, at most RUN_LOG_LIMIT. Anything else, including a missing value, is an empty log. */
+/** The entries of a stored log that are readable and not repeated, at most RUN_LOG_LIMIT. Anything else, including a missing value, is an empty log. */
 export function parseRunLog(stored: unknown): RunLogEntry[] {
-    return Array.isArray(stored) ? stored.filter(isEntry).slice(0, RUN_LOG_LIMIT) : [];
+    return Array.isArray(stored)
+        ? stored
+              .filter(isEntry)
+              .reduce<RunLogEntry[]>((log, entry) => (log.some((e) => e.runId === entry.runId) ? log : [...log, entry]), [])
+              .slice(0, RUN_LOG_LIMIT)
+        : [];
 }
 
 /** The form of a record in the environment, as a link that opens in a browser. */

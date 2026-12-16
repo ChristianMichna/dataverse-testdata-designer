@@ -32,6 +32,8 @@ interface AgentSessionDeps {
     run: RunStore;
     /** The run is in the log before the AI gets its answer, because the answer closes the window. */
     log: RunLogStore;
+    /** Longest wait for the log before the AI is answered anyway; the answer matters more than the log. */
+    logWaitMs?: number;
     client: DataverseClient;
     now: () => Date;
 }
@@ -39,7 +41,7 @@ interface AgentSessionDeps {
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The props of App must stay the same for the life of the tool window: a second session would launch again. */
-export function createAgentSession({ host, plan, run, log, client, now }: AgentSessionDeps) {
+export function createAgentSession({ host, plan, run, log, logWaitMs = 5000, client, now }: AgentSessionDeps) {
     let opened = false;
 
     return createStore<AgentSessionState>()((set, get) => {
@@ -67,10 +69,8 @@ export function createAgentSession({ host, plan, run, log, client, now }: AgentS
                     return;
                 }
                 const finished = runAnswer({ scenario: ran.scenario, tables: ran.tables, runId, result, created: records, failures, error });
-                void log
-                    .getState()
-                    .flush()
-                    .then(() => answer(finished));
+                const timeout = new Promise<void>((resolve) => setTimeout(resolve, logWaitMs));
+                void Promise.race([log.getState().flush(), timeout]).then(() => answer(finished));
             });
         }
 

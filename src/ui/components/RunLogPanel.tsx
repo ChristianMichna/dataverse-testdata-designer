@@ -30,7 +30,7 @@ export function RunLogPanel({ log, tableName }: RunLogPanelProps) {
                     {m.runLog.saveFailed(saveError)}
                 </p>
             )}
-            <ul className="runlog" aria-label={m.runLog.listLabel}>
+            <ul className="runlog" role="list" aria-label={m.runLog.listLabel}>
                 {entries.map((entry, index) => {
                     const open = toggled[entry.runId] ?? index === 0;
                     return (
@@ -47,14 +47,19 @@ export function RunLogPanel({ log, tableName }: RunLogPanelProps) {
 
 function RunLogHead({ entry, open, onToggle }: { entry: RunLogEntry; open: boolean; onToggle: () => void }) {
     const m = useMessages().runLog;
-    const counts = [m.created(entry.created), ...(entry.failed > 0 ? [m.failed(entry.failed)] : []), ...(entry.skipped > 0 ? [m.skipped(entry.skipped)] : [])];
+    const problems = [...(entry.failed > 0 ? [m.failed(entry.failed)] : []), ...(entry.skipped > 0 ? [m.skipped(entry.skipped)] : [])];
     return (
         <button type="button" className="runlog-head" aria-expanded={open} onClick={onToggle}>
             <span className="runlog-id">{m.title(entry.runId)}</span>
             <span>{m.time(new Date(entry.at))}</span>
             <span>{entry.environment?.name ?? m.unknownEnvironment}</span>
-            <span>{counts.join(" · ")}</span>
-            {entry.outcome !== "done" && <span className="runlog-outcome">{m.outcomes[entry.outcome]}</span>}
+            <span>{m.created(entry.created)}</span>
+            {(problems.length > 0 || entry.outcome !== "done") && (
+                <span className="runlog-trouble">
+                    <Icon name="alert" size={14} />
+                    {[...(entry.outcome === "done" ? [] : [m.outcomes[entry.outcome]]), ...problems].join(" · ")}
+                </span>
+            )}
         </button>
     );
 }
@@ -69,14 +74,15 @@ function RunLogBody({ entry, tableName }: { entry: RunLogEntry; tableName: (tabl
     return (
         <div className="runlog-body">
             {entry.error && (
-                <p role="alert" className="runlog-note">
+                <p role="status" className="runlog-note">
+                    <Icon name="alert" size={14} />
                     {m.interrupted(entry.error)}
                 </p>
             )}
             {failures.length > 0 && (
-                <ul className="problems" aria-label={messages.run.failuresLabel}>
+                <ul className="problems" role="list" aria-label={messages.run.failuresLabel}>
                     {failures.map(({ key, text, failure }) => (
-                        <li key={key} className="problem">
+                        <li key={key} className="problem static">
                             <Icon name="alert" size={14} />
                             <span>
                                 <span className="problem-card">{text}</span>
@@ -94,7 +100,7 @@ function RunLogBody({ entry, tableName }: { entry: RunLogEntry; tableName: (tabl
                             {labels[card.nodeId] ?? card.table} <span className="count">{card.createdCount}</span>
                             {card.status && <span className="runlog-status">{m.status(card.status)}</span>}
                         </h3>
-                        <ul aria-label={labels[card.nodeId] ?? card.table}>
+                        <ul role="list" aria-label={labels[card.nodeId] ?? card.table}>
                             {card.created.map((record) => {
                                 const name = record.name ?? `${labels[card.nodeId] ?? card.table} ${String(record.number)}`;
                                 return (
