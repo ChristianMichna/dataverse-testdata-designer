@@ -1,6 +1,7 @@
 import { useStore } from "zustand";
 import { tableCounts, visibleTables, type ExplorerStore } from "../../app/explorerStore";
 import type { TableSummary } from "../../core/metadata";
+import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
 
 function iconFor(table: TableSummary) {
@@ -13,55 +14,56 @@ function iconFor(table: TableSummary) {
 export const TABLE_DRAG_TYPE = "application/x-tdg-table";
 
 export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table: string) => void }) {
+    const m = useMessages().explorer;
     const state = useStore(store);
     const tables = visibleTables(state);
     const counts = tableCounts(state.catalog);
 
     return (
-        <aside className="explorer" aria-label="Tabellen-Explorer">
+        <aside className="explorer" aria-label={m.label}>
             <div className="explorer-head">
-                <h2 className="label">Tabellen</h2>
+                <h2 className="label">{m.heading}</h2>
                 <label className="search">
                     <Icon name="search" size={15} />
                     <input
                         type="search"
-                        aria-label="Tabelle suchen"
-                        placeholder="Tabelle suchen"
+                        aria-label={m.searchLabel}
+                        placeholder={m.searchLabel}
                         value={state.query}
                         onChange={(e) => state.setQuery(e.target.value)}
                     />
                 </label>
                 <div className="chips">
                     <button type="button" className="chip" aria-pressed={state.filter === "all"} onClick={() => state.setFilter("all")}>
-                        Alle <span className="count">{counts.all}</span>
+                        {m.filterAll} <span className="count">{counts.all}</span>
                     </button>
                     <button type="button" className="chip" aria-pressed={state.filter === "custom"} onClick={() => state.setFilter("custom")}>
-                        Eigene <span className="count">{counts.custom}</span>
+                        {m.filterCustom} <span className="count">{counts.custom}</span>
                     </button>
                 </div>
             </div>
 
-            {state.status === "loading" && <p className="explorer-note">Metadaten werden geladen …</p>}
+            {state.status === "loading" && <p className="explorer-note">{m.loading}</p>}
             {state.status === "disconnected" && (
                 <div className="explorer-note" role="status">
-                    <p>Keine Verbindung ausgewählt. Wähle in der ToolBox eine Dataverse-Verbindung und lade dann neu.</p>
+                    <p>{m.disconnected}</p>
                     <button type="button" className="btn" onClick={() => void state.load()}>
-                        Erneut laden
+                        {m.reload}
                     </button>
                 </div>
             )}
             {state.status === "error" && (
                 <div className="explorer-note" role="alert">
-                    <p>Die Tabellen konnten nicht geladen werden.</p>
+                    <p>{m.loadFailed}</p>
                     <p className="note-detail">{state.error}</p>
                     <button type="button" className="btn" onClick={() => void state.load()}>
-                        Erneut laden
+                        {m.reload}
                     </button>
                 </div>
             )}
             {state.status === "ready" && (
                 <>
-                    <ul className="tables" aria-label="Tabellen">
+                    <ul className="tables" aria-label={m.listLabel}>
                         {tables.map((t) => (
                             <li
                                 key={t.logicalName}
@@ -86,8 +88,8 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                                 <button
                                     type="button"
                                     className="add"
-                                    aria-label={`${t.displayName} zur Fläche hinzufügen`}
-                                    title="Zur Fläche hinzufügen"
+                                    aria-label={m.addToCanvas(t.displayName)}
+                                    title={m.addTitle}
                                     onClick={() => onAdd(t.logicalName)}
                                 >
                                     <Icon name="plus" size={14} />
@@ -95,7 +97,7 @@ export function Explorer({ store, onAdd }: { store: ExplorerStore; onAdd: (table
                             </li>
                         ))}
                     </ul>
-                    {tables.length === 0 && <p className="explorer-note">Keine Tabelle passt zu „{state.query.trim()}“.</p>}
+                    {tables.length === 0 && <p className="explorer-note">{m.noMatch(state.query.trim())}</p>}
                 </>
             )}
         </aside>

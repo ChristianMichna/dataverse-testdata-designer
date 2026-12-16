@@ -24,6 +24,7 @@ async function setup(openWith: string | null = null) {
             client={createFakeDataverseClient()}
             writer={createFakeDataverseWriter()}
             hostMode="light"
+            locale="de"
             files={files}
             clipboard={memoryClipboard().clipboard}
         />,

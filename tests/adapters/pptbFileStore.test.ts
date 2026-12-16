@@ -15,7 +15,7 @@ function host(selected: string | null) {
             return Promise.resolve('{"format":"tdg-collection"}');
         },
     };
-    return { files: createPptbFileStore(fileSystem), read };
+    return { files: createPptbFileStore(fileSystem, { collectionType: "Testdata collection", importTitle: "Import collection" }), read };
 }
 
 describe("PPTB file store", () => {

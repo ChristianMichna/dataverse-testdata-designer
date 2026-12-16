@@ -95,7 +95,15 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function createPlanStore(details: TableDetails, files: FileStore) {
+/** What a plan is called until the user names it. The UI passes them in the user's language. */
+export interface PlanDefaults {
+    collection: string;
+    scenario: string;
+}
+
+const ENGLISH_DEFAULTS: PlanDefaults = { collection: "New collection", scenario: "Scenario 1" };
+
+export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults = ENGLISH_DEFAULTS) {
     return createStore<PlanState>()((set, get) => {
         async function loadTables(tables: readonly string[]): Promise<void> {
             const missing = [...new Set(tables)].filter((t) => !(t in get().tables));
@@ -131,8 +139,8 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
         }
 
         return {
-            name: "Neue Collection",
-            scenario: emptyScenario(),
+            name: defaults.collection,
+            scenario: emptyScenario(defaults.scenario),
             otherScenarios: [],
             selected: null,
             tables: {},
@@ -140,7 +148,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
             problem: null,
             seed: randomSeed(),
             rename(name) {
-                set({ name: name.trim() || "Neue Collection" });
+                set({ name: name.trim() || defaults.collection });
             },
             async addTable(table, position) {
                 const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario));
@@ -205,7 +213,7 @@ export function createPlanStore(details: TableDetails, files: FileStore) {
                     fail(parsed.error, parsed.detail);
                     return;
                 }
-                const [scenario = emptyScenario(), ...otherScenarios] = parsed.collection.scenarios;
+                const [scenario = emptyScenario(defaults.scenario), ...otherScenarios] = parsed.collection.scenarios;
                 set({ name: parsed.collection.name, scenario, otherScenarios, selected: null, problem: null });
                 await loadTables(scenario.nodes.map((n) => n.table));
             },

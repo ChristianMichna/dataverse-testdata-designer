@@ -4,6 +4,7 @@ import type { PlanStore } from "../../app/planStore";
 import { previewRun, type GeneratedValue } from "../../core/generate";
 import type { ColumnInfo } from "../../core/metadata";
 import { recordTotals } from "../../core/plan";
+import { useMessages } from "../i18n/useMessages";
 
 /** Large cards show only their first records; the run creates all of them. */
 const SHOWN_RECORDS = 100;
@@ -16,6 +17,7 @@ interface PreviewPanelProps {
 
 /** The data preview tab: the records the selected card would create, computed without Dataverse. */
 export function PreviewPanel({ plan, labels }: PreviewPanelProps) {
+    const m = useMessages().preview;
     const scenario = useStore(plan, (s) => s.scenario);
     const tables = useStore(plan, (s) => s.tables);
     const seed = useStore(plan, (s) => s.seed);
@@ -25,7 +27,7 @@ export function PreviewPanel({ plan, labels }: PreviewPanelProps) {
 
     const node = scenario.nodes.find((n) => n.id === selected);
     const detail = node && tables[node.table];
-    if (!node || !detail) return <p className="dock-note">Wähle eine Karte, um ihre Datensätze zu sehen.</p>;
+    if (!node || !detail) return <p className="dock-note">{m.pickCard}</p>;
 
     const records = preview.records.filter((r) => r.nodeId === node.id);
     const total = recordTotals(scenario).get(node.id) ?? 0;
@@ -36,18 +38,14 @@ export function PreviewPanel({ plan, labels }: PreviewPanelProps) {
     return (
         <>
             <div className="dock-filters">
-                <span className="preview-run">Lauf-ID {preview.runId}</span>
+                <span className="preview-run">{m.runId(preview.runId)}</span>
                 <button type="button" className="btn" onClick={() => plan.getState().reseed()}>
-                    Neu würfeln
+                    {m.reroll}
                 </button>
-                {total > records.length && (
-                    <span className="preview-limit">
-                        Zeigt {records.length} von {total} Datensätzen.
-                    </span>
-                )}
+                {total > records.length && <span className="preview-limit">{m.showing(records.length, total)}</span>}
             </div>
             <div className="fields-scroll">
-                <table className="fields" aria-label={`Vorschau von ${label}`}>
+                <table className="fields" aria-label={m.tableLabel(label)}>
                     <thead>
                         <tr>
                             <th scope="col">#</th>

@@ -13,7 +13,16 @@ import { memoryClipboard } from "../support/memoryClipboard";
 
 async function setup(client: DataverseClient = createFakeDataverseClient()) {
     const user = userEvent.setup();
-    render(<App client={client} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} clipboard={memoryClipboard().clipboard} />);
+    render(
+        <App
+            client={client}
+            writer={createFakeDataverseWriter()}
+            hostMode="light"
+            locale="de"
+            files={memoryFiles().files}
+            clipboard={memoryClipboard().clipboard}
+        />,
+    );
     await screen.findByRole("list", { name: "Tabellen" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
     const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });

@@ -5,6 +5,7 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import { cardLabels } from "../cardLabels";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
+import { useMessages } from "../i18n/useMessages";
 import { TableCard, type TableCardNode } from "./TableCard";
 
 const nodeTypes = { table: TableCard };
@@ -15,6 +16,7 @@ interface CanvasProps {
 }
 
 function Flow({ store, displayName }: CanvasProps) {
+    const m = useMessages().canvas;
     const scenario = useStore(store, (s) => s.scenario);
     const selected = useStore(store, (s) => s.selected);
     const tables = useStore(store, (s) => s.tables);
@@ -95,15 +97,16 @@ function Flow({ store, displayName }: CanvasProps) {
             maxZoom={1.5}
         >
             <Background variant={BackgroundVariant.Lines} gap={24} />
-            {scenario.nodes.length === 0 && <p className="stage-empty">Zieh eine Tabelle aus der Liste hierher oder nutze „+“ neben ihrem Namen.</p>}
+            {scenario.nodes.length === 0 && <p className="stage-empty">{m.empty}</p>}
         </ReactFlow>
     );
 }
 
 /** The plan canvas: cards for tables, edges for lookups. */
 export function Canvas(props: CanvasProps) {
+    const m = useMessages().canvas;
     return (
-        <main className="stage" aria-label="Plan">
+        <main className="stage" aria-label={m.label}>
             <ReactFlowProvider>
                 <Flow {...props} />
             </ReactFlowProvider>

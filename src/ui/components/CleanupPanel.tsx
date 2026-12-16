@@ -4,6 +4,7 @@ import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import { cleanupQueries } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
+import { useMessages } from "../i18n/useMessages";
 
 interface CleanupPanelProps {
     plan: PlanStore;
@@ -13,10 +14,11 @@ interface CleanupPanelProps {
 }
 
 /**
- * The Aufräumen tab: one FetchXML per table for a D365 bulk-delete job, in the order the jobs
+ * The cleanup tab: one FetchXML per table for a D365 bulk-delete job, in the order the jobs
  * should run. The tool never deletes anything itself.
  */
 export function CleanupPanel({ plan, run, clipboard, tableName }: CleanupPanelProps) {
+    const m = useMessages().cleanup;
     const scenario = useStore(plan, (s) => s.scenario);
     const tables = useStore(plan, (s) => s.tables);
     const lastRunId = useStore(run, (s) => s.runId);
@@ -24,7 +26,7 @@ export function CleanupPanel({ plan, run, clipboard, tableName }: CleanupPanelPr
     const [allRuns, setAllRuns] = useState(false);
     /** The query last copied, or the one whose copy failed. */
     const [copy, setCopy] = useState<{ fetchXml: string; ok: boolean } | null>(null);
-    if (scenario.nodes.length === 0 && !ran) return <p className="dock-note">Noch keine Karten auf der Fläche.</p>;
+    if (scenario.nodes.length === 0 && !ran) return <p className="dock-note">{m.noCards}</p>;
 
     // The last run is cleaned up with the plan it ran, even when the plan has changed since.
     const queries = !allRuns && ran && lastRunId ? cleanupQueries(ran.scenario, ran.tables, lastRunId) : cleanupQueries(scenario, tables, null);
@@ -34,26 +36,26 @@ export function CleanupPanel({ plan, run, clipboard, tableName }: CleanupPanelPr
             () => setCopy({ fetchXml, ok: false }),
         );
     };
-    const copyLabel = (fetchXml: string) => (copy?.fetchXml !== fetchXml ? "Kopieren" : copy.ok ? "Kopiert" : "Kopieren fehlgeschlagen");
+    const copyLabel = (fetchXml: string) => (copy?.fetchXml !== fetchXml ? m.copy : copy.ok ? m.copied : m.copyFailed);
 
     return (
         <>
             <div className="dock-filters">
-                <span>Ein Massenlöschauftrag je Tabelle, in dieser Reihenfolge.</span>
+                <span>{m.intro}</span>
                 {lastRunId && (
-                    <div className="cleanup-scope" role="radiogroup" aria-label="Welche Datensätze">
+                    <div className="cleanup-scope" role="radiogroup" aria-label={m.scopeLabel}>
                         <label>
                             <input type="radio" name="cleanup-scope" checked={!allRuns} onChange={() => setAllRuns(false)} />
-                            Letzter Lauf {lastRunId}
+                            {m.lastRun(lastRunId)}
                         </label>
                         <label>
                             <input type="radio" name="cleanup-scope" checked={allRuns} onChange={() => setAllRuns(true)} />
-                            Alle Läufe
+                            {m.allRuns}
                         </label>
                     </div>
                 )}
             </div>
-            <ol className="cleanup-steps fields-scroll" aria-label="Löschreihenfolge">
+            <ol className="cleanup-steps fields-scroll" aria-label={m.orderLabel}>
                 {queries.map((q, index) => (
                     <li key={q.table}>
                         <div className="cleanup-head">
@@ -63,12 +65,7 @@ export function CleanupPanel({ plan, run, clipboard, tableName }: CleanupPanelPr
                             <code>
                                 {q.table} · {q.column}
                             </code>
-                            <button
-                                type="button"
-                                className="btn"
-                                aria-label={`FetchXML für ${tableName(q.table)} kopieren`}
-                                onClick={() => copyQuery(q.fetchXml)}
-                            >
+                            <button type="button" className="btn" aria-label={m.copyQuery(tableName(q.table))} onClick={() => copyQuery(q.fetchXml)}>
                                 {copyLabel(q.fetchXml)}
                             </button>
                         </div>

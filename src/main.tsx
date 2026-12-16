@@ -17,20 +17,24 @@ import { createPptbDataverseClient, createPptbDataverseWriter, hasPptbHost, pptb
 import { createPptbClipboard } from "./adapters/pptb/pptbClipboard";
 import { createPptbFileStore } from "./adapters/pptb/pptbFileStore";
 import { App } from "./ui/App";
+import { CATALOGS, resolveLocale } from "./ui/i18n";
 
 /** Inside PPTB the host connection is used; elsewhere (npm run dev) the demo environment. */
 async function start() {
+    // The system language, English when the tool does not speak it. In PPTB the web view follows the host's language.
+    const locale = resolveLocale(navigator.languages);
+    document.documentElement.lang = locale;
     const inPptb = hasPptbHost();
     const client = inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient();
     const writer = inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter();
-    const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem) : createBrowserFileStore();
+    const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem, CATALOGS[locale].fileDialogs) : createBrowserFileStore();
     const clipboard = inPptb ? createPptbClipboard(window.toolboxAPI.utils) : createBrowserClipboard();
     const hostMode = await pptbThemeMode();
     const root = document.getElementById("root");
     if (!root) throw new Error("#root missing in index.html");
     createRoot(root).render(
         <StrictMode>
-            <App client={client} writer={writer} files={files} clipboard={clipboard} hostMode={hostMode} />
+            <App client={client} writer={writer} files={files} clipboard={clipboard} hostMode={hostMode} locale={locale} />
         </StrictMode>,
     );
 }

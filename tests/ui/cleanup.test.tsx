@@ -15,7 +15,14 @@ async function setup() {
     const user = userEvent.setup();
     const { clipboard, copied } = memoryClipboard();
     render(
-        <App client={createFakeDataverseClient()} writer={createFakeDataverseWriter()} hostMode="light" files={memoryFiles().files} clipboard={clipboard} />,
+        <App
+            client={createFakeDataverseClient()}
+            writer={createFakeDataverseWriter()}
+            hostMode="light"
+            locale="de"
+            files={memoryFiles().files}
+            clipboard={clipboard}
+        />,
     );
     await screen.findByRole("list", { name: "Tabellen" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
