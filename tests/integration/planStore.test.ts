@@ -241,4 +241,18 @@ describe("plan store", () => {
         await store.getState().loadPlan("Neu", { id: "s1", name: "S", nodes: [], edges: [] });
         expect(store.getState().shownLookups).toEqual({});
     });
+
+    it("takes a column the environment does not know off a card, even without metadata", async () => {
+        const { store } = setup();
+        await store.getState().addTable("contact");
+        const node = store.getState().scenario.nodes[0];
+        if (!node) throw new Error("no card");
+        await store.getState().loadPlan("Alt", {
+            ...store.getState().scenario,
+            nodes: [{ ...node, fields: { new_altfeld: { kind: "generated" }, lastname: { kind: "fixed", value: "Müller" } } }],
+        });
+        store.getState().setField("n1", "new_altfeld", null);
+        expect(store.getState().scenario.nodes[0]?.fields).toEqual({ lastname: { kind: "fixed", value: "Müller" } });
+        expect(store.getState().problem).toBeNull();
+    });
 });

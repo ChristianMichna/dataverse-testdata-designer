@@ -9,6 +9,8 @@ interface FieldValueProps {
     column: ColumnInfo;
     setting: FieldSetting | undefined;
     onChange: (setting: FieldSetting | null) => void;
+    /** Classes of the input; the places where it is used (fields tab, card) set its size. */
+    className?: string;
 }
 
 /** The choices of a yes/no or choice column; empty for every other column. */
@@ -37,11 +39,11 @@ function noValueText(column: ColumnInfo, m: Messages["fieldValue"]): string {
  * The value of one column for every record of a card. Empty means automatic for required
  * columns and empty otherwise. Text with {n} becomes a pattern, e.g. "Müller {n}".
  */
-export function FieldValue({ column, setting, onChange }: FieldValueProps) {
+export function FieldValue({ column, setting, onChange, className = "field-input" }: FieldValueProps) {
     const m = useMessages().fieldValue;
     const kind = editableKind(column);
     const label = m.valueFor(column.displayName);
-    const placeholder = isRequired(column) ? m.automatic : m.empty;
+    const placeholder = isRequired(column) || setting?.kind === "generated" ? m.automatic : m.empty;
     const current = setting === undefined || setting.kind === "generated" ? "" : setting.kind === "pattern" ? setting.pattern : String(setting.value);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
 
@@ -51,7 +53,7 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
         case "text":
             return (
                 <DraftInput
-                    className="field-input"
+                    className={className}
                     aria-label={label}
                     placeholder={placeholder}
                     value={current}
@@ -66,7 +68,7 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
             return (
                 <DraftInput
                     type="number"
-                    className="field-input"
+                    className={className}
                     aria-label={label}
                     placeholder={placeholder}
                     value={current}
@@ -78,8 +80,9 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
             return (
                 <DraftInput
                     type={dateOnly ? "date" : "datetime-local"}
-                    className="field-input"
+                    className={className}
                     aria-label={label}
+                    title={placeholder}
                     value={current}
                     onCommit={(text) => (text === "" ? onChange(null) : fixed(text))}
                 />
@@ -90,7 +93,7 @@ export function FieldValue({ column, setting, onChange }: FieldValueProps) {
             const options = optionsOf(column);
             return (
                 <Select
-                    className="field-input"
+                    className={className}
                     label={label}
                     value={current}
                     options={[{ value: "", label: placeholder }, ...options]}

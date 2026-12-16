@@ -75,6 +75,13 @@ export function setField(scenario: Scenario, nodeId: string, column: ColumnInfo,
     return { ok: true, scenario: updateNode(scenario, nodeId, { fields: { ...node.fields, [column.logicalName]: setting } }) };
 }
 
+/** Takes a column off a card, also one the environment does not know (a plan from another environment). */
+export function clearField(scenario: Scenario, nodeId: string, column: string): Scenario {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return scenario;
+    return updateNode(scenario, nodeId, { fields: Object.fromEntries(Object.entries(node.fields).filter(([name]) => name !== column)) });
+}
+
 /** Sets the status a card's records end in; null keeps the status of a new record. */
 export function setStatus(scenario: Scenario, nodeId: string, status: TargetStatus | null, columns: readonly ColumnInfo[]): CommandResult {
     if (!scenario.nodes.some((n) => n.id === nodeId)) return { ok: false, error: "unknown-node" };

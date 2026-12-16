@@ -6,6 +6,7 @@ import { createStore } from "zustand/vanilla";
 import type { TableDetail } from "../core/metadata";
 import {
     addNode,
+    clearField,
     connect,
     connectFirstFree,
     createCollection,
@@ -228,6 +229,11 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 change(disconnect(get().scenario, from, column));
             },
             setField(nodeId, column, setting) {
+                // Taking a column off the card needs no metadata; this also removes columns the environment does not know.
+                if (setting === null) {
+                    change(clearField(get().scenario, nodeId, column));
+                    return;
+                }
                 applyWithTable(nodeId, (scenario, table) => {
                     const info = table.columns.find((c) => c.logicalName === column);
                     return info ? setField(scenario, nodeId, info, setting) : { ok: false, error: "not-editable" };

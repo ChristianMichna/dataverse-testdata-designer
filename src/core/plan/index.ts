@@ -1,6 +1,7 @@
 export { createCollection, parseCollection, serializeCollection, type ImportError } from "./collection";
 export {
     addNode,
+    clearField,
     connect,
     connectFirstFree,
     disconnect,

@@ -75,6 +75,8 @@ function Flow({ store, displayName }: CanvasProps) {
             onNodeDragStop={(_, node) => state.move(node.id, node.position)}
             onNodeClick={(_, node) => state.select(node.id)}
             onPaneClick={() => state.select(null)}
+            // While a connection is dragged, ports that cannot take it (wrong table, cycle) refuse the drop.
+            isValidConnection={(c) => (c.sourceHandle && c.sourceHandle !== "out" ? state.canConnect(c.source, c.sourceHandle, c.target) : true)}
             onConnect={(c) => {
                 if (c.sourceHandle && c.sourceHandle !== "out") state.connect(c.source, c.sourceHandle, c.target);
                 else state.connectAny(c.source, c.target);
