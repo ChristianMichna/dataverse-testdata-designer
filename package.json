@@ -29,7 +29,7 @@
         "dynamics365"
     ],
     "engines": {
-        "node": ">=20.12.0"
+        "node": ">=22"
     },
     "scripts": {
         "dev": "vite",
@@ -51,7 +51,8 @@
         "check": "npm run typecheck && npm run lint && npm run lint:styles && npm run format:check && npm run knip && npm test && npm run build && npm run validate:branch",
         "skills:install": "npx --yes skills install --no-telemetry --agent claude-code",
         "design:scan": "npx --yes impeccable detect src",
-        "prepare": "lefthook install || true"
+        "prepare": "lefthook install || true",
+        "audit:prod": "npm audit --omit=dev --audit-level=high"
     },
     "files": [
         "dist",

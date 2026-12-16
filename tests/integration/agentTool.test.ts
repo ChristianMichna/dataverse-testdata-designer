@@ -46,6 +46,26 @@ describe("check", () => {
         expect(answer).toEqual({ status: "error", error: expect.stringContaining("plan.nodes[0].table") as string });
     });
 
+    it("tells the AI which card is too big, since counts multiply along lookups", async () => {
+        const big = {
+            nodes: [
+                { table: "contact", count: 1000 },
+                { table: "new_anfrage", count: 1000 },
+            ],
+            edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
+        };
+        const answer = await run({ action: "check", plan: big });
+        expect(answer).toMatchObject({
+            status: "success",
+            result: { ok: false, problems: [{ node: "n2", code: "too-many-records", message: expect.stringContaining("10000") as string }] },
+        });
+    });
+
+    it("answers a table name that is no logical name like a table that does not exist", async () => {
+        const answer = await run({ action: "check", plan: { nodes: [{ table: "contact')?$top=1&x='" }] } });
+        expect(answer).toMatchObject({ status: "error", error: expect.stringContaining("logical name") as string });
+    });
+
     it("refuses a plan with more tables than one call checks", async () => {
         const tables = Array.from({ length: 13 }, (_, i) => ({ table: `new_t${String(i)}` }));
         const answer = await run({ action: "check", plan: { nodes: tables } });

@@ -134,6 +134,9 @@ describe("collection file", () => {
         expect(broken((c) => (edges(c)[0]!.column = "a/b"))).toEqual(
             invalid("collection.scenarios[0].edges[0].column must be a column logical name (letters, digits and _)"),
         );
+        expect(broken((c) => (edges(c)[0]!.targetTable = "contact?x"))).toEqual(
+            invalid("collection.scenarios[0].edges[0].targetTable must be a table logical name (letters, digits and _)"),
+        );
         expect(broken((c) => (edges(c)[0]!.to = "n9"))).toEqual(invalid('collection.scenarios[0].edges[0] points to the unknown node "n9"'));
         expect(broken((c) => (edges(c)[1]!.column = "new_kundeid"))).toEqual(invalid("collection.scenarios[0].edges binds a lookup column twice"));
         expect(broken((c) => (nodes(c)[2]!.fields = { new_name: { kind: "random" } }))).toEqual(
