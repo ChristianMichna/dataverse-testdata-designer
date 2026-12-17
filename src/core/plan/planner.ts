@@ -4,40 +4,22 @@
  * rules (no cycles), as every command and the collection reader guarantee.
  */
 import type { Scenario } from "./model";
+import { planStructure } from "./structure";
 
 export interface PlanStep {
     nodeId: string;
     table: string;
-    /** Records of this card in the whole run: its count, times the parent's total for a per-parent lookup. */
+    /** Records of this card in the whole run: its count, times the totals of the parents it is created for each of. */
     total: number;
 }
 
-const isExistingIn = (scenario: Scenario, nodeId: string) => scenario.nodes.some((n) => n.id === nodeId && n.existing);
-
 /**
- * Records per card in the whole run: its count, times the parent's total for a per-parent lookup.
+ * Records per card in the whole run: its count, times the totals of the parents it is created for each of (one parent:
+ * the product; several: every combination that agrees where the parents share an ancestor, see structure.ts).
  * The plan's scale factor multiplies the cards that have no such parent, so a chain grows evenly.
  */
 export function recordTotals(scenario: Scenario): Map<string, number> {
-    const totals = new Map<string, number>();
-    const totalOf = (nodeId: string): number => {
-        const known = totals.get(nodeId);
-        if (known !== undefined) return known;
-        const node = scenario.nodes.find((n) => n.id === nodeId);
-        // An existing record is one record for the cards that point to it, however often it is used; the scale factor leaves it alone.
-        if (node?.existing) {
-            totals.set(nodeId, 1);
-            return 1;
-        }
-        const count = node?.count ?? 0;
-        // Records per existing record are not "per parent": there is only one, so such a card counts as a root and the factor applies.
-        const perParent = scenario.edges.find((e) => e.from === nodeId && e.mode === "perParent" && !isExistingIn(scenario, e.to));
-        const result = perParent ? count * totalOf(perParent.to) : count * (scenario.scale ?? 1);
-        totals.set(nodeId, result);
-        return result;
-    };
-    for (const node of scenario.nodes) totalOf(node.id);
-    return totals;
+    return planStructure(scenario).totals;
 }
 
 /** Records the whole run creates; a card for an existing record creates none. */

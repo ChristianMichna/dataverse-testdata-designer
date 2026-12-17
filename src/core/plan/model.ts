@@ -14,7 +14,7 @@ export interface PlanNode {
     table: string;
     /** Name shown on the card when the same table appears more than once, e.g. "Vermittler". */
     alias: string | null;
-    /** Records to create: in total, or per parent record when the node has a perParent edge. */
+    /** Records to create: in total, or per parent record (or per combination of parent records) when the node has perParent edges. */
     count: number;
     position: Position;
     /** Values the user chose per column. Columns without an entry are generated when required, else left out of the record. */
@@ -94,8 +94,10 @@ export interface TargetStatus {
 
 /**
  * An edge points from the record holding the lookup (`from`) to the record it refers to (`to`).
- * perParent: `from` records are created for each `to` record. assign: `to` records are handed out
- * to the `from` records in turn, without changing the count.
+ * perParent ("for each"): `from` records are created for each `to` record. A card may have several such edges: every
+ * combination of the parents' records is created, as far as the parents agree on the ancestors they share (see
+ * structure.ts). assign ("spread"): `to` records are handed out to the `from` records in turn, without changing the count.
+ * Files written before several "for each" lookups were possible have at most one per card and read as before.
  */
 export interface PlanEdge {
     id: string;
@@ -139,6 +141,7 @@ export type PlanError =
     | "self-reference"
     | "cycle"
     | "no-free-lookup"
+    | "not-bound"
     | "not-editable"
     | "invalid-value"
     | "invalid-status"

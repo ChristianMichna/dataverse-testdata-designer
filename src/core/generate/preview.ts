@@ -11,11 +11,12 @@ import {
     fitsColumn,
     prefixColumn,
     PREFIX_LENGTH,
-    recordTotals,
+    planStructure,
     RUN_ID_LENGTH,
     runPrefix,
     type PatternReference,
     type PlanNode,
+    type PlanStructure,
     type Scenario,
 } from "../plan";
 import { settingValue } from "./setting";
@@ -66,7 +67,7 @@ function cardRecords(
     node: PlanNode,
     detail: TableDetail,
     total: number,
-    totals: Map<string, number>,
+    structure: PlanStructure,
     runId: string,
     options: PreviewOptions,
     /** The records of the cards created before this one, by card id and record number: where a pattern finds its parent's values. */
@@ -81,19 +82,9 @@ function cardRecords(
 
     return Array.from({ length: Math.min(total, options.maxPerCard ?? total) }, (_, index): PreviewRecord => {
         const number = index + 1;
-        const links = Object.fromEntries(
-            edges.map((e) => {
-                // Per parent: the first `count` records belong to parent 1, the next to parent 2, …
-                // Assigned: records of the other card are handed out in turn.
-                // An existing record is the only one there is, whatever the mode.
-                const parent = scenario.nodes.find((n) => n.id === e.to)?.existing
-                    ? 0
-                    : e.mode === "perParent"
-                      ? Math.floor(index / node.count)
-                      : index % (totals.get(e.to) ?? 1);
-                return [e.column, { nodeId: e.to, number: parent + 1 }];
-            }),
-        );
+        // The structure knows which record of the other card each record points to: for each parent record or
+        // combination of parent records (the first records belong to the first one), or handed out in turn.
+        const links = Object.fromEntries(edges.map((e) => [e.column, { nodeId: e.to, number: structure.parentNumber(e, number) }]));
         // The parent's value as designed: its run prefix is left off, because the record carries its own.
         const reference = ({ lookup, column }: PatternReference) => {
             const parent = links[lookup];
@@ -123,14 +114,14 @@ export function previewRun(
     options: PreviewOptions,
 ): { runId: string; records: PreviewRecord[] } {
     const runId = createRunId(options.seed);
-    const totals = recordTotals(scenario);
+    const structure = planStructure(scenario);
     const made = new Map<string, PreviewRecord>();
     const records = buildPlan(scenario)
         .flat()
         .flatMap((step) => {
             const node = scenario.nodes.find((n) => n.id === step.nodeId);
             const detail = tables[step.table];
-            const created = node && detail ? cardRecords(scenario, node, detail, step.total, totals, runId, options, made) : [];
+            const created = node && detail ? cardRecords(scenario, node, detail, step.total, structure, runId, options, made) : [];
             for (const record of created) made.set(recordKey(record), record);
             return created;
         });

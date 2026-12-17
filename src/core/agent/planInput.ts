@@ -56,16 +56,20 @@ function completeNodes(nodes: readonly unknown[]): { nodes: unknown[]; placed: S
     return { nodes: completed, placed };
 }
 
-/** The first lookup of a card says how many records per parent, further ones hand records out, as on the canvas. */
+/**
+ * The first lookup of a card (to a card that creates records) says how many records per parent, further ones hand records out,
+ * as on the canvas. An edge can say `mode: "perParent"` itself, on several edges of a card: every combination is created.
+ */
 function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
     if (edges === undefined) return [];
     if (!Array.isArray(edges)) return edges;
     const tableOf = new Map(nodes.filter(isObject).map((n) => [n.id, n.table]));
     const perParent = new Set<unknown>();
+    const existing = new Set(nodes.filter(isObject).flatMap((n) => (n.existing === undefined ? [] : [n.id])));
     return edges.map((edge: unknown, index) => {
         if (!isObject(edge)) return edge;
-        const mode = edge.mode ?? (perParent.has(edge.from) ? "assign" : "perParent");
-        if (mode === "perParent") perParent.add(edge.from);
+        const mode = edge.mode ?? (existing.has(edge.to) || perParent.has(edge.from) ? "assign" : "perParent");
+        if (mode === "perParent" && !existing.has(edge.to)) perParent.add(edge.from);
         // An edge to a missing card gets a stand-in table, so the reader reports the missing card.
         const targetTable = edge.targetTable ?? tableOf.get(edge.to) ?? String(edge.to);
         return { ...edge, id: edge.id ?? `e${String(index + 1)}`, targetTable, mode };

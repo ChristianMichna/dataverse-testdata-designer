@@ -387,6 +387,28 @@ describe("checking a plan", () => {
         expect(first?.links).toEqual({ new_kundeid: "n1#1", new_vermittlerid: "n2#1" });
     });
 
+    it("creates a request for each of two contacts when both edges say perParent, and only for the pairs of the same account", async () => {
+        const plan = {
+            nodes: [
+                { table: "account", count: 2 },
+                { table: "contact", count: 2 },
+                { table: "contact", count: 3 },
+                { table: "new_anfrage", count: 1 },
+            ],
+            edges: [
+                { from: "n2", column: "parentcustomerid", to: "n1" },
+                { from: "n3", column: "parentcustomerid", to: "n1" },
+                { from: "n4", column: "new_kundeid", to: "n2", mode: "perParent" },
+                { from: "n4", column: "new_ansprechpartnerid", to: "n3", mode: "perParent" },
+            ],
+        };
+        const check = await checkPlan(client, planOf(plan), { seed: 7, now, previewPerCard: 100 });
+        expect(check.ok).toBe(true);
+        // 2 accounts, each with 2 customers and 3 contact persons: 2 * 2 * 3 pairs, not 4 * 6.
+        expect(check.levels.flat().find((s) => s.node === "n4")?.records).toBe(12);
+        expect(check.preview.filter((r) => r.node === "n4")).toHaveLength(12);
+    });
+
     it("cuts the preview to a few records per card, so a large plan stays readable", async () => {
         const check = await checkPlan(client, planOf({ nodes: [{ table: "account", count: 500 }] }), { seed: 7, now, previewPerCard: 2 });
         expect(check.totalRecords).toBe(500);

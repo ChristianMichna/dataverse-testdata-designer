@@ -1,6 +1,7 @@
 import { Handle, Position, useConnection, type ConnectionState, type InternalNode, type Node, type NodeProps } from "@xyflow/react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
+import { multipliersOf } from "../../core/plan";
 import { cardModel } from "../cardModel";
 import { Icon } from "../components/Icon";
 import { RequiredMark } from "../components/RequiredMark";
@@ -46,7 +47,10 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     const existingText = existingColumn && existing?.value != null ? settingText(existingColumn, { kind: "fixed", value: existing.value }, messages) : "";
     const chosen = node.status;
     const status = chosen && statuses.find((c) => c.state === chosen.state && c.reason === chosen.reason);
-    const perParent = scenario.edges.find((e) => e.from === id && e.mode === "perParent");
+    // The cards this card is created for each record of; the chips of its lookup rows say the same row by row.
+    const forEach = multipliersOf(scenario, id);
+    const perParents = forEach.map((e) => labels[e.to] ?? "");
+    const existingIds = new Set(scenario.nodes.filter((n) => n.existing).map((n) => n.id));
     const state = store.getState();
     // Dragging from a lookup row: the cards that row may point to are marked.
     const cardDrop =
@@ -70,10 +74,10 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                         <span className="card-count-unit">{m.existingBadge}</span>
                     </span>
                 ) : (
-                    <span className="card-count-badge" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
+                    <span className="card-count-badge" title={perParents.length > 0 ? m.countPerTitle(perParents) : m.countTitle}>
                         <span aria-hidden="true">×</span>
                         <span className="card-count-value">{node.count}</span>
-                        <span className="card-count-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal(node.count)}</span>
+                        <span className="card-count-unit">{perParents.length > 0 ? m.countPer(perParents) : m.countTotal(node.count)}</span>
                     </span>
                 )}
                 <button type="button" className="nodrag icon-btn" aria-label={m.remove} title={m.remove} onClick={() => state.remove(id)}>
@@ -113,7 +117,14 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                 </span>
                                 <span className={`card-value${edge ? "" : " muted"}`} title={edge ? `→ ${labels[edge.to] ?? ""}` : undefined}>
                                     {edge ? `→ ${labels[edge.to]}` : m.lookupOpen}
-                                    {edge?.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
+                                    {edge && !existingIds.has(edge.to) && (
+                                        <span
+                                            className={`lookup-mode ${forEach.some((e) => e.id === edge.id) ? "each" : "spread"}`}
+                                            title={forEach.some((e) => e.id === edge.id) ? m.chipEachTitle : m.chipSpreadTitle}
+                                        >
+                                            {forEach.some((e) => e.id === edge.id) ? m.chipEach : m.chipSpread}
+                                        </span>
+                                    )}
                                 </span>
                             </li>
                         );
