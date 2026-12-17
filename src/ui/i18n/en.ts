@@ -169,10 +169,15 @@ export const en = {
     },
     planBar: {
         nameLabel: "Collection name",
+        cardCount: (n: number) => `${n} ${plural(n, "card", "cards")}`,
+        linkCount: (n: number) => `${n} ${plural(n, "link", "links")}`,
+        recordCount: (n: number) => `${n} ${recordNoun(n)}`,
         size: (cards: number, links: number, records: number) =>
             `${cards} ${plural(cards, "card", "cards")} · ${links} ${plural(links, "link", "links")} · ${records} ${recordNoun(records)}`,
         import: "Import",
         export: "Export",
+        /** The menu that holds import and export in a narrow plan bar. */
+        file: "File",
         dataLocaleLabel: "Language of the generated values",
         dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
         scaleLabel: "Factor for the number of records",
@@ -196,6 +201,9 @@ export const en = {
         inspectorEdge: "Width of the inspector",
         hideInspector: "Hide inspector (Ctrl+Alt+B)",
         showInspector: "Show inspector (Ctrl+Alt+B)",
+        /** The rail buttons of a narrow window: they keep one name whether the drawer is open or not (aria-expanded tells). */
+        explorerRail: "Tables (Ctrl+B)",
+        inspectorRail: "Inspector (Ctrl+Alt+B)",
     },
     inspector: {
         label: "Inspector",
@@ -208,6 +216,9 @@ export const en = {
     dock: {
         label: "Dock",
         tabsLabel: "Dock tabs",
+        /** The button for the tabs that do not fit; `problems` is the count of the Problems tab when it is among them. */
+        moreTabs: (hidden: number, problems: number) =>
+            `More tabs (${hidden})${problems > 0 ? `, ${problems} ${plural(problems, "problem", "problems")}` : ""}`,
         tabs: {
             columns: "Columns",
             problems: "Problems",

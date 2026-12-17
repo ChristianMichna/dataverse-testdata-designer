@@ -28,10 +28,14 @@ interface ExplorerProps {
     onAdd: (table: string) => void;
     /** False collapses the explorer to a narrow rail with a button to open it; the search and filter are kept. */
     open: boolean;
+    /** A narrow window: the rail is always there and the explorer opens as a flyout over the canvas instead of beside it. */
+    flyout?: boolean;
     onToggle: () => void;
+    /** A table was dragged out of the flyout and let go (anywhere): the flyout has done its job. */
+    onDragFinished?: () => void;
 }
 
-export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
+export function Explorer({ store, onAdd, open, flyout = false, onToggle, onDragFinished }: ExplorerProps) {
     const messages = useMessages();
     const m = messages.explorer;
     const layout = messages.layout;
@@ -59,6 +63,9 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
     );
     const rail = useRef<HTMLButtonElement>(null);
     const hide = useRef<HTMLButtonElement>(null);
+    // While a table is dragged out of the flyout it steps aside (see .flyout.dragging in app.css), so the canvas under it can take the drop.
+    const [dragging, setDragging] = useState(false);
+    const panelId = useId();
     useLayoutEffect(() => {
         if (open && list.current) list.current.scrollTop = scrollTop.current;
     }, [open]);
@@ -110,16 +117,42 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
         focusRow(to);
     };
 
+    // The rail stands for the explorer while it is collapsed, and always in a narrow window. It is the explorer's landmark
+    // and focus target only while the explorer itself is out of sight. One element throughout, so the focus stays on the button.
+    const railLabel = flyout ? layout.explorerRail : layout.showExplorer;
+    const onRail = !open;
     return (
         <>
-            {!open && (
-                <aside className="explorer-rail" aria-label={m.label} data-area="explorer">
-                    <button ref={rail} type="button" className="icon-btn" aria-label={layout.showExplorer} title={layout.showExplorer} onClick={onToggle}>
+            {(!open || flyout) && (
+                <div
+                    className="explorer-rail"
+                    role={onRail ? "complementary" : undefined}
+                    aria-label={onRail ? m.label : undefined}
+                    data-area={onRail ? "explorer" : undefined}
+                    data-rail="explorer"
+                >
+                    <button
+                        ref={rail}
+                        type="button"
+                        className="icon-btn"
+                        aria-label={railLabel}
+                        title={railLabel}
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        onClick={onToggle}
+                    >
                         <Icon name="panelLeft" size={16} />
                     </button>
-                </aside>
+                </div>
             )}
-            <aside className="explorer" aria-label={m.label} hidden={!open} data-area="explorer">
+            <aside
+                id={panelId}
+                className={flyout ? (dragging ? "explorer flyout dragging" : "explorer flyout") : "explorer"}
+                aria-label={m.label}
+                hidden={!open}
+                data-area="explorer"
+                data-overlay={flyout ? "explorer" : undefined}
+            >
                 <div className="explorer-head">
                     <div className="explorer-title">
                         <h2 className="label">{m.heading}</h2>
@@ -223,6 +256,12 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
                                     onDragStart={(e) => {
                                         e.dataTransfer.setData(TABLE_DRAG_TYPE, t.logicalName);
                                         e.dataTransfer.effectAllowed = "copy";
+                                        if (flyout) setDragging(true);
+                                    }}
+                                    onDragEnd={() => {
+                                        if (!dragging) return;
+                                        setDragging(false);
+                                        onDragFinished?.();
                                     }}
                                 >
                                     <button

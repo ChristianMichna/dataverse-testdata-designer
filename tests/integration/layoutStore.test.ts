@@ -78,4 +78,37 @@ describe("layout store", () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(store.getState().explorerWidth).toBe(320);
     });
+
+    describe("overlays of a narrow window", () => {
+        it("keeps at most one side area open as an overlay, and closes it on request", () => {
+            const store = createLayoutStore();
+            store.getState().openOverlay("inspector");
+            expect(store.getState().overlay).toBe("inspector");
+            store.getState().openOverlay("explorer");
+            expect(store.getState().overlay).toBe("explorer");
+            store.getState().toggleOverlay("explorer");
+            expect(store.getState().overlay).toBeNull();
+            store.getState().toggleOverlay("inspector");
+            expect(store.getState().overlay).toBe("inspector");
+            store.getState().closeOverlay();
+            expect(store.getState().overlay).toBeNull();
+        });
+
+        it("never writes the layout or counts as the user's choice: the saved wide layout stays", async () => {
+            vi.useFakeTimers();
+            const { preferences, writes } = countingHost();
+            const store = createLayoutStore(preferences);
+            store.getState().openOverlay("inspector");
+            store.getState().closeOverlay();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(writes).toEqual([]);
+        });
+
+        it("still restores the saved layout after an overlay was opened while it loaded", async () => {
+            const store = createLayoutStore(memoryPreferences({ layout: { inspectorOpen: false, explorerWidth: 300 } }).preferences);
+            store.getState().openOverlay("explorer");
+            await store.getState().restore();
+            expect(store.getState()).toMatchObject({ inspectorOpen: false, explorerWidth: 300, overlay: "explorer" });
+        });
+    });
 });

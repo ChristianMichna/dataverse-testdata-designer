@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
 import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
-import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore } from "../app/layoutStore";
+import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore, type OverlayArea } from "../app/layoutStore";
+import { EXPLORER_DEFAULTS, INSPECTOR_DEFAULTS, areaModes, dockHeightFor, sideWidth } from "../app/responsive";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunLogStore } from "../app/runLogStore";
@@ -24,7 +26,8 @@ import { Settings } from "./components/Settings";
 import { RunButton } from "./components/RunButton";
 import { Splitter } from "./components/Splitter";
 import { dialogOpen } from "./dialogOpen";
-import { cycleArea } from "./focusAreas";
+import { cycleArea, focusArea, registerArea } from "./focusAreas";
+import { useElementSize } from "./useElementSize";
 import { TopBar } from "./components/TopBar";
 import { themeFor, type Appearance } from "./theme/themes";
 
@@ -88,6 +91,9 @@ export function App({
     const dockOpen = useStore(layout, (s) => s.dockOpen);
     const inspectorWidth = useStore(layout, (s) => s.inspectorWidth);
     const inspectorOpen = useStore(layout, (s) => s.inspectorOpen);
+    const overlay = useStore(layout, (s) => s.overlay);
+    const workspace = useRef<HTMLDivElement>(null);
+    const workspaceSize = useElementSize(workspace);
     const [tab, setTab] = useState<DockTab>("columns");
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
@@ -122,7 +128,90 @@ export function App({
         void library.getState().load({ quiet: true });
     }, [library]);
 
+    // A window too narrow for the side areas turns them into rails, and they open as a flyout (explorer) or drawer (inspector)
+    // over the canvas. That is derived from the window's size and never saved: what the user collapsed or resized in a wide
+    // window stays as it is, and comes back when the window does. Unknown width (no layout yet) docks everything.
+    const windowWidth = workspaceSize?.width ?? null;
+    const modes = areaModes(windowWidth);
+    const flyout = modes.explorer === "flyout";
+    const drawer = modes.inspector === "drawer";
+    const explorerShown = flyout ? overlay === "explorer" : explorerOpen;
+    const inspectorShown = drawer ? overlay === "inspector" : inspectorOpen;
+    const explorerPx = sideWidth(explorerWidth, windowWidth, EXPLORER_DEFAULTS);
+    const inspectorPx = sideWidth(inspectorWidth, windowWidth, INSPECTOR_DEFAULTS);
+    const dockPx = dockHeightFor(dockHeight, DOCK_HEIGHT.initial, workspaceSize?.height ?? null);
+    /** The width of the grid column of each side area: a rail while it is collapsed or an overlay. */
+    const explorerColumn = explorerOpen && !flyout ? explorerPx : RAIL_WIDTH;
+    const inspectorColumn = inspectorOpen && !drawer ? inspectorPx : RAIL_WIDTH;
+
+    /** Where the focus was when an overlay opened, so Escape can give it back. */
+    const opener = useRef<HTMLElement | null>(null);
+    const showOverlay = useCallback(
+        (area: OverlayArea, moveFocus: boolean) => {
+            if (layout.getState().overlay === area) return;
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            // Drawn at once, so the focus has something to land on.
+            flushSync(() => layout.getState().openOverlay(area));
+            if (moveFocus) focusArea(area);
+        },
+        [layout],
+    );
+    /** Closes the overlay; focus that is inside it goes back to where it came from (else to the rail's button). */
+    const hideOverlay = useCallback(() => {
+        const area = layout.getState().overlay;
+        if (!area) return;
+        const root = document.querySelector<HTMLElement>(`[data-overlay="${area}"]`);
+        if (root?.contains(document.activeElement)) {
+            const back = opener.current?.isConnected && !root.contains(opener.current) ? opener.current : null;
+            (back ?? document.querySelector<HTMLElement>(`[data-rail="${area}"] button`))?.focus();
+        }
+        layout.getState().closeOverlay();
+    }, [layout]);
+    const toggleOverlay = useCallback(
+        (area: OverlayArea) => (layout.getState().overlay === area ? hideOverlay() : showOverlay(area, true)),
+        [layout, hideOverlay, showOverlay],
+    );
+
+    // Back in a window with room, a drawer that was open is simply the docked area again: nothing is left open over the canvas.
+    useEffect(() => {
+        const open = layout.getState().overlay;
+        if ((open === "explorer" && !flyout) || (open === "inspector" && !drawer)) layout.getState().closeOverlay();
+    }, [layout, flyout, drawer, overlay]);
+
+    // Escape closes what is open over the canvas. On a card it must be heard before React Flow, which would deselect the card
+    // and drop the focus: the first Escape only closes the drawer, a second one then deselects as usual.
+    useEffect(() => {
+        if (overlay === null) return;
+        const closes = (event: KeyboardEvent) => event.key === "Escape" && !event.defaultPrevented && !dialogOpen();
+        const onCard = (event: KeyboardEvent) => {
+            if (!closes(event) || !(event.target instanceof Element) || !event.target.closest(".react-flow__node")) return;
+            event.stopPropagation();
+            hideOverlay();
+        };
+        const elsewhere = (event: KeyboardEvent) => {
+            if (closes(event)) hideOverlay();
+        };
+        document.addEventListener("keydown", onCard, true);
+        document.addEventListener("keydown", elsewhere);
+        return () => {
+            document.removeEventListener("keydown", onCard, true);
+            document.removeEventListener("keydown", elsewhere);
+        };
+    }, [overlay, hideOverlay]);
+
+    // F6, Enter on a card and the like reach a rail's area by opening it, and leave it by closing it again.
+    useEffect(() => {
+        const hooksFor = (area: OverlayArea, overlaid: boolean) =>
+            registerArea(area, {
+                open: () => overlaid && showOverlay(area, false),
+                close: () => layout.getState().overlay === area && layout.getState().closeOverlay(),
+            });
+        const off = [hooksFor("explorer", flyout), hooksFor("inspector", drawer)];
+        return () => off.forEach((remove) => remove());
+    }, [layout, flyout, drawer, showOverlay]);
+
     // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area, Ctrl+Alt+B the inspector (Cmd on a Mac), as in VS Code.
+    // In a narrow window the first and the last open and close the flyout and the drawer instead.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (!(event.ctrlKey || event.metaKey) || event.shiftKey) return;
@@ -135,13 +224,17 @@ export function App({
             event.preventDefault();
             if (event.repeat) return;
             const state = layout.getState();
-            if (key === "b") state.setExplorerOpen(!state.explorerOpen);
-            else if (key === "alt-b") state.setInspectorOpen(!state.inspectorOpen);
-            else state.setDockOpen(!state.dockOpen);
+            if (key === "b") {
+                if (flyout) toggleOverlay("explorer");
+                else state.setExplorerOpen(!state.explorerOpen);
+            } else if (key === "alt-b") {
+                if (drawer) toggleOverlay("inspector");
+                else state.setInspectorOpen(!state.inspectorOpen);
+            } else state.setDockOpen(!state.dockOpen);
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [layout]);
+    }, [layout, flyout, drawer, toggleOverlay]);
 
     // F6 moves the keyboard focus to the next area (tables, canvas, inspector, bottom area), Shift+F6 to the previous one.
     useEffect(() => {
@@ -225,31 +318,36 @@ export function App({
                     />
                 </TopBar>
                 <div
+                    ref={workspace}
                     className="workspace"
                     style={
                         {
-                            "--explorer-width": explorerOpen ? `${explorerWidth}px` : "var(--rail-width)",
-                            "--inspector-width": inspectorOpen ? `${inspectorWidth}px` : "var(--rail-width)",
-                            "--dock-height": dockOpen ? `${dockHeight}px` : "var(--dock-bar-height)",
+                            "--explorer-width": `${explorerColumn}px`,
+                            "--explorer-flyout-width": `${explorerPx}px`,
+                            "--inspector-width": `${inspectorColumn}px`,
+                            "--drawer-width": `${inspectorPx}px`,
+                            "--dock-height": dockOpen ? `${dockPx}px` : "var(--dock-bar-height)",
                         } as CSSProperties
                     }
                 >
                     <Explorer
                         store={explorer}
                         onAdd={(table) => void plan.getState().addTable(table)}
-                        open={explorerOpen}
-                        onToggle={() => layout.getState().setExplorerOpen(!explorerOpen)}
+                        open={explorerShown}
+                        flyout={flyout}
+                        onToggle={() => (flyout ? toggleOverlay("explorer") : layout.getState().setExplorerOpen(!explorerOpen))}
+                        onDragFinished={() => layout.getState().closeOverlay()}
                     />
-                    {explorerOpen && (
+                    {explorerOpen && !flyout && (
                         <Splitter
                             className="splitter-left"
                             label={layoutLabels.explorerEdge}
                             orientation="vertical"
                             area="before"
-                            value={explorerWidth}
+                            value={explorerPx}
                             min={EXPLORER_WIDTH.min}
                             max={EXPLORER_WIDTH.max}
-                            reserve={MAIN_COLUMN_MIN_WIDTH + (inspectorOpen ? inspectorWidth : RAIL_WIDTH)}
+                            reserve={MAIN_COLUMN_MIN_WIDTH + inspectorColumn}
                             onChange={(w) => layout.getState().setExplorerWidth(w)}
                             onReset={() => layout.getState().resetExplorerWidth()}
                         />
@@ -259,17 +357,24 @@ export function App({
                         <AgentBanner session={agent} />
                         <PlanBar store={plan} library={library} />
                     </div>
-                    <Canvas store={plan} displayName={displayName} />
-                    {inspectorOpen && (
+                    <Canvas
+                        store={plan}
+                        displayName={displayName}
+                        // A click on a card opens the drawer, unless the user collapsed the inspector on purpose.
+                        onCardOpen={() => drawer && inspectorOpen && showOverlay("inspector", false)}
+                        onEmptyClick={() => layout.getState().closeOverlay()}
+                        coveredRight={drawer && overlay === "inspector" ? inspectorPx : 0}
+                    />
+                    {inspectorOpen && !drawer && (
                         <Splitter
                             className="splitter-right"
                             label={layoutLabels.inspectorEdge}
                             orientation="vertical"
                             area="after"
-                            value={inspectorWidth}
+                            value={inspectorPx}
                             min={INSPECTOR_WIDTH.min}
                             max={INSPECTOR_WIDTH.max}
-                            reserve={MAIN_COLUMN_MIN_WIDTH + (explorerOpen ? explorerWidth : RAIL_WIDTH)}
+                            reserve={MAIN_COLUMN_MIN_WIDTH + explorerColumn}
                             onChange={(w) => layout.getState().setInspectorWidth(w)}
                             onReset={() => layout.getState().resetInspectorWidth()}
                         />
@@ -278,8 +383,9 @@ export function App({
                         plan={plan}
                         labels={labels}
                         displayName={displayName}
-                        open={inspectorOpen}
-                        onToggle={() => layout.getState().setInspectorOpen(!inspectorOpen)}
+                        open={inspectorShown}
+                        drawer={drawer}
+                        onToggle={() => (drawer ? toggleOverlay("inspector") : layout.getState().setInspectorOpen(!inspectorOpen))}
                     />
                     {dockOpen && (
                         <Splitter
@@ -287,7 +393,7 @@ export function App({
                             label={layoutLabels.dockEdge}
                             orientation="horizontal"
                             area="after"
-                            value={dockHeight}
+                            value={dockPx}
                             min={DOCK_HEIGHT.min}
                             max={DOCK_HEIGHT.max}
                             reserve={MAIN_COLUMN_RESERVE}

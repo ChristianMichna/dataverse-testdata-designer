@@ -154,10 +154,14 @@ export const de: Messages = {
     },
     planBar: {
         nameLabel: "Name der Sammlung",
+        cardCount: (n) => `${n} ${plural(n, "Karte", "Karten")}`,
+        linkCount: (n) => `${n} ${plural(n, "Verweis", "Verweise")}`,
+        recordCount: (n) => `${n} ${recordNoun(n)}`,
         size: (cards, links, records) =>
             `${cards} ${plural(cards, "Karte", "Karten")} · ${links} ${plural(links, "Verweis", "Verweise")} · ${records} ${recordNoun(records)}`,
         import: "Importieren",
         export: "Exportieren",
+        file: "Datei",
         dataLocaleLabel: "Sprache der erzeugten Werte",
         dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
         scaleLabel: "Faktor für die Anzahl der Datensätze",
@@ -181,6 +185,8 @@ export const de: Messages = {
         inspectorEdge: "Breite des Inspectors",
         hideInspector: "Inspector ausblenden (Strg+Alt+B)",
         showInspector: "Inspector einblenden (Strg+Alt+B)",
+        explorerRail: "Tabellen (Strg+B)",
+        inspectorRail: "Inspector (Strg+Alt+B)",
     },
     inspector: {
         label: "Inspector",
@@ -193,6 +199,7 @@ export const de: Messages = {
     dock: {
         label: "Dock",
         tabsLabel: "Dock-Reiter",
+        moreTabs: (hidden, problems) => `Weitere Reiter (${hidden})${problems > 0 ? `, ${problems} ${plural(problems, "Problem", "Probleme")}` : ""}`,
         tabs: {
             columns: "Spalten",
             problems: "Probleme",

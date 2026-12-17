@@ -1,17 +1,20 @@
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 import type { ExplorerStore } from "../../app/explorerStore";
 import type { LibraryStore } from "../../app/libraryStore";
 import type { PlanStore } from "../../app/planStore";
 import type { RunLogStore } from "../../app/runLogStore";
 import type { RunStore } from "../../app/runStore";
+import { fitTabs } from "../../app/responsive";
 import { planWarnings, type Issue } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { rovingTarget } from "../roving";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
+import { useElementSize } from "../useElementSize";
 import { Icon } from "./Icon";
+import { MenuButton } from "./MenuButton";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { LibraryPanel } from "./LibraryPanel";
 import { PreviewPanel } from "./PreviewPanel";
@@ -39,6 +42,7 @@ interface DockProps {
 
 /**
  * The bottom dock with its tabs. Counts are plain text, the name of the card or table sits on the right.
+ * Tabs that do not fit the row move into a "more" menu; the selected tab always stays in the row.
  */
 export function Dock({ store, plan, run, log, library, clipboard, issues, tab, onTab, open, onToggle }: DockProps) {
     const messages = useMessages();
@@ -76,37 +80,109 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
     ];
 
     // ARIA tabs with automatic activation: the arrows move to a tab and select it, and only the selected tab is a tab stop.
+    // The arrows walk through all tabs, also the ones in the "more" menu: the tab that gets selected is shown in the row.
     const tabList = useRef<HTMLDivElement>(null);
+    // Where the focus goes once the tab that was just chosen is drawn (it may have been in the menu until now).
+    const [focusRequest, setFocusRequest] = useState<{ tab: DockTab } | null>(null);
+    const select = (id: DockTab) => {
+        setFocusRequest({ tab: id });
+        onTab(id);
+    };
+    useEffect(() => {
+        if (focusRequest) tabList.current?.querySelector<HTMLElement>(`#dock-tab-${focusRequest.tab}`)?.focus();
+    }, [focusRequest]);
     const onTabKeyDown = (event: KeyboardEvent) => {
         const index = tabs.findIndex((t) => t.id === tab);
         const to = rovingTarget(event.key, index, tabs.length, "horizontal", true);
         const next = to === null ? undefined : tabs[to];
         if (!next) return;
         event.preventDefault();
-        onTab(next.id);
-        tabList.current?.querySelector<HTMLElement>(`#dock-tab-${next.id}`)?.focus();
+        select(next.id);
     };
+
+    // Which tabs fit: the natural width of every tab is measured on an invisible copy of the row (it exists only while the
+    // row has a size; a tab bar without layout shows them all), then the pure rule decides.
+    const tabsBox = useRef<HTMLDivElement>(null);
+    const sizer = useRef<HTMLDivElement>(null);
+    const room = useElementSize(tabsBox)?.width ?? null;
+    const [natural, setNatural] = useState<{ widths: number[]; more: number } | null>(null);
+    const measure = useCallback(() => {
+        const copy = sizer.current;
+        if (!copy) return;
+        const widths = [...copy.querySelectorAll<HTMLElement>("[data-sizer-tab]")].map((el) => el.getBoundingClientRect().width);
+        const more = copy.querySelector<HTMLElement>("[data-sizer-more]")?.getBoundingClientRect().width ?? 0;
+        setNatural((old) =>
+            old && old.more === more && old.widths.length === widths.length && old.widths.every((w, i) => w === widths[i]) ? old : { widths, more },
+        );
+    }, []);
+    // After every render (a label or count changed) and whenever the copy changes size (a font arrived late).
+    useLayoutEffect(measure);
+    const measuring = room !== null;
+    useLayoutEffect(() => {
+        const copy = sizer.current;
+        if (!copy || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(copy);
+        return () => observer.disconnect();
+    }, [measuring, measure]);
+    const selectedIndex = tabs.findIndex((t) => t.id === tab);
+    const shown =
+        room !== null && natural && natural.widths.length === tabs.length ? fitTabs(natural.widths, room, natural.more, selectedIndex) : tabs.map((_, i) => i);
+    const hiddenTabs = tabs.filter((_, i) => !shown.includes(i));
+    const hiddenProblems = hiddenTabs.find((t) => t.id === "problems")?.count ?? 0;
 
     return (
         <section className="dock" aria-label={m.label} data-area="dock">
             <div className="dock-bar">
-                <div ref={tabList} role="tablist" aria-label={m.tabsLabel} onKeyDown={onTabKeyDown}>
-                    {tabs.map((t) => (
-                        <button
-                            key={t.id}
-                            type="button"
-                            role="tab"
-                            id={`dock-tab-${t.id}`}
-                            aria-controls={open && tab === t.id ? `dock-panel-${t.id}` : undefined}
-                            aria-selected={tab === t.id}
-                            tabIndex={tab === t.id ? 0 : -1}
-                            className="dock-tab"
-                            onClick={() => onTab(t.id)}
+                <div ref={tabsBox} className="dock-tabs">
+                    <div ref={tabList} role="tablist" aria-label={m.tabsLabel} onKeyDown={onTabKeyDown}>
+                        {tabs.map((t, i) =>
+                            shown.includes(i) ? (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    role="tab"
+                                    id={`dock-tab-${t.id}`}
+                                    aria-controls={open && tab === t.id ? `dock-panel-${t.id}` : undefined}
+                                    aria-selected={tab === t.id}
+                                    tabIndex={tab === t.id ? 0 : -1}
+                                    className="dock-tab"
+                                    onClick={() => onTab(t.id)}
+                                >
+                                    <TabLabel tab={t} />
+                                </button>
+                            ) : null,
+                        )}
+                    </div>
+                    {hiddenTabs.length > 0 && (
+                        <MenuButton
+                            label={m.moreTabs(hiddenTabs.length, hiddenProblems)}
+                            className={hiddenProblems > 0 ? "dock-tab dock-more alert" : "dock-tab dock-more"}
+                            align="start"
+                            items={hiddenTabs.map((t) => ({
+                                id: t.id,
+                                label: t.label,
+                                detail: t.count === null ? undefined : String(t.count),
+                                onSelect: () => select(t.id),
+                            }))}
                         >
-                            {t.label}
-                            {t.count !== null && <span className={t.id === "problems" && t.count > 0 ? "count alert" : "count"}>{t.count}</span>}
-                        </button>
-                    ))}
+                            <Icon name="more" size={16} />
+                            <span className="count">{hiddenTabs.length}</span>
+                        </MenuButton>
+                    )}
+                    {room !== null && (
+                        <div ref={sizer} className="dock-sizer" aria-hidden="true" inert>
+                            {tabs.map((t) => (
+                                <span key={t.id} className="dock-tab" data-sizer-tab>
+                                    <TabLabel tab={t} />
+                                </span>
+                            ))}
+                            <span className="dock-tab dock-more" data-sizer-more>
+                                <Icon name="more" size={16} />
+                                <span className="count">{tabs.length}</span>
+                            </span>
+                        </div>
+                    )}
                 </div>
                 {contextName && <span className="dock-context">{contextName}</span>}
                 <button
@@ -140,5 +216,15 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
                 </div>
             )}
         </section>
+    );
+}
+
+/** A tab's name and, when it has one, its count (the Problems count in the accent when there are any). */
+function TabLabel({ tab }: { tab: { id: DockTab; label: string; count: number | null } }) {
+    return (
+        <>
+            {tab.label}
+            {tab.count !== null && <span className={tab.id === "problems" && tab.count > 0 ? "count alert" : "count"}>{tab.count}</span>}
+        </>
     );
 }
