@@ -1,0 +1,40 @@
+diff --git a/src/main/managers/authManager.ts b/src/main/managers/authManager.ts
+index 6a46c0b..4b39e00 100644
+--- a/src/main/managers/authManager.ts
++++ b/src/main/managers/authManager.ts
+@@ -365,7 +365,7 @@ export class AuthManager {
+      * (encrypted) so a cached account can be reused across app restarts instead of always prompting
+      * interactively. Used for extension connection providers, which otherwise re-prompt on every launch.
+      */
+-    private getMsalApp(connectionId: string, clientId: string, tenantId: string, persist = false): PublicClientApplication {
++    private getMsalApp(connectionId: string, clientId: string, tenantId: string, persist = Boolean(process.env.PPTB_DEVICE_CODE)): PublicClientApplication {
+         const key = connectionId; // Use connection ID for isolation
+ 
+         if (!this.msalApps.has(key)) {
+@@ -408,6 +408,26 @@ export class AuthManager {
+         const msalApp = this.getMsalApp(connection.id, clientId, tenantId);
+ 
+         try {
++            if (process.env.PPTB_DEVICE_CODE) {
++                // Cloud sessions have no browser that can reach a localhost redirect: sign in with a device code instead.
++                const dcScopes = [`${connection.url}/.default`];
++                const dcResponse = await msalApp.acquireTokenByDeviceCode({
++                    scopes: dcScopes,
++                    deviceCodeCallback: (info) => {
++                        require("fs").writeFileSync(process.env.PPTB_DEVICE_CODE as string, JSON.stringify({ verificationUri: info.verificationUri, userCode: info.userCode, expiresIn: info.expiresIn }));
++                    },
++                });
++                if (!dcResponse || !dcResponse.account) throw new Error("No account information returned from device code sign-in");
++                await this.validateEnvironmentAccess(connection, dcResponse.accessToken);
++                return {
++                    accessToken: dcResponse.accessToken,
++                    refreshToken: undefined,
++                    expiresOn: dcResponse.expiresOn || new Date(Date.now() + 3600 * 1000),
++                    msalAccountId: dcResponse.account.homeAccountId,
++                    scopes: Array.isArray(dcResponse.scopes) ? dcResponse.scopes : dcScopes,
++                };
++            }
++
+             // Find an available port for the OAuth redirect server
+             const port = await this.findAvailablePort();
+             const redirectUri = `http://localhost:${port}`;

@@ -95,6 +95,27 @@ DATAVERSE_URL=https://yourorg.crm4.dynamics.com npm run test:contract:live
 
 To load the tool into the ToolBox desktop app, run `npm run build` and add the project folder as a local tool.
 
+### Live check without a desktop (cloud container)
+
+`scripts/cloud-pptb/` runs the real Power Platform ToolBox on Linux, in a headless cloud session, so a live check needs
+no desktop and no one's PC. It builds the open-source ToolBox from source (release downloads are blocked there), starts
+it under Xvfb, drives it over the Chrome DevTools Protocol, loads this tool as a local tool and talks to the ToolBox MCP
+server like an AI assistant would:
+
+```bash
+node scripts/cloud-pptb/cloud-pptb.mjs setup          # once per container: clone + build ToolBox and this tool
+node scripts/cloud-pptb/cloud-pptb.mjs start          # start ToolBox, add the connection (PPTB_CONNECTION_URL, default CDX Dev)
+node scripts/cloud-pptb/cloud-pptb.mjs signin start   # prints a device code: the owner enters it once at https://login.microsoft.com/device
+node scripts/cloud-pptb/cloud-pptb.mjs signin wait
+node scripts/cloud-pptb/cloud-pptb.mjs load           # Local Development load + MCP server
+node scripts/cloud-pptb/cloud-pptb.mjs mcp dataverse-testdata-designer '{"action":"describe","tables":["account"],"__pptb":{"connectionNames":["CDX Dev"]}}'
+```
+
+The ToolBox only offers a browser sign-in with a `localhost` redirect, which a cloud container cannot receive. A small
+patch (`device-code.patch`, applied by `setup`) makes the ToolBox use the device-code flow when `PPTB_DEVICE_CODE` is
+set; nothing else changes. The token cache stays in the container's temp folder and is gone with the container. A
+windowed run (`action: "run"`) still needs the confirmation click in the tool window.
+
 Contributors using Claude Code: see `CLAUDE.md`. Restore the third-party agent skills with `npm run skills:install`.
 
 ## License
