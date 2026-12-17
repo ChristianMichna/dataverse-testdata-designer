@@ -2,15 +2,31 @@ import { useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { DATA_LOCALES, DEFAULT_LOCALE, MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
 import { Icon } from "./Icon";
+import type { DeriveStore } from "../../app/deriveStore";
 import type { LibraryStore } from "../../app/libraryStore";
+import type { TableDetails } from "../../app/tableDetails";
+import type { TableSummary } from "../../core/metadata";
 import type { PlanStore } from "../../app/planStore";
 import { useMessages } from "../i18n/useMessages";
 import { useUnsavedChanges } from "../useUnsavedChanges";
+import { DeriveDialog } from "./DeriveDialog";
 import { DraftInput } from "./DraftInput";
 import { Select } from "./Select";
 
 /** The row under the header: collection name, plan size, import and export. */
-export function PlanBar({ store, library }: { store: PlanStore; library: LibraryStore }) {
+export function PlanBar({
+    store,
+    library,
+    derive,
+    details,
+    catalog,
+}: {
+    store: PlanStore;
+    library: LibraryStore;
+    derive: DeriveStore;
+    details: TableDetails;
+    catalog: readonly TableSummary[];
+}) {
     const m = useMessages();
     const name = useStore(store, (s) => s.name);
     const scenario = useStore(store, (s) => s.scenario);
@@ -94,6 +110,7 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                 <button type="button" className="btn" onClick={startImport}>
                     {m.planBar.import}
                 </button>
+                <DeriveDialog derive={derive} details={details} catalog={catalog} unsaved={unsaved} />
                 <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
                     {m.planBar.export}
                 </button>
