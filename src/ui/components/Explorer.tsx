@@ -69,7 +69,7 @@ export function Explorer({ store, onAdd, open, flyout = false, onToggle, onDragF
     useLayoutEffect(() => {
         if (open && list.current) list.current.scrollTop = scrollTop.current;
     }, [open]);
-    useCollapseFocus(open, rail, hide);
+    useCollapseFocus("explorer", open, rail, hide);
 
     // The list is one tab stop: the row last focused (or the first one) can be reached with Tab, the arrows move between rows.
     const [active, setActive] = useState<string | null>(null);

@@ -27,6 +27,8 @@ interface AreaHooks {
     open?: () => void;
     close?: () => void;
 }
+// Module-level on purpose: the areas are found in the document (`data-area`), which belongs to one window, so only one App
+// instance per document is supported. A second one would take the hooks of the first (and remove them again when it unmounts).
 const hooks = new Map<FocusArea, AreaHooks>();
 
 /** Registers what to do for an area; the returned function removes it again. */

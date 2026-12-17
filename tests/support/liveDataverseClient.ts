@@ -168,6 +168,9 @@ export function createLiveDataverseWriter(environmentUrl: string): {
             async update(table, id, record) {
                 await send(base, "PATCH", `${await entitySet(table)}(${id})`, record);
             },
+            async delete(table, id) {
+                await send(base, "DELETE", `${await entitySet(table)}(${id})`);
+            },
             async associate({ table, id, relationship, otherTable, otherId }) {
                 // The collection-valued navigation property of a many-to-many relationship is named like the relationship.
                 const other = `${base}/api/data/v9.2/${await entitySet(otherTable)}(${otherId})`;

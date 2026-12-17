@@ -1836,6 +1836,22 @@
         display: block;
     }
 
+    .cleanup-direct {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+    }
+
+    .cleanup-status {
+        padding: 0 12px;
+
+        & p {
+            margin: 4px 0;
+        }
+    }
+
     .cleanup-scope-note {
         padding: 6px 14px;
         border-bottom: 1px solid var(--line-2);

@@ -60,7 +60,7 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
     const rail = useRef<HTMLButtonElement>(null);
     const hide = useRef<HTMLButtonElement>(null);
     const panelId = useId();
-    useCollapseFocus(open, rail, hide);
+    useCollapseFocus("inspector", open, rail, hide);
     // Where the focus goes after the next render: a row that was just added, or an add list after a removal.
     const focusNext = useRef<string | null>(null);
     useEffect(() => {

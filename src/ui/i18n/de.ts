@@ -460,7 +460,7 @@ export const de: Messages = {
             "Öffne Einstellungen > Datenverwaltung > Massenlöschung von Datensätzen und wähle Neu.",
             "Wähle im Abfrageschritt die Tabelle und füge die unten gezeigte Bedingung hinzu: die Spalte „beginnt mit“ dem Präfix. Die erweiterte Suche oder ein FetchXML-Werkzeug nimmt das FetchXML direkt an.",
             "Prüfe die gefundenen Datensätze in der Ergebnisliste, bevor du den Auftrag startest.",
-            "Lege je Tabelle einen Auftrag an, in der gezeigten Reihenfolge: Datensätze, die auf andere zeigen, zuerst. Das Tool selbst löscht nichts.",
+            "Lege je Tabelle einen Auftrag an, in der gezeigten Reihenfolge: Datensätze, die auf andere zeigen, zuerst. Oder nutze die Schaltflächen oben: dann erledigt das Tool es nach deiner Bestätigung.",
         ],
         scopeLabel: "Welche Datensätze",
         lastRun: (id) => `Letzter Lauf ${id}`,
@@ -470,5 +470,28 @@ export const de: Messages = {
         copied: "Kopiert",
         copyFailed: "Kopieren fehlgeschlagen",
         copyQuery: (table) => `FetchXML für ${table} kopieren`,
+        directTitle: "Das Tool aufräumen lassen",
+        createJob: "Massenlöschauftrag anlegen",
+        createJobTitle: "Massenlöschauftrag anlegen?",
+        createJobBody: (scope, tables) =>
+            `Ein Auftrag in Dataverse löscht die Datensätze von ${tables} ${plural(tables, "Tabelle", "Tabellen")} (Kinder zuerst), deren Name mit ${scope} beginnt. Er startet sofort und lässt sich von hier aus nicht anhalten.`,
+        createJobConfirm: "Auftrag anlegen",
+        jobCreated: (name) => `Auftrag „${name}“ wurde angelegt. Du verfolgst ihn unter Einstellungen > Datenverwaltung > Massenlöschung von Datensätzen.`,
+        jobFailed: (reason) => `Der Auftrag konnte nicht angelegt werden: ${reason}`,
+        deleteRun: "Datensätze des letzten Laufs jetzt löschen",
+        deleteTitle: "Datensätze löschen?",
+        deleteBody: (n) =>
+            `${n} ${plural(n, "Datensatz", "Datensätze")} des letzten Laufs ${plural(n, "wird", "werden")} gelöscht, Kinder zuerst. Gelöschte Datensätze lassen sich nicht wiederherstellen, und Dataverse kann über seine Kaskadenregeln auch angehängte Datensätze (Notizen, Aktivitäten) mitlöschen. Rechnungen, die ein Auftrag beim Fakturieren selbst angelegt hat, sind nicht dabei: der Massenlöschauftrag findet sie.`,
+        deleteConfirm: "Löschen",
+        cancel: "Abbrechen",
+        environmentIs: "Umgebung",
+        deleting: (done, total) => `${done} von ${total} gelöscht`,
+        deleted: (deleted, failed) =>
+            failed === 0
+                ? `${deleted} ${plural(deleted, "Datensatz", "Datensätze")} gelöscht.`
+                : `${deleted} gelöscht, ${failed} konnten nicht gelöscht werden:`,
+        deleteAborted: "Angehalten.",
+        deleteFailedItem: (label, reason) => `${label}: ${reason}`,
+        abortDelete: "Anhalten",
     },
 };

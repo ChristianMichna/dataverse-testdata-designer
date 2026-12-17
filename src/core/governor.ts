@@ -182,6 +182,7 @@ export function createGovernor({ now, sleep, random }: GovernorClock): Governor 
             return {
                 create: (table, record, headers) => write(() => host.create(table, record, headers)),
                 update: (table, id, record, headers) => write(() => host.update(table, id, record, headers)),
+                delete: (table, id, headers) => write(() => host.delete(table, id, headers)),
                 execute: (action, headers) => write(() => host.execute(action, headers)),
                 associate: (link) => write(() => host.associate(link)),
                 // A host without batches has none to govern, and the run knows it by their absence.

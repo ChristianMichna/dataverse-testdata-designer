@@ -365,6 +365,50 @@ describe("a window under 900 px", () => {
     });
 });
 
+describe("keyboard focus when the layout changes with the window", () => {
+    it.each([960, 800, 700])("starts with nothing focused in a window of %i px", async (width) => {
+        await setup({ width });
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it("does not pull the focus to a rail when the window narrows or widens while nothing is focused", async () => {
+        const { viewport } = await setup({ width: 1280 });
+        viewport.resize("workspace", { width: 700, height: 744 });
+        expect(document.activeElement).toBe(document.body);
+        viewport.resize("workspace", { width: 1280, height: 744 });
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it("moves the focus to the rail when the window narrows while it is in the docked inspector", async () => {
+        const { user, addCard, viewport } = await setup({ width: 1280 });
+        await addCard("Kontakt");
+        await editCard(user, "Kontakt");
+        expect(screen.getByRole("complementary", { name: "Inspector" }).contains(document.activeElement)).toBe(true);
+        viewport.resize("workspace", { width: 1000, height: 744 });
+        expect(document.activeElement).toBe(inspectorRail());
+    });
+
+    it("moves the focus to the rail when the window widens while it is in the drawer, and the area docks", async () => {
+        const { user, addCard, viewport } = await setup({ width: 1000 });
+        await addCard("Kontakt");
+        await editCard(user, "Kontakt");
+        expect(screen.getByRole("complementary", { name: "Inspector" }).contains(document.activeElement)).toBe(true);
+        viewport.resize("workspace", { width: 1280, height: 744 });
+        expect(screen.getByRole("complementary", { name: "Inspector" }).contains(document.activeElement)).toBe(true);
+    });
+
+    it("leaves the focus on the page when it was not in the area that collapsed", async () => {
+        const { user, addCard, viewport } = await setup({ width: 1280 });
+        await addCard("Kontakt");
+        await editCard(user, "Kontakt");
+        // The focus moves to the plan bar, away from the inspector; the window then narrows.
+        screen.getByRole("textbox", { name: "Name der Sammlung" }).focus();
+        const focused = document.activeElement;
+        viewport.resize("workspace", { width: 1000, height: 744 });
+        expect(document.activeElement).toBe(focused);
+    });
+});
+
 describe("the plan bar", () => {
     it("shows the numbers as a sentence and Import and Export as buttons while it has room", async () => {
         await setup({ width: 1400, planBar: 1000 });

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
 import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
-import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore, type OverlayArea } from "../app/layoutStore";
+import { createMetadataCache } from "../app/metadataCache";
+import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { EXPLORER_DEFAULTS, INSPECTOR_DEFAULTS, areaModes, dockHeightFor, sideWidth } from "../app/responsive";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunLogStore } from "../app/runLogStore";
+import { createCleanupStore } from "../app/cleanupStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
@@ -26,7 +27,8 @@ import { Settings } from "./components/Settings";
 import { RunButton } from "./components/RunButton";
 import { Splitter } from "./components/Splitter";
 import { dialogOpen } from "./dialogOpen";
-import { cycleArea, focusArea, registerArea } from "./focusAreas";
+import { cycleArea } from "./focusAreas";
+import { useOverlays } from "./useOverlays";
 import { useElementSize } from "./useElementSize";
 import { TopBar } from "./components/TopBar";
 import { themeFor, type Appearance } from "./theme/themes";
@@ -66,9 +68,10 @@ export function App({
 }: AppProps) {
     const [locale, setLocale] = useState(initialLocale);
     const [appearance, setAppearance] = useState(initialAppearance);
-    const { details, explorer, plan, run, log, library, agent, layout } = useMemo(() => {
+    const { details, explorer, metadata, plan, run, cleanup, log, library, agent, layout } = useMemo(() => {
         // Only the start language counts here: a later change moves the names over (see the effect below), the plan stays.
         const details = createTableDetails(client, CATALOGS[initialLocale].languageCode);
+        const metadata = preferences && createMetadataCache(preferences);
         const plan = createPlanStore(details, files, CATALOGS[initialLocale].defaults);
         const run = createRunStore(writer, plan, undefined, client);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
@@ -77,10 +80,12 @@ export function App({
         return {
             library,
             details,
-            explorer: createExplorerStore(client, details),
+            explorer: createExplorerStore(client, details, metadata),
+            metadata,
             layout: createLayoutStore(preferences),
             plan,
             run,
+            cleanup: createCleanupStore(writer, run),
             log,
             agent: createAgentSession({ host: invocation, plan, run, log, client, now: () => new Date() }),
         };
@@ -115,6 +120,9 @@ export function App({
         void plan.getState().refreshTables();
     }, [locale, details, plan, explorer]);
 
+    // A table read a moment ago is saved on its delay; a window that closes sooner must not lose it.
+    useEffect(() => () => void metadata?.flush(), [metadata]);
+
     useEffect(() => {
         void layout.getState().restore();
         return () => layout.getState().flush();
@@ -144,99 +152,7 @@ export function App({
     const explorerColumn = explorerOpen && !flyout ? explorerPx : RAIL_WIDTH;
     const inspectorColumn = inspectorOpen && !drawer ? inspectorPx : RAIL_WIDTH;
 
-    /** Where the focus was when an overlay opened, so Escape can give it back. */
-    const opener = useRef<HTMLElement | null>(null);
-    const showOverlay = useCallback(
-        (area: OverlayArea, moveFocus: boolean) => {
-            if (layout.getState().overlay === area) return;
-            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            // Drawn at once, so the focus has something to land on.
-            flushSync(() => layout.getState().openOverlay(area));
-            if (moveFocus) focusArea(area);
-        },
-        [layout],
-    );
-    /** Closes the overlay; focus that is inside it goes back to where it came from (else to the rail's button). */
-    const hideOverlay = useCallback(() => {
-        const area = layout.getState().overlay;
-        if (!area) return;
-        const root = document.querySelector<HTMLElement>(`[data-overlay="${area}"]`);
-        if (root?.contains(document.activeElement)) {
-            const back = opener.current?.isConnected && !root.contains(opener.current) ? opener.current : null;
-            (back ?? document.querySelector<HTMLElement>(`[data-rail="${area}"] button`))?.focus();
-        }
-        layout.getState().closeOverlay();
-    }, [layout]);
-    const toggleOverlay = useCallback(
-        (area: OverlayArea) => (layout.getState().overlay === area ? hideOverlay() : showOverlay(area, true)),
-        [layout, hideOverlay, showOverlay],
-    );
-
-    // Back in a window with room, a drawer that was open is simply the docked area again: nothing is left open over the canvas.
-    useEffect(() => {
-        const open = layout.getState().overlay;
-        if ((open === "explorer" && !flyout) || (open === "inspector" && !drawer)) layout.getState().closeOverlay();
-    }, [layout, flyout, drawer, overlay]);
-
-    // Escape closes what is open over the canvas. On a card it must be heard before React Flow, which would deselect the card
-    // and drop the focus: the first Escape only closes the drawer, a second one then deselects as usual.
-    useEffect(() => {
-        if (overlay === null) return;
-        const closes = (event: KeyboardEvent) => event.key === "Escape" && !event.defaultPrevented && !dialogOpen();
-        const onCard = (event: KeyboardEvent) => {
-            if (!closes(event) || !(event.target instanceof Element) || !event.target.closest(".react-flow__node")) return;
-            event.stopPropagation();
-            hideOverlay();
-        };
-        const elsewhere = (event: KeyboardEvent) => {
-            if (closes(event)) hideOverlay();
-        };
-        document.addEventListener("keydown", onCard, true);
-        document.addEventListener("keydown", elsewhere);
-        return () => {
-            document.removeEventListener("keydown", onCard, true);
-            document.removeEventListener("keydown", elsewhere);
-        };
-    }, [overlay, hideOverlay]);
-
-    // An overlay must not hide what has the keyboard focus (WCAG 2.2 focus not obscured): when Tab or Shift+Tab moves the focus out
-    // of it and out of its rail, it closes. A click is left alone (the user sees what they click, and the card that is clicked
-    // with the drawer open opens it for that card), and so are menus and lists drawn outside the overlay and dialogs.
-    useEffect(() => {
-        if (overlay === null) return;
-        let byKeyboard = false;
-        // A key pressed inside a dialog belongs to the dialog: when it closes (Escape) the browser puts the focus back on what opened
-        // it, which is no keyboard move out of the overlay. A fresh pointerdown resets the flag too. After any other keyboard command a
-        // focus move outside the overlay closes it, also a programmatic one (accepted).
-        const keyed = () => {
-            if (!dialogOpen()) byKeyboard = true;
-        };
-        const pointed = () => (byKeyboard = false);
-        const moved = (event: FocusEvent) => {
-            if (!byKeyboard || !(event.target instanceof Element) || dialogOpen()) return;
-            if (event.target.closest(`[data-overlay="${overlay}"], [data-rail="${overlay}"], [role="menu"], [role="listbox"]`)) return;
-            hideOverlay();
-        };
-        document.addEventListener("keydown", keyed, true);
-        document.addEventListener("pointerdown", pointed, true);
-        document.addEventListener("focusin", moved);
-        return () => {
-            document.removeEventListener("keydown", keyed, true);
-            document.removeEventListener("pointerdown", pointed, true);
-            document.removeEventListener("focusin", moved);
-        };
-    }, [overlay, hideOverlay]);
-
-    // F6, Enter on a card and the like reach a rail's area by opening it, and leave it by closing it again.
-    useEffect(() => {
-        const hooksFor = (area: OverlayArea, overlaid: boolean) =>
-            registerArea(area, {
-                open: () => overlaid && showOverlay(area, false),
-                close: () => layout.getState().overlay === area && layout.getState().closeOverlay(),
-            });
-        const off = [hooksFor("explorer", flyout), hooksFor("inspector", drawer)];
-        return () => off.forEach((remove) => remove());
-    }, [layout, flyout, drawer, showOverlay]);
+    const { showOverlay, toggleOverlay } = useOverlays(layout, overlay, flyout, drawer);
 
     // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area, Ctrl+Alt+B the inspector (Cmd on a Mac), as in VS Code.
     // In a narrow window the first and the last open and close the flyout and the drawer instead.
@@ -433,6 +349,8 @@ export function App({
                         store={explorer}
                         plan={plan}
                         run={run}
+                        cleanup={cleanup}
+                        environment={environment}
                         log={log}
                         library={library}
                         clipboard={clipboard}
