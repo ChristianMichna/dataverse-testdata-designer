@@ -135,6 +135,14 @@ function numberValue(column: ColumnInfo, random: Random): number | undefined {
     return Math.min(Math.max(value, min), max);
 }
 
+/** A non-empty set of the options, each one with the chance of a coin toss, as the comma-separated values Dataverse takes. */
+function someOptions(options: readonly { value: number }[], random: Random): string | undefined {
+    if (options.length === 0) return undefined;
+    const picked = options.filter(() => random.next() < 0.5);
+    const chosen = picked.length > 0 ? picked : [options[integerIn(random, 0, options.length - 1)]];
+    return chosen.map((o) => o?.value).join(",");
+}
+
 function dateValue(column: ColumnInfo, random: Random, now: Date): string | undefined {
     if (column.type !== "datetime") return undefined;
     const offset = integerIn(random, -DATE_WINDOW_DAYS, DATE_WINDOW_DAYS) * DAY_MS + integerIn(random, 8 * 60, 18 * 60) * 60_000;
@@ -168,6 +176,8 @@ export function generateValue(
             return random.next() < 0.5;
         case "choice":
             return column.type === "choice" && column.options.length > 0 ? column.options[integerIn(random, 0, column.options.length - 1)]?.value : undefined;
+        case "choices":
+            return column.type === "choices" ? someOptions(column.options, random) : undefined;
         case "date":
             return dateValue(column, random, now);
         case null:

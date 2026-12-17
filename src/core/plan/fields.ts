@@ -7,10 +7,10 @@ import { isFakerCategory, type FieldSetting, type FixedValue, type TargetStatus 
 import { isRelativeDate } from "./relativeDate";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
-export type EditableKind = "text" | "number" | "boolean" | "choice" | "date";
+export type EditableKind = "text" | "number" | "boolean" | "choice" | "choices" | "date";
 
-export function editableKind(column: ColumnInfo): EditableKind | null {
-    if (!column.isValidForCreate || column.attributeOf || column.isPrimaryId) return null;
+/** The kind of value a column holds, whether or not a record may be created with it; null for lookups, status and the like. */
+function valueKind(column: ColumnInfo): EditableKind | null {
     switch (column.type) {
         case "text":
         case "memo":
@@ -25,18 +25,38 @@ export function editableKind(column: ColumnInfo): EditableKind | null {
             return "boolean";
         case "choice":
             return "choice";
+        case "choices":
+            return "choices";
         case "datetime":
             return "date";
         default:
-            // Lookups come from edges, status from the card; multi-select, ids and others are generated or skipped.
+            // Lookups come from edges, status from the card; ids and others are generated or skipped.
             return null;
     }
 }
 
-/** True for the columns an existing record can be found by: text, number, yes/no and choice columns (no dates, long text or lookups). */
+export function editableKind(column: ColumnInfo): EditableKind | null {
+    if (!column.isValidForCreate || column.attributeOf || column.isPrimaryId) return null;
+    return valueKind(column);
+}
+
+/**
+ * True for the columns an existing record can be found by: text, number, yes/no and choice columns (no dates, long text,
+ * lookups or multi-select). The column need not take a value on create: a user is found by the full name, which cannot be written.
+ */
 export function canFindBy(column: ColumnInfo): boolean {
-    const kind = editableKind(column);
-    return kind !== null && kind !== "date" && column.type !== "memo";
+    const kind = valueKind(column);
+    return (
+        !column.attributeOf &&
+        !column.isPrimaryId &&
+        (kind === "text" || kind === "number" || kind === "boolean" || kind === "choice") &&
+        column.type !== "memo"
+    );
+}
+
+/** True when `value` can be searched for in the column. */
+export function fitsSearchValue(column: ColumnInfo, value: FixedValue): boolean {
+    return canFindBy(column) && fitsFixed(column, valueKind(column), value);
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -139,12 +159,20 @@ function fitsFixed(column: ColumnInfo, kind: EditableKind | null, value: FixedVa
             return typeof value === "boolean";
         case "choice":
             return column.type === "choice" && column.options.some((o) => o.value === value);
+        case "choices":
+            return column.type === "choices" && fitsOptionSet(column.options, value);
         case "date":
             if (typeof value !== "string" || column.type !== "datetime") return false;
             return isRelativeDate(value) || ((column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value));
         case null:
             return false;
     }
+}
+
+/** Each value once, each one of the column's options: "100000000,100000002", or one option as a number. */
+function fitsOptionSet(options: readonly { value: number }[], value: FixedValue): boolean {
+    const parts = typeof value === "number" ? [String(value)] : typeof value === "string" ? value.split(",") : [];
+    return parts.length > 0 && new Set(parts).size === parts.length && parts.every((p) => options.some((o) => String(o.value) === p));
 }
 
 function fitsNumber(column: ColumnInfo, value: number): boolean {

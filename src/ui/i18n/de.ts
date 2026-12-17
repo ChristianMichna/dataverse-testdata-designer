@@ -189,6 +189,7 @@ export const de: Messages = {
             "{n} ist die Nummer des Datensatzes, {verweis.spalte} ein Wert des übergeordneten Datensatzes (z. B. {customerid.name}). a | b*3 | c wählt eines von mehreren, ein Wert mit *3 dreimal so oft. faker(city) wählt eine Art Fake-Text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence.",
         numberHint:
             "Eine Zahl mit Dezimalpunkt. seq(100, 5) zählt 100, 105, 110 …, range(10, 99) wählt eine zufällige Zahl, 5 | 10*4 eines von mehreren, ein Wert mit *4 viermal so oft.",
+        choicesHint: (options) => `Optionen, getrennt durch ;: ${options}. Eine nicht genannte Option bleibt abgewählt.`,
         several: (list) => `Eines von: ${list}`,
         automatic: "automatisch",
         empty: "leer",

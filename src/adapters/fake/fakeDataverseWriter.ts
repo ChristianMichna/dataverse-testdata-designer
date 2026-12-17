@@ -86,12 +86,13 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         const nav = key.slice(0, -BIND.length);
         const relationship = env.relationships.find((r) => r.ReferencingEntity === table && r.ReferencingEntityNavigationPropertyName === nav);
         if (!relationship) throw new Error(`An undeclared property '${nav}' which only has property annotations in the payload was found.`);
-        const target = env.entityDefinitions.find((t) => t.LogicalName === relationship.ReferencedEntity);
+        // An owner is one relationship to the virtual table "owner": a user or a team, the binding says which.
+        const targets = relationship.ReferencedEntity === "owner" ? ["systemuser", "team"] : [String(relationship.ReferencedEntity)];
         const m = /^\/(\w+)\(([0-9a-f-]{36})\)$/.exec(String(value));
-        if (!m || m[1] !== target?.EntitySetName)
-            throw new Error(`The binding '${String(value)}' does not point to the entity set of ${String(relationship.ReferencedEntity)}.`);
+        const target = env.entityDefinitions.find((t) => targets.includes(String(t.LogicalName)) && t.EntitySetName === m?.[1]);
+        if (!m || !target) throw new Error(`The binding '${String(value)}' does not point to the entity set of ${targets.join(" or ")}.`);
         const bound = records.get(m[2] ?? "")?.table ?? seeded.get(m[2] ?? "");
-        if (bound !== relationship.ReferencedEntity) throw new Error(`${String(relationship.ReferencedEntity)} With Id = ${m[2] ?? ""} Does Not Exist`);
+        if (bound !== target.LogicalName) throw new Error(`${String(target.LogicalName)} With Id = ${m[2] ?? ""} Does Not Exist`);
     }
 
     /** DateOnly behaviour is Edm.Date, every other date column Edm.DateTimeOffset. */

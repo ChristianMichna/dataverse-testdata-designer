@@ -31,6 +31,7 @@ function optionsOf(column: ColumnInfo): Array<{ value: string; label: string }> 
                 { value: "false", label: column.falseOption.label },
             ];
         case "choice":
+        case "choices":
             return column.options.map((o) => ({ value: String(o.value), label: o.label }));
         default:
             return [];
@@ -96,14 +97,24 @@ export function FieldValue({ column, setting, onChange, className = "field-input
     const kind = editableKind(column);
     const label = m.valueFor(column.displayName);
     const placeholder = isRequired(column) || setting?.kind === "generated" ? m.automatic : m.empty;
-    const current = formatSetting(setting);
+    const current = formatSetting(setting, column);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
     const typed = (text: string) => {
         if (!plain) onChange(parseSetting(column, text));
         else if (text === "") onChange(null);
         else fixed(kind === "number" && text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text);
     };
-    const hint = plain ? undefined : kind === "number" ? m.numberHint : m.textHint;
+    const hint = plain
+        ? undefined
+        : kind === "number"
+          ? m.numberHint
+          : kind === "choices"
+            ? m.choicesHint(
+                  optionsOf(column)
+                      .map((o) => o.label)
+                      .join("; "),
+              )
+            : m.textHint;
     const hintId = useId();
 
     switch (kind) {
@@ -111,6 +122,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
             return <span className="field-none">{noValueText(column, m)}</span>;
         case "text":
         case "number":
+        case "choices":
             return (
                 <>
                     <DraftInput

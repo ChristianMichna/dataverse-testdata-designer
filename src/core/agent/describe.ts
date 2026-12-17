@@ -58,7 +58,7 @@ interface ColumnDescription {
     maxLength?: number;
     min?: number;
     max?: number;
-    /** For choices and yes/no columns: the values a plan may use. */
+    /** For choice, multi-select and yes/no columns: the values a plan may use (a multi-select column takes several, as a text "100000000,100000002"). */
     options?: Array<{ value: number | boolean; label: string }>;
     /** Only when a choice has more options than are listed. */
     optionCount?: number;
@@ -115,7 +115,8 @@ function describeColumn(column: ColumnInfo): ColumnDescription {
                     { value: false, label: column.falseOption.label },
                 ],
             };
-        case "choice": {
+        case "choice":
+        case "choices": {
             const options = column.options.map((o) => ({ value: o.value, label: o.label }));
             return options.length > MAX_DESCRIBED_OPTIONS
                 ? { ...base, options: options.slice(0, MAX_DESCRIBED_OPTIONS), optionCount: options.length }

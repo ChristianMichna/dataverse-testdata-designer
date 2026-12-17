@@ -92,3 +92,30 @@ describe("typing how a column is filled", () => {
         expect(await exported()).toEqual({ description: { kind: "fixed", value: "seq(1, 2)" } });
     });
 });
+
+describe("a multi-select column", () => {
+    it("is typed as the labels of its options and shown the same way on the card", async () => {
+        const user = userEvent.setup();
+        const { files, saved } = memoryFiles();
+        render(
+            <App
+                invocation={createNoInvocation()}
+                client={createFakeDataverseClient()}
+                writer={createFakeDataverseWriter()}
+                hostMode="light"
+                locale="de"
+                files={files}
+                clipboard={memoryClipboard().clipboard}
+            />,
+        );
+        await screen.findByRole("list", { name: "Tabellen" });
+        await user.click(await screen.findByRole("button", { name: "Anfrage zur Fläche hinzufügen" }));
+        await pick(user, await within(await editCard(user, "Anfrage")).findByRole("combobox", { name: "Feld hinzufügen" }), "Interessen (new_interessen)");
+        const box = within(await editCard(user, "Anfrage")).getByRole<HTMLInputElement>("textbox", { name: "Wert für Interessen" });
+        await user.type(box, "Beratung; Schulung{Enter}");
+        await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        const fields = (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes[0]?.fields;
+        expect(fields).toEqual({ new_interessen: { kind: "fixed", value: "100000000,100000002" } });
+        expect(within(screen.getByRole("main", { name: "Plan" })).getByText("Beratung; Schulung")).toBeTruthy();
+    });
+});
