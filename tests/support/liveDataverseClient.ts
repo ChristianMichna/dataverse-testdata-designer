@@ -140,6 +140,8 @@ export function createLiveDataverseClient(environmentUrl: string): DataverseClie
 export function createLiveDataverseWriter(environmentUrl: string): {
     writer: DataverseWriter;
     remove(table: string, id: string): Promise<void>;
+    read(table: string, id: string, column: string): Promise<unknown>;
+    countWhere(table: string, column: string, value: string): Promise<number>;
     hasTable(table: string): Promise<boolean>;
 } {
     const base = environmentUrl.replace(/\/$/, "");
@@ -175,6 +177,34 @@ export function createLiveDataverseWriter(environmentUrl: string): {
                 const path = bound ? `${await entitySet(bound.table)}(${bound.id})/Microsoft.Dynamics.CRM.${name}` : name;
                 await send(base, "POST", path, parameters);
             },
+            // The Web API actions behind PPTB's createMultiple and updateMultiple: Targets in, Ids out.
+            async createMany(table, records) {
+                const targets = records.map((record) => ({ "@odata.type": `Microsoft.Dynamics.CRM.${table}`, ...record }));
+                const answer = (await send(base, "POST", `${await entitySet(table)}/Microsoft.Dynamics.CRM.CreateMultiple`, { Targets: targets }).then((r) =>
+                    r.json(),
+                )) as {
+                    Ids?: string[];
+                };
+                if (!answer.Ids) throw new Error("CreateMultiple returned no Ids.");
+                return answer.Ids;
+            },
+            async updateMany(table, records) {
+                const targets = records.map((record) => ({ "@odata.type": `Microsoft.Dynamics.CRM.${table}`, ...record }));
+                await send(base, "POST", `${await entitySet(table)}/Microsoft.Dynamics.CRM.UpdateMultiple`, { Targets: targets });
+            },
+        },
+        async read(table, id, column) {
+            const record = (await send(base, "GET", `${await entitySet(table)}(${id})?$select=${column}`).then((r) => r.json())) as Record<string, unknown>;
+            return record[column];
+        },
+        async countWhere(table, column, value) {
+            const filter = encodeURIComponent(`${column} eq '${value.replaceAll("'", "''")}'`);
+            const answer = (await send(base, "GET", `${await entitySet(table)}?$select=${column}&$filter=${filter}&$count=true&$top=1`).then((r) =>
+                r.json(),
+            )) as {
+                "@odata.count"?: number;
+            };
+            return answer["@odata.count"] ?? 0;
         },
         async remove(table, id) {
             await send(base, "DELETE", `${await entitySet(table)}(${id})`);

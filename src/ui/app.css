@@ -2156,6 +2156,17 @@
         }
     }
 
+    .confirm-runas {
+        display: grid;
+        gap: 2px;
+        margin: 8px 0;
+
+        & label {
+            display: grid;
+            gap: 2px;
+        }
+    }
+
     .confirm-skip {
         display: grid;
         gap: 2px;

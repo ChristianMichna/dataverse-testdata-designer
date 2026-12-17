@@ -8,7 +8,9 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { previewRun } from "../../src/core/generate";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
 import { addNode, connect, emptyScenario, setCount, setField, setStatus, type Scenario } from "../../src/core/plan";
+import type { DataverseWriter } from "../../src/core/ports";
 import { executeRun, type RunEvent } from "../../src/core/run";
+import { singlesOnly } from "../support/singlesOnly";
 
 const tables: Record<string, TableDetail> = {};
 const now = new Date("2026-12-16T09:00:00Z");
@@ -33,9 +35,14 @@ function plan(): Scenario {
     return ok(connect(s, { from: "n3", column: "new_vermittlerid", to: "n2" }, tables.new_anfrage?.lookups ?? []));
 }
 
-async function run(scenario: Scenario, writer = createFakeDataverseWriter(), options: { signal?: AbortSignal; onEvent?: (e: RunEvent) => void } = {}) {
+/** `host` is what the run talks to when that is not the fake itself, e.g. the fake without its batch methods. */
+async function run(
+    scenario: Scenario,
+    writer = createFakeDataverseWriter(),
+    options: { signal?: AbortSignal; onEvent?: (e: RunEvent) => void; host?: DataverseWriter } = {},
+) {
     const events: RunEvent[] = [];
-    const result = await executeRun(scenario, tables, writer, {
+    const result = await executeRun(scenario, tables, options.host ?? writer, {
         seed: 7,
         now,
         signal: options.signal,
@@ -85,10 +92,10 @@ describe("run", () => {
         const { result, writer } = await run(s);
 
         expect(result.failed).toBe(0);
-        expect(writer.requests.map((r) => [r.method, r.values.statecode, r.values.statuscode])).toEqual([
-            ["create", undefined, 1],
-            ["create", undefined, undefined],
-            ["update", 1, 2],
+        // Both accounts go in one request; the one that ends inactive needs one more.
+        expect(writer.requests.map((r) => [r.method, r.size ?? r.values.statecode])).toEqual([
+            ["createMany", 2],
+            ["update", 1],
         ]);
         expect([...writer.records.values()].map((r) => [r.state, r.reason])).toEqual([
             [0, 1],
@@ -99,7 +106,7 @@ describe("run", () => {
     it("reports a failed record with the Dataverse message and skips the records that point to it", async () => {
         const writer = createFakeDataverseWriter();
         writer.failNext("contact", "Der Datensatz ist gesperrt.");
-        const { result, events } = await run(plan(), writer);
+        const { result, events } = await run(plan(), writer, { host: singlesOnly(writer) });
 
         expect(result).toMatchObject({ created: 6, failed: 1, skipped: 2 });
         expect(events.find((e) => e.outcome === "failed")).toMatchObject({ nodeId: "n1", number: 1, message: "Der Datensatz ist gesperrt." });

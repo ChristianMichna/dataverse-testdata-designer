@@ -382,6 +382,9 @@ export const en = {
             ]
                 .filter(Boolean)
                 .join(", "),
+        runAsLabel: "Run as user (optional)",
+        runAsHint:
+            "The full name of a user. Records are then created in that user’s name. Needs the privilege “Act on Behalf of Another User”; a name nobody has stops the run before anything is created.",
         automationChecking: "Checking for plug-ins, workflows and flows …",
         automationIncomplete: "The check could not read everything, so this list may be incomplete.",
         skipPlugins: "Skip custom plug-ins for this run",
