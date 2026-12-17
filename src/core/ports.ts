@@ -43,7 +43,9 @@ export interface DataverseWriter {
     /**
      * Only on hosts that can do it (PPTB createMultiple): creates records of one table in one request and
      * returns their ids in the order of `records`. Dataverse runs a request on a standard table as one
-     * transaction, so a rejection means that no record of it was created.
+     * transaction, so a rejection means that no record of it was created: a run sends the records of a rejected
+     * batch one by one and relies on that. Elastic tables may keep part of a batch, which would make the single
+     * requests create some records twice; the live write contract checks the standard-table behaviour.
      */
     createMany?: (table: string, records: Array<Record<string, unknown>>) => Promise<string[]>;
     /** Only on hosts that can do it (PPTB updateMultiple): every record holds the table's id column and the values to set. */

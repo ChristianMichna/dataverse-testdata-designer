@@ -10,8 +10,12 @@
  *    before it is over. The first throttle of a wave halves the requests in flight; every 20 answers
  *    without a throttle give one back.
  *  - Reads are also sent again after a 502, 503 or 504. A write that fails for any other reason is never sent
- *    again, so a create that may have reached Dataverse cannot make a second record.
+ *    again by the governor, so a create that may have reached Dataverse cannot make a second record. This holds for
+ *    batches (createMany, updateMany) as well: a throttled batch is sent again as a whole, which is safe because
+ *    Dataverse refused it before running anything. What a run does with a batch that failed for another reason
+ *    (see run/batching) is its own rule.
  */
+import { isRecord, messageOf, statusOf, UNAVAILABLE_MESSAGE } from "./errors";
 import type { DataverseClient, DataverseWriter } from "./ports";
 
 /** What the governor needs from the outside world, so tests run on a virtual clock. `random()` is in [0, 1). */
@@ -41,21 +45,12 @@ const ANSWERS_PER_STEP = 20;
 const SERVICE_PROTECTION_CODE = /-2147015902|-2147015903|-2147015898/;
 /** What a host that reports no status code puts in the message. */
 const THROTTLE_MESSAGE = /\b429\b|too many requests|requests exceeded/i;
-const UNAVAILABLE_MESSAGE = /\b50[234]\b|service unavailable/i;
 
 type Fault = "throttle" | "unavailable" | "other";
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-
-function statusOf(error: unknown): number | undefined {
-    if (!isRecord(error)) return undefined;
-    const status = error.status ?? error.statusCode ?? (isRecord(error.response) ? error.response.status : undefined);
-    return typeof status === "number" ? status : undefined;
-}
-
 function classify(error: unknown): Fault {
     const status = statusOf(error);
-    const message = error instanceof Error ? error.message : String(error);
+    const message = messageOf(error);
     if (status === 429 || SERVICE_PROTECTION_CODE.test(message)) return "throttle";
     if (status === undefined) {
         if (THROTTLE_MESSAGE.test(message)) return "throttle";

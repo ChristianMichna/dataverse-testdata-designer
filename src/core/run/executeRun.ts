@@ -6,11 +6,12 @@
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
-import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario, type TargetStatus } from "../plan";
-import type { ActionRequest, DataverseClient, DataverseWriter } from "../ports";
+import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
+import { messageOf } from "../errors";
+import type { DataverseClient, DataverseWriter } from "../ports";
 import { BATCH_SIZE, batchOrSingles, inGroups, inParallel, PARALLEL_REQUESTS, type GivenUp, type Outcome } from "./batching";
+import { moveToStatus } from "./moveToStatus";
 import { resolveExistingRecords } from "./existing";
-import { statusSteps, type StatusStep } from "./statusSteps";
 
 interface RecordRef {
     nodeId: string;
@@ -74,8 +75,6 @@ function webApiValues(values: PreviewRecord["values"], detail: TableDetail): Rec
     );
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 export async function executeRun(
     scenario: Scenario,
     tables: Readonly<Record<string, TableDetail>>,
@@ -113,7 +112,7 @@ export async function executeRun(
     }
 
     const givenUp: GivenUp = new Set();
-    const { createMany, updateMany } = writer;
+    const { createMany } = writer;
 
     /** A record ready to be sent: the body of its create request, and the status steps to run after it. */
     interface Item {
@@ -142,75 +141,14 @@ export async function executeRun(
         }
     }
 
-    /** Moves the created records to their target status; returns the message for each record whose steps failed. */
-    async function moveToStatus(created: ReadonlyArray<{ item: Item; id: string }>): Promise<Map<string, string>> {
-        const failures = new Map<string, string>();
-        const walking = created
-            .filter(({ item }) => item.node.status && item.node.status.state !== INITIAL_STATE)
-            .map(({ item, id }) => {
-                const { detail, node, record } = item;
-                const prefix = prefixColumn(detail);
-                const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
-                return { id, item, steps: statusSteps({ detail, id, status: node.status as TargetStatus, subject }) };
-            });
-        for (let index = 0; ; index++) {
-            const due = walking.filter((w) => !failures.has(w.id) && w.steps[index]);
-            if (due.length === 0) return failures;
-            const updates = new Map<string, typeof due>();
-            const actions: Array<{ id: string; action: ActionRequest }> = [];
-            for (const w of due) {
-                const step = w.steps[index] as StatusStep;
-                if (step.kind === "action") actions.push({ id: w.id, action: step.action });
-                else {
-                    const key = JSON.stringify(step.values);
-                    const group = updates.get(key) ?? [];
-                    group.push(w);
-                    updates.set(key, group);
-                }
-            }
-            const settle = <T>(outcomes: Array<Outcome<T>>, ids: string[]) =>
-                outcomes.forEach((outcome, i) => {
-                    if (!outcome.ok) failures.set(ids[i] as string, outcome.message);
-                });
-            for (const group of updates.values()) {
-                const first = group[0] as (typeof due)[number];
-                const { logicalName: table, primaryIdColumn } = first.item.detail.table;
-                const { values } = first.steps[index] as Extract<StatusStep, { kind: "update" }>;
-                const outcomes = await batchOrSingles(group, {
-                    key: `update:${table}`,
-                    givenUp,
-                    batch:
-                        updateMany &&
-                        (async (items) => {
-                            await updateMany(
-                                table,
-                                items.map((w) => ({ [primaryIdColumn]: w.id, ...values })),
-                            );
-                            return items.map(() => undefined);
-                        }),
-                    single: (w) => writer.update(table, w.id, values),
-                });
-                settle(
-                    outcomes,
-                    group.map((w) => w.id),
-                );
-            }
-            const outcomes = await batchOrSingles(actions, { key: "action", givenUp, single: ({ action }) => writer.execute(action) });
-            settle(
-                outcomes,
-                actions.map((a) => a.id),
-            );
-        }
-    }
-
-    /** Creates the records of one table together, moves them to their status, and tells what happened to each. */
-    async function createGroup(records: PreviewRecord[]): Promise<RunEvent[]> {
+    /** Creates records of one table together, moves them to their status, and tells what happened to each, in the order of `records`. */
+    async function createGroup(table: string, records: PreviewRecord[]): Promise<RunEvent[]> {
         const prepared = records.map(prepare);
         const items = prepared.flatMap((p) => ("item" in p ? [p.item] : []));
-        const table = items[0]?.node.table ?? "";
         const outcomes = await batchOrSingles(items, {
             key: `create:${table}`,
             givenUp,
+            signal: options.signal,
             batch:
                 createMany &&
                 ((group) =>
@@ -229,7 +167,14 @@ export async function executeRun(
                 created.push({ item, id: outcome.value });
             } else failed.set(item, outcome.message);
         });
-        const statusFailures = await moveToStatus(created);
+        const statusTargets = created.flatMap(({ item, id }) => {
+            const { detail, node, record } = item;
+            if (!node.status || node.status.state === INITIAL_STATE) return [];
+            const prefix = prefixColumn(detail);
+            const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
+            return [{ detail, id, status: node.status, subject }];
+        });
+        const statusFailures = await moveToStatus(writer, givenUp, statusTargets, options.signal);
         const idOf = new Map(created.map(({ item, id }) => [item, id]));
         return prepared.map((p): RunEvent => {
             if ("event" in p) return p.event;
@@ -253,12 +198,12 @@ export async function executeRun(
             group.push(record);
             byTable.set(table, group);
         }
-        const groups = [...byTable.values()].flatMap((group) => inGroups(group, createMany ? BATCH_SIZE : 1));
+        const groups = [...byTable].flatMap(([table, group]) => inGroups(group, createMany ? BATCH_SIZE : 1).map((records) => ({ table, records })));
         await inParallel(
             groups,
             PARALLEL_REQUESTS,
-            async (group) => {
-                for (const event of await createGroup(group)) {
+            async ({ table, records }) => {
+                for (const event of await createGroup(table, records)) {
                     result[event.outcome]++;
                     options.onEvent?.(event);
                 }

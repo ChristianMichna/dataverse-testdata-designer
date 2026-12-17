@@ -147,7 +147,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             throw new Error(`${String(reason)} is not a valid status code for state code ${String(state)} on ${table}.`);
     }
 
-    /** Records Dataverse rejects whenever they are sent, by body: what a planted failure of a batch turns into, so sending the records one by one finds the bad one. */
+    /** Records Dataverse rejects once when sent alone, by body: what a planted failure of a batch turns into, so sending the records one by one finds the bad one. */
     const rejected = new Map<string, string>();
 
     function takeFailure(method: FakeRequest["method"], table: string) {
@@ -242,7 +242,10 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             requests.push({ method: "create", table, values });
             takeFailure("create", table);
             const message = rejected.get(JSON.stringify(values));
-            if (message !== undefined) throw new Error(message);
+            if (message !== undefined) {
+                rejected.delete(JSON.stringify(values));
+                throw new Error(message);
+            }
             return insert(table, values);
         },
         async createMany(table, bodies) {
@@ -276,7 +279,8 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             await Promise.resolve();
             requests.push({ method: "updateMany", table, values: {}, size: bodies.length });
             takeFailure("updateMany", table);
-            const idColumn = String(env.entityDefinitions.find((t) => t.LogicalName === table)?.PrimaryIdAttribute);
+            const idColumn = env.entityDefinitions.find((t) => t.LogicalName === table)?.PrimaryIdAttribute;
+            if (typeof idColumn !== "string") throw new Error(`Could not find an entity with LogicalName '${table}'.`);
             const updates = bodies.map(({ [idColumn]: id, ...values }) => {
                 checkValues(table, values);
                 return [String(id), changed(table, String(id), values)] as const;

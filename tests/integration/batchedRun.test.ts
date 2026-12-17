@@ -16,7 +16,7 @@ const now = new Date("2026-12-17T09:00:00Z");
 
 beforeAll(async () => {
     const client = createFakeDataverseClient();
-    for (const table of ["account", "contact", "new_anfrage", "opportunity"]) tables[table] = await loadTableDetail(client, table);
+    for (const table of ["account", "contact", "new_anfrage", "opportunity", "quote"]) tables[table] = await loadTableDetail(client, table);
 });
 
 function ok(result: { ok: true; scenario: Scenario } | { ok: false; error: string }): Scenario {
@@ -42,9 +42,14 @@ describe("creating", () => {
         expect(writer.requests.filter((r) => r.method === "createMany").map((r) => r.size)).toEqual([100, 100, 50]);
         expect(countOf(writer, "create")).toBe(0);
         expect(writer.records.size).toBe(250);
-        // One event per record, each with its own id and the number it has in its card.
-        expect(new Set(events.map((e) => (e.outcome === "created" ? e.id : ""))).size).toBe(250);
-        expect(events.map((e) => e.number).sort((a, b) => a - b)).toEqual(Array.from({ length: 250 }, (_, i) => i + 1));
+        // Each event carries the id of its own record, and a batch reports its records in the order they were sent.
+        for (const event of events) {
+            if (event.outcome !== "created") throw new Error("every record should be created");
+            expect(Object.values(writer.records.get(event.id)?.values ?? {})).toContain(event.name);
+        }
+        expect(new Set(events.map((e) => e.number)).size).toBe(250);
+        const breaks = events.filter((e, i) => i > 0 && e.number !== (events[i - 1]?.number ?? 0) + 1).length;
+        expect(breaks).toBeLessThanOrEqual(2);
     });
 
     it("creates the same records with single requests on a host without batches", async () => {
@@ -102,13 +107,56 @@ describe("a rejected batch", () => {
         expect(batches).toEqual([100, 100, 50]);
     });
 
-    it("is not sent again when the answer is a timeout: the records may exist already", async () => {
+    it.each([
+        ["a time-out message", new Error("The request timed out.")],
+        ["a 500 without a helpful message", Object.assign(new Error("An unexpected error occurred."), { status: 500 })],
+        ["a 502", Object.assign(new Error("Bad gateway"), { status: 502 })],
+        ["a 408", Object.assign(new Error("Request Timeout"), { status: 408 })],
+        ["a message that only contains a server error number", new Error("Cannot save 'Firma 503'.")],
+    ])("is not sent again after %s: the records may exist already", async (_name, error) => {
         const writer = createFakeDataverseWriter();
-        const timedOut: DataverseWriter = { ...singlesOnly(writer), createMany: () => Promise.reject(new Error("The request timed out.")) };
-        const { result, events } = await run(contacts(30), timedOut);
+        const unsure: DataverseWriter = { ...singlesOnly(writer), createMany: () => Promise.reject(error) };
+        const { result, events } = await run(contacts(30), unsure);
         expect(result).toMatchObject({ created: 0, failed: 30 });
-        expect(events.every((e) => e.outcome === "failed" && e.message === "The request timed out.")).toBe(true);
+        expect(events.every((e) => e.outcome === "failed" && e.message === error.message)).toBe(true);
         expect(countOf(writer, "create")).toBe(0);
+    });
+
+    it("is sent record by record after a refusal with a status of 400", async () => {
+        const writer = createFakeDataverseWriter();
+        const refused: DataverseWriter = { ...singlesOnly(writer), createMany: () => Promise.reject(Object.assign(new Error("Bad request"), { status: 400 })) };
+        const { result } = await run(contacts(30), refused);
+        expect(result).toMatchObject({ created: 30, failed: 0 });
+        expect(countOf(writer, "create")).toBe(30);
+    });
+
+    it("fails all records when Dataverse answers with another number of ids, and creates none again", async () => {
+        const writer = createFakeDataverseWriter();
+        const wrong: DataverseWriter = { ...singlesOnly(writer), createMany: async (table, records) => (await writer.createMany(table, records)).slice(1) };
+        const { result, events } = await run(contacts(30), wrong);
+        expect(result).toMatchObject({ created: 0, failed: 30 });
+        expect(events[0]).toMatchObject({ outcome: "failed", message: "Dataverse answered 30 records with 29 results." });
+        expect(countOf(writer, "create")).toBe(0);
+    });
+
+    it("sends the rest of a rejected batch no further once the run is aborted", async () => {
+        const writer = createFakeDataverseWriter();
+        const controller = new AbortController();
+        let singles = 0;
+        const refusing: DataverseWriter = {
+            ...singlesOnly(writer),
+            createMany: () => Promise.reject(Object.assign(new Error("Bad request"), { status: 400 })),
+            create: async (table, record) => {
+                if (++singles === 10) controller.abort();
+                return writer.create(table, record);
+            },
+        };
+        const result = await executeRun(contacts(100), tables, refusing, { seed: 7, now, signal: controller.signal });
+        expect(result.aborted).toBe(true);
+        // Up to four requests are in flight when the abort comes; everything after them is not sent and reported as failed.
+        expect(singles).toBeLessThanOrEqual(14);
+        expect(result.created + result.failed).toBe(100);
+        expect(result.failed).toBeGreaterThanOrEqual(86);
     });
 
     it("is given up for the table when every record of it works on its own", async () => {
@@ -170,6 +218,82 @@ describe("status", () => {
         expect(result).toMatchObject({ created: 3, failed: 0 });
         expect(events.every((e) => e.outcome === "created")).toBe(true);
         expect(countOf(writer, "update")).toBe(3);
+    });
+});
+
+describe("status steps that fail", () => {
+    const withStatus = (table: string, count: number, state: number, reason: number) => {
+        const s = setCount(addNode(emptyScenario(), table, { x: 0, y: 0 }).scenario, "n1", count);
+        return ok(setStatus(s, "n1", { state, reason }, tables[table]?.columns ?? []));
+    };
+
+    it("marks only the record whose own update fails, after a refused batch update", async () => {
+        const writer = createFakeDataverseWriter();
+        let updates = 0;
+        const host: DataverseWriter = {
+            ...singlesOnly(writer),
+            createMany: (t, r) => writer.createMany(t, r),
+            updateMany: () => Promise.reject(Object.assign(new Error("Bad request"), { status: 400 })),
+            update: (t, id, values) => (++updates === 2 ? Promise.reject(new Error("This record is locked.")) : writer.update(t, id, values)),
+        };
+        const { result, events } = await run(withStatus("contact", 3, 1, 2), host);
+        expect(result).toMatchObject({ created: 2, failed: 1 });
+        const failed = events.filter((e) => e.outcome === "failed");
+        expect(failed).toHaveLength(1);
+        // The record exists, so it keeps its id and the records pointing to it can still be created.
+        expect(failed[0]).toMatchObject({ message: "This record is locked.", id: expect.any(String) as string });
+    });
+
+    it("marks every record as failed, with its id, when the batch update times out, and does not send it again", async () => {
+        const writer = createFakeDataverseWriter();
+        const host: DataverseWriter = {
+            ...singlesOnly(writer),
+            createMany: (t, r) => writer.createMany(t, r),
+            updateMany: () => Promise.reject(new Error("The request timed out.")),
+        };
+        const { result, events } = await run(withStatus("contact", 3, 1, 2), host);
+        expect(result).toMatchObject({ created: 0, failed: 3 });
+        expect(events.every((e) => e.outcome === "failed" && e.message === "The request timed out." && typeof e.id === "string")).toBe(true);
+        expect(countOf(writer, "update")).toBe(0);
+    });
+
+    it("gives a record whose first step failed no second step", async () => {
+        // A won quote is activated with an update first and won with a message second.
+        const writer = createFakeDataverseWriter();
+        let updates = 0;
+        const host: DataverseWriter = {
+            ...singlesOnly(writer),
+            createMany: (t, r) => writer.createMany(t, r),
+            updateMany: () => Promise.reject(Object.assign(new Error("Bad request"), { status: 400 })),
+            update: (t, id, values) => (++updates === 2 ? Promise.reject(new Error("Cannot activate.")) : writer.update(t, id, values)),
+        };
+        const { result } = await run(withStatus("quote", 3, 2, 4), host);
+        expect(result).toMatchObject({ created: 2, failed: 1 });
+        expect(countOf(writer, "execute")).toBe(2);
+    });
+
+    it("reports the record whose message fails and goes on with the others", async () => {
+        const writer = createFakeDataverseWriter();
+        writer.failNext("opportunity", "The opportunity cannot be won.", "execute");
+        const { result, events } = await run(withStatus("opportunity", 4, 1, 3), writer);
+        expect(result).toMatchObject({ created: 3, failed: 1 });
+        expect(events.find((e) => e.outcome === "failed")).toMatchObject({ message: "The opportunity cannot be won.", id: expect.any(String) as string });
+    });
+
+    it("sends no further steps once the run is aborted, and says so", async () => {
+        const writer = createFakeDataverseWriter();
+        const controller = new AbortController();
+        const host: DataverseWriter = {
+            ...singlesOnly(writer),
+            createMany: async (t, r) => {
+                const ids = await writer.createMany(t, r);
+                controller.abort();
+                return ids;
+            },
+        };
+        const result = await executeRun(withStatus("opportunity", 4, 1, 3), tables, host, { seed: 7, now, signal: controller.signal });
+        expect(result).toMatchObject({ created: 0, failed: 4, aborted: true });
+        expect(countOf(writer, "execute")).toBe(0);
     });
 });
 

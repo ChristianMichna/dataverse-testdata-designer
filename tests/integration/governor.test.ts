@@ -247,6 +247,22 @@ describe("writes", () => {
         expect(stats.calls).toBe(2);
     });
 
+    it("sends a throttled batch again as a whole", async () => {
+        const { clock, governor: g } = governor();
+        const sizes: number[] = [];
+        let attempts = 0;
+        const host = {
+            ...simulatedWriter(clock).writer,
+            createMany: (_table: string, records: unknown[]) => {
+                sizes.push(records.length);
+                return ++attempts === 1 ? Promise.reject(httpError(429, { retryAfter: 2 })) : Promise.resolve(records.map((_, i) => `id-${String(i)}`));
+            },
+        };
+        await expect(g.writer(host).createMany?.("contact", [{}, {}, {}])).resolves.toEqual(["id-0", "id-1", "id-2"]);
+        expect(sizes).toEqual([3, 3]);
+        expect(clock.sleeps).toEqual([2000]);
+    });
+
     it("also governs updates and actions", async () => {
         const { clock, governor: g } = governor();
         const { writer, stats } = simulatedWriter(clock, (call) => (call <= 2 ? httpError(429) : undefined));
