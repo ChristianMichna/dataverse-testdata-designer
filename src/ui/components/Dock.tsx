@@ -1,12 +1,13 @@
 import { useMemo, useRef, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
+import type { CleanupStore } from "../../app/cleanupStore";
 import type { ExplorerStore } from "../../app/explorerStore";
 import type { LibraryStore } from "../../app/libraryStore";
 import type { PlanStore } from "../../app/planStore";
 import type { RunLogStore } from "../../app/runLogStore";
 import type { RunStore } from "../../app/runStore";
 import { planWarnings, type Issue } from "../../core/plan";
-import type { Clipboard } from "../../core/ports";
+import type { Clipboard, EnvironmentInfo } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { rovingTarget } from "../roving";
 import { useMessages } from "../i18n/useMessages";
@@ -26,6 +27,8 @@ interface DockProps {
     store: ExplorerStore;
     plan: PlanStore;
     run: RunStore;
+    cleanup: CleanupStore;
+    environment: EnvironmentInfo | null;
     log: RunLogStore;
     library: LibraryStore;
     clipboard: Clipboard;
@@ -40,7 +43,7 @@ interface DockProps {
 /**
  * The bottom dock with its tabs. Counts are plain text, the name of the card or table sits on the right.
  */
-export function Dock({ store, plan, run, log, library, clipboard, issues, tab, onTab, open, onToggle }: DockProps) {
+export function Dock({ store, plan, run, cleanup, environment, log, library, clipboard, issues, tab, onTab, open, onToggle }: DockProps) {
     const messages = useMessages();
     const m = messages.dock;
     const layout = messages.layout;
@@ -136,7 +139,9 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
                     {tab === "run" && <RunPanel run={run} labels={labels} onOpenCleanup={() => onTab("cleanup")} />}
                     {tab === "runlog" && <RunLogPanel log={log} clipboard={clipboard} tableName={tableName} />}
                     {tab === "library" && <LibraryPanel library={library} plan={plan} />}
-                    {tab === "cleanup" && <CleanupPanel plan={plan} run={run} clipboard={clipboard} tableName={tableName} />}
+                    {tab === "cleanup" && (
+                        <CleanupPanel plan={plan} run={run} cleanup={cleanup} environment={environment} clipboard={clipboard} tableName={tableName} />
+                    )}
                 </div>
             )}
         </section>

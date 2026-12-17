@@ -471,7 +471,7 @@ export const en = {
             "Open Settings > Data Management > Bulk Record Deletion and choose New.",
             "In the query step pick the table and add the condition shown below: the column “begins with” the prefix. Advanced Find or a FetchXML tool accepts the FetchXML itself.",
             "Check the matching records in the result list before you start the job.",
-            "Create one job per table, in the order listed: records that point to others go first. The tool itself never deletes anything.",
+            "Create one job per table, in the order listed: records that point to others go first. Or use the buttons above: the tool then does it for you, after you confirm.",
         ],
         scopeLabel: "Which records",
         lastRun: (id: string) => `Last run ${id}`,
@@ -481,6 +481,27 @@ export const en = {
         copied: "Copied",
         copyFailed: "Copy failed",
         copyQuery: (table: string) => `Copy FetchXML for ${table}`,
+        directTitle: "Let the tool clean up",
+        createJob: "Create bulk-delete job",
+        createJobTitle: "Create a bulk-delete job?",
+        createJobBody: (scope: string, tables: number) =>
+            `One job in Dataverse will delete the records of ${tables} ${plural(tables, "table", "tables")} (children first) whose name begins with ${scope}. It starts right away and cannot be stopped from here.`,
+        createJobConfirm: "Create job",
+        jobCreated: (name: string) => `Job “${name}” was created. Follow it under Settings > Data Management > Bulk Record Deletion.`,
+        jobFailed: (reason: string) => `The job could not be created: ${reason}`,
+        deleteRun: "Delete the records of the last run now",
+        deleteTitle: "Delete records?",
+        deleteBody: (n: number) =>
+            `${n} ${plural(n, "record", "records")} created by the last run will be deleted, children first. Deleted records cannot be restored, and Dataverse may delete records attached to them (notes, activities) through its cascade rules. Invoices that an order created while it was invoiced are not included: the bulk-delete job finds them.`,
+        deleteConfirm: "Delete",
+        cancel: "Cancel",
+        environmentIs: "Environment",
+        deleting: (done: number, total: number) => `${done} of ${total} deleted`,
+        deleted: (deleted: number, failed: number) =>
+            failed === 0 ? `${deleted} ${plural(deleted, "record", "records")} deleted.` : `${deleted} deleted, ${failed} could not be deleted:`,
+        deleteAborted: "Stopped.",
+        deleteFailedItem: (label: string, reason: string) => `${label}: ${reason}`,
+        abortDelete: "Stop",
     },
 };
 

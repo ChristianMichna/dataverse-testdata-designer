@@ -8,6 +8,7 @@ import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore } from 
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunLogStore } from "../app/runLogStore";
+import { createCleanupStore } from "../app/cleanupStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
@@ -64,7 +65,7 @@ export function App({
 }: AppProps) {
     const [locale, setLocale] = useState(initialLocale);
     const [appearance, setAppearance] = useState(initialAppearance);
-    const { details, explorer, metadata, plan, run, log, library, agent, layout } = useMemo(() => {
+    const { details, explorer, metadata, plan, run, cleanup, log, library, agent, layout } = useMemo(() => {
         // Only the start language counts here: a later change moves the names over (see the effect below), the plan stays.
         const details = createTableDetails(client, CATALOGS[initialLocale].languageCode);
         const metadata = preferences && createMetadataCache(preferences);
@@ -81,6 +82,7 @@ export function App({
             layout: createLayoutStore(preferences),
             plan,
             run,
+            cleanup: createCleanupStore(writer, run),
             log,
             agent: createAgentSession({ host: invocation, plan, run, log, client, now: () => new Date() }),
         };
@@ -305,6 +307,8 @@ export function App({
                         store={explorer}
                         plan={plan}
                         run={run}
+                        cleanup={cleanup}
+                        environment={environment}
                         log={log}
                         library={library}
                         clipboard={clipboard}

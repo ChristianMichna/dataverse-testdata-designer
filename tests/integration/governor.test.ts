@@ -210,6 +210,7 @@ describe("writes", () => {
                 return Promise.resolve();
             },
             associate: () => Promise.resolve(),
+            delete: () => Promise.resolve(),
         });
         const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
         await writer.create("contact", {}, headers);

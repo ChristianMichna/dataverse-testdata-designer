@@ -93,6 +93,13 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             ).rejects.toThrow();
         });
 
+        it("deletes a record, and rejects deleting it again", async () => {
+            const target = await createTarget();
+            const id = await target.writer.create("account", { name: "TDG-CONTR-Firma" });
+            await target.writer.delete("account", id);
+            await expect(target.writer.delete("account", id)).rejects.toThrow();
+        });
+
         it("rejects a column the table does not have", async () => {
             const target = await createTarget();
             await expect(target.writer.create("account", { name: "TDG-CONTR-Firma", tdg_gibtesnicht: "x" })).rejects.toThrow();
