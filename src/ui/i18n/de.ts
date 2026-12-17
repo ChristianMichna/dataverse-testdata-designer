@@ -353,6 +353,9 @@ export const de: Messages = {
             ]
                 .filter(Boolean)
                 .join(", "),
+        runAsLabel: "Als Benutzer ausführen (optional)",
+        runAsHint:
+            "Der vollständige Name eines Benutzers. Die Datensätze werden dann in dessen Namen angelegt. Braucht die Berechtigung „Act on Behalf of Another User“; ein Name, den niemand trägt, stoppt den Lauf, bevor etwas angelegt wird.",
         automationChecking: "Prüfe Plug-ins, Workflows und Flows …",
         automationIncomplete: "Die Prüfung durfte nicht alles lesen, die Liste kann deshalb unvollständig sein.",
         skipPlugins: "Eigene Plug-ins für diesen Lauf überspringen",

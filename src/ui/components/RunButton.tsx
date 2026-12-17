@@ -64,6 +64,8 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
     const automation = useStore(run, (s) => s.automation);
     const [skipPlugins, setSkipPlugins] = useState(false);
     const skipHint = useId();
+    const [runAs, setRunAs] = useState("");
+    const runAsHint = useId();
     const [prefixCopy, setPrefixCopy] = useState<"idle" | "copied" | "failed">("idle");
     const prefix = runPrefixOf(seed);
     // Why the button does nothing, in the order the user can fix it.
@@ -86,9 +88,11 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
         const confirmed = dialog.current?.returnValue === "run";
         if (dialog.current) dialog.current.returnValue = "";
         const skip = skipPlugins;
+        const runAsName = runAs.trim();
         setSkipPlugins(false);
+        setRunAs("");
         if (!confirmed) return;
-        void run.getState().start({ skipPlugins: skip });
+        void run.getState().start({ skipPlugins: skip, ...(runAsName ? { runAs: runAsName } : {}) });
         onStarted();
     };
 
@@ -184,6 +188,23 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                                 {prefixCopy === "copied" ? m.run.prefixCopied : prefixCopy === "failed" ? m.run.prefixCopyFailed : m.run.copyPrefix}
                             </button>
                             <span className="confirm-hint">{m.run.prefixHint}</span>
+                        </div>
+                        <div className="confirm-runas">
+                            <label>
+                                <span className="label">{m.run.runAsLabel}</span>
+                                <input
+                                    type="text"
+                                    className="field-input"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    value={runAs}
+                                    aria-describedby={runAsHint}
+                                    onChange={(e) => setRunAs(e.target.value)}
+                                />
+                            </label>
+                            <span id={runAsHint} className="confirm-hint">
+                                {m.run.runAsHint}
+                            </span>
                         </div>
                         <ul className="confirm-cards">
                             {scenario.nodes.map((n) => {

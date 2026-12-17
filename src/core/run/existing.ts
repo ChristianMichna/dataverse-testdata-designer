@@ -18,9 +18,9 @@ function literal(value: string | number | boolean): string {
     return typeof value === "string" ? `'${encodeURIComponent(value.replaceAll("'", "''"))}'` : String(value);
 }
 
-/** The query for the first record of a table whose `column` equals `value`; answers { value: [{ <idColumn>: id }] }. */
-export function existingRecordUrl(entitySet: string, idColumn: string, column: string, value: string | number | boolean): string {
-    return `${entitySet}?$select=${idColumn}&$filter=${column} eq ${literal(value)}&$top=1`;
+/** The query for the first `limit` records of a table whose `column` equals `value`; answers { value: [{ <idColumn>: id }] }. */
+export function existingRecordUrl(entitySet: string, idColumn: string, column: string, value: string | number | boolean, limit = 1): string {
+    return `${entitySet}?$select=${idColumn}&$filter=${column} eq ${literal(value)}&$top=${String(limit)}`;
 }
 
 async function find(client: DataverseClient, detail: TableDetail, existing: ExistingRecord): Promise<string | null> {
