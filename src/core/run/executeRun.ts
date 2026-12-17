@@ -6,10 +6,11 @@
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
-import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
-import type { DataverseClient, DataverseWriter } from "../ports";
+import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario, type TargetStatus } from "../plan";
+import type { ActionRequest, DataverseClient, DataverseWriter } from "../ports";
+import { BATCH_SIZE, batchOrSingles, inGroups, inParallel, PARALLEL_REQUESTS, type GivenUp, type Outcome } from "./batching";
 import { resolveExistingRecords } from "./existing";
-import { statusSteps } from "./statusSteps";
+import { statusSteps, type StatusStep } from "./statusSteps";
 
 interface RecordRef {
     nodeId: string;
@@ -46,22 +47,10 @@ export interface RunOptions {
     onEvent?: (event: RunEvent) => void;
 }
 
-/** Requests in flight at once: fast enough for test data, gentle on the service protection limits. The governor lowers it while Dataverse throttles. */
-const PARALLEL_REQUESTS = 4;
-
 /** Close activities' subject holds 200 characters; the record's name may be longer. */
 const SUBJECT_LENGTH = 200;
 
 const keyOf = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
-
-/** Runs `work` for the items with at most `limit` running at once, and starts none once the signal is aborted. */
-async function inParallel<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>, signal?: AbortSignal) {
-    let next = 0;
-    const worker = async () => {
-        while (next < items.length && !signal?.aborted) await work(items[next++] as T);
-    };
-    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-}
 
 /**
  * A value as the Web API expects it. Columns with the DateOnly behaviour are Edm.Date ("2026-12-16");
@@ -123,31 +112,132 @@ export async function executeRun(
         return out;
     }
 
-    async function createRecord(record: PreviewRecord): Promise<RunEvent> {
+    const givenUp: GivenUp = new Set();
+    const { createMany, updateMany } = writer;
+
+    /** A record ready to be sent: the body of its create request, and the status steps to run after it. */
+    interface Item {
+        record: PreviewRecord;
+        node: PlanNode;
+        detail: TableDetail;
+        ref: RecordRef;
+        body: Record<string, unknown>;
+    }
+
+    /** The item for a record, or the event that ends it before anything is sent (a parent failed, or no way to bind it). */
+    function prepare(record: PreviewRecord): { item: Item } | { event: RunEvent } {
         // previewRun only returns records of cards whose node and metadata exist.
         const node = nodes.get(record.nodeId) as PlanNode;
         const detail = tables[node.table] as TableDetail;
         const prefix = prefixColumn(detail);
         const ref = { nodeId: record.nodeId, number: record.number, name: prefix ? String(record.values[prefix]) : null };
-        let id: string | undefined;
         try {
             const links = bindings(node, record);
-            if (!links) return { ...ref, outcome: "skipped" };
+            if (!links) return { event: { ...ref, outcome: "skipped" } };
             const status = node.status;
             const statusOnCreate = status?.state === INITIAL_STATE ? { statuscode: status.reason } : {};
-            id = await writer.create(node.table, { ...webApiValues(record.values, detail), ...links, ...statusOnCreate });
-            ids.set(keyOf(ref), id);
-            if (status && status.state !== INITIAL_STATE) {
+            return { item: { record, node, detail, ref, body: { ...webApiValues(record.values, detail), ...links, ...statusOnCreate } } };
+        } catch (error) {
+            return { event: { ...ref, outcome: "failed", message: messageOf(error) } };
+        }
+    }
+
+    /** Moves the created records to their target status; returns the message for each record whose steps failed. */
+    async function moveToStatus(created: ReadonlyArray<{ item: Item; id: string }>): Promise<Map<string, string>> {
+        const failures = new Map<string, string>();
+        const walking = created
+            .filter(({ item }) => item.node.status && item.node.status.state !== INITIAL_STATE)
+            .map(({ item, id }) => {
+                const { detail, node, record } = item;
+                const prefix = prefixColumn(detail);
                 const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
-                for (const step of statusSteps({ detail, id, status, subject })) {
-                    if (step.kind === "update") await writer.update(node.table, id, step.values);
-                    else await writer.execute(step.action);
+                return { id, item, steps: statusSteps({ detail, id, status: node.status as TargetStatus, subject }) };
+            });
+        for (let index = 0; ; index++) {
+            const due = walking.filter((w) => !failures.has(w.id) && w.steps[index]);
+            if (due.length === 0) return failures;
+            const updates = new Map<string, typeof due>();
+            const actions: Array<{ id: string; action: ActionRequest }> = [];
+            for (const w of due) {
+                const step = w.steps[index] as StatusStep;
+                if (step.kind === "action") actions.push({ id: w.id, action: step.action });
+                else {
+                    const key = JSON.stringify(step.values);
+                    const group = updates.get(key) ?? [];
+                    group.push(w);
+                    updates.set(key, group);
                 }
             }
-            return { ...ref, outcome: "created", id };
-        } catch (error) {
-            return { ...ref, outcome: "failed", id, message: messageOf(error) };
+            const settle = <T>(outcomes: Array<Outcome<T>>, ids: string[]) =>
+                outcomes.forEach((outcome, i) => {
+                    if (!outcome.ok) failures.set(ids[i] as string, outcome.message);
+                });
+            for (const group of updates.values()) {
+                const first = group[0] as (typeof due)[number];
+                const { logicalName: table, primaryIdColumn } = first.item.detail.table;
+                const { values } = first.steps[index] as Extract<StatusStep, { kind: "update" }>;
+                const outcomes = await batchOrSingles(group, {
+                    key: `update:${table}`,
+                    givenUp,
+                    batch:
+                        updateMany &&
+                        (async (items) => {
+                            await updateMany(
+                                table,
+                                items.map((w) => ({ [primaryIdColumn]: w.id, ...values })),
+                            );
+                            return items.map(() => undefined);
+                        }),
+                    single: (w) => writer.update(table, w.id, values),
+                });
+                settle(
+                    outcomes,
+                    group.map((w) => w.id),
+                );
+            }
+            const outcomes = await batchOrSingles(actions, { key: "action", givenUp, single: ({ action }) => writer.execute(action) });
+            settle(
+                outcomes,
+                actions.map((a) => a.id),
+            );
         }
+    }
+
+    /** Creates the records of one table together, moves them to their status, and tells what happened to each. */
+    async function createGroup(records: PreviewRecord[]): Promise<RunEvent[]> {
+        const prepared = records.map(prepare);
+        const items = prepared.flatMap((p) => ("item" in p ? [p.item] : []));
+        const table = items[0]?.node.table ?? "";
+        const outcomes = await batchOrSingles(items, {
+            key: `create:${table}`,
+            givenUp,
+            batch:
+                createMany &&
+                ((group) =>
+                    createMany(
+                        table,
+                        group.map((i) => i.body),
+                    )),
+            single: (item) => writer.create(table, item.body),
+        });
+        const created: Array<{ item: Item; id: string }> = [];
+        const failed = new Map<Item, string>();
+        items.forEach((item, i) => {
+            const outcome = outcomes[i] as Outcome<string>;
+            if (outcome.ok) {
+                ids.set(keyOf(item.ref), outcome.value);
+                created.push({ item, id: outcome.value });
+            } else failed.set(item, outcome.message);
+        });
+        const statusFailures = await moveToStatus(created);
+        const idOf = new Map(created.map(({ item, id }) => [item, id]));
+        return prepared.map((p): RunEvent => {
+            if ("event" in p) return p.event;
+            const id = idOf.get(p.item);
+            if (id === undefined) return { ...p.item.ref, outcome: "failed", message: failed.get(p.item) ?? "" };
+            const message = statusFailures.get(id);
+            return message === undefined ? { ...p.item.ref, outcome: "created", id } : { ...p.item.ref, outcome: "failed", id, message };
+        });
     }
 
     const levelOf = new Map(buildPlan(scenario).flatMap((level, index) => level.map((step) => [step.nodeId, index] as const)));
@@ -155,13 +245,23 @@ export async function executeRun(
     for (const record of records) (levels[levelOf.get(record.nodeId) ?? 0] ??= []).push(record);
 
     for (const level of levels) {
+        // Records of one table go together, at most BATCH_SIZE to a request (one to a request on a host without batches).
+        const byTable = new Map<string, PreviewRecord[]>();
+        for (const record of level) {
+            const table = (nodes.get(record.nodeId) as PlanNode).table;
+            const group = byTable.get(table) ?? [];
+            group.push(record);
+            byTable.set(table, group);
+        }
+        const groups = [...byTable.values()].flatMap((group) => inGroups(group, createMany ? BATCH_SIZE : 1));
         await inParallel(
-            level,
+            groups,
             PARALLEL_REQUESTS,
-            async (record) => {
-                const event = await createRecord(record);
-                result[event.outcome]++;
-                options.onEvent?.(event);
+            async (group) => {
+                for (const event of await createGroup(group)) {
+                    result[event.outcome]++;
+                    options.onEvent?.(event);
+                }
             },
             options.signal,
         );

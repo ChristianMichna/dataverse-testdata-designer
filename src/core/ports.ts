@@ -30,9 +30,9 @@ export interface DataverseClient {
 
 /**
  * Write access for runs. `record` is a Web API body: column values by logical name and
- * lookups as `<navigation property>@odata.bind: "/<entity set>(<id>)"`. Both methods reject
- * with the error Dataverse returns. Single requests on purpose: the PPTB VS Code extension
- * has no executeBatch, so this works on every host.
+ * lookups as `<navigation property>@odata.bind: "/<entity set>(<id>)"`. Every method rejects
+ * with the error Dataverse returns. The single requests work on every host; the PPTB VS Code extension
+ * has no executeBatch, so the many-at-once methods are optional and a run falls back to single requests.
  */
 export interface DataverseWriter {
     /** Creates a record and returns its id. */
@@ -40,6 +40,14 @@ export interface DataverseWriter {
     update(table: string, id: string, record: Record<string, unknown>): Promise<void>;
     /** Runs a Dataverse action such as WinOpportunity; bound actions name their record. */
     execute(action: ActionRequest): Promise<void>;
+    /**
+     * Only on hosts that can do it (PPTB createMultiple): creates records of one table in one request and
+     * returns their ids in the order of `records`. Dataverse runs a request on a standard table as one
+     * transaction, so a rejection means that no record of it was created.
+     */
+    createMany?: (table: string, records: Array<Record<string, unknown>>) => Promise<string[]>;
+    /** Only on hosts that can do it (PPTB updateMultiple): every record holds the table's id column and the values to set. */
+    updateMany?: (table: string, records: Array<Record<string, unknown>>) => Promise<void>;
 }
 
 export interface ActionRequest {

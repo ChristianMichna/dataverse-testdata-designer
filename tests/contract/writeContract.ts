@@ -15,6 +15,10 @@ export interface WriteTarget {
     writer: DataverseWriter;
     /** Deletes a record the test created. Test support only, the tool itself never deletes. */
     remove(table: string, id: string): Promise<void>;
+    /** One column of a record the test created. Test support only. */
+    read(table: string, id: string, column: string): Promise<unknown>;
+    /** How many records of the table have exactly this value in the column. Test support only. */
+    countWhere(table: string, column: string, value: string): Promise<number>;
     /** Whether the environment has the table. Left out where every table is there (the fake). */
     hasTable?(table: string): Promise<boolean>;
 }
@@ -174,6 +178,67 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             const target = await createTarget();
             const account = await create(target, "account", { name: "TDG-CONTR-Firma" });
             await expect(target.writer.update("account", account, { statecode: 0, statuscode: 2 })).rejects.toThrow();
+        });
+        describe("many records at once", () => {
+            /** The target, or a skip when the host cannot create and update many records in one request. */
+            async function batchTarget(context: TestContext) {
+                const target = await createTarget();
+                if (!target.writer.createMany || !target.writer.updateMany) context.skip("this host has no createMany and updateMany");
+                return target;
+            }
+
+            async function createMany(target: WriteTarget, table: string, records: Array<Record<string, unknown>>) {
+                const ids = (await target.writer.createMany?.(table, records)) ?? [];
+                for (const id of ids) created.unshift({ table, id, target });
+                return ids;
+            }
+
+            it("creates the records in one request and returns their ids in the order they were sent", async (context) => {
+                const target = await batchTarget(context);
+                const names = ["TDG-CONTR-Reihe-1", "TDG-CONTR-Reihe-2", "TDG-CONTR-Reihe-3"];
+                const ids = await createMany(
+                    target,
+                    "account",
+                    names.map((name) => ({ name })),
+                );
+                expect(ids).toHaveLength(3);
+                for (const id of ids) expect(id).toMatch(GUID);
+                expect(await Promise.all(ids.map((id) => target.read("account", id, "name")))).toEqual(names);
+            });
+
+            it("creates none of the records when one of them is rejected", async (context) => {
+                const target = await batchTarget(context);
+                await expect(
+                    target.writer.createMany?.("account", [{ name: "TDG-CONTR-AllesOderNichts" }, { name: "TDG-CONTR-AllesOderNichts", tdg_gibtesnicht: "x" }]),
+                ).rejects.toThrow();
+                expect(await target.countWhere("account", "name", "TDG-CONTR-AllesOderNichts")).toBe(0);
+            });
+
+            it("binds the records to a record that exists", async (context) => {
+                const target = await batchTarget(context);
+                const account = await create(target, "account", { name: "TDG-CONTR-Firma" });
+                const bind = { "parentcustomerid_account@odata.bind": `/accounts(${account})` };
+                const ids = await createMany(target, "contact", [
+                    { lastname: "TDG-CONTR-Kontakt-1", ...bind },
+                    { lastname: "TDG-CONTR-Kontakt-2", ...bind },
+                ]);
+                expect(ids).toHaveLength(2);
+            });
+
+            it("updates the records in one request", async (context) => {
+                const target = await batchTarget(context);
+                const ids = await createMany(target, "account", [{ name: "TDG-CONTR-Update-1" }, { name: "TDG-CONTR-Update-2" }]);
+                await target.writer.updateMany?.(
+                    "account",
+                    ids.map((accountid) => ({ accountid, statecode: 1, statuscode: 2 })),
+                );
+                expect(await Promise.all(ids.map((id) => target.read("account", id, "statecode")))).toEqual([1, 1]);
+            });
+
+            it("rejects an update of a record that does not exist", async (context) => {
+                const target = await batchTarget(context);
+                await expect(target.writer.updateMany?.("account", [{ accountid: MISSING_ID, statecode: 1, statuscode: 2 }])).rejects.toThrow();
+            });
         });
     });
 }

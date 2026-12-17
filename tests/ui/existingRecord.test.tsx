@@ -111,7 +111,8 @@ describe("existing record on a card", () => {
         await user.click(within(dialog).getByRole("button", { name: "Anlegen" }));
 
         expect(await screen.findByText("3 von 3 angelegt")).toBeTruthy();
-        expect(writer.requests.map((r) => r.table)).toEqual(["quote", "quote", "quote"]);
+        // Only the quotes are created, in one request.
+        expect(writer.requests.map((r) => [r.method, r.table, r.size])).toEqual([["createMany", "quote", 3]]);
     });
 
     it("shows a record that cannot be found as a failure and creates nothing", async () => {

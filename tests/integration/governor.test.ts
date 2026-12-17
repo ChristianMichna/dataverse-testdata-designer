@@ -230,6 +230,23 @@ describe("writes", () => {
         expect(stats.maxInFlight).toBe(8);
     });
 
+    it("governs batches too, and offers them only when the host does", async () => {
+        const { clock, governor: g } = governor();
+        const { writer, stats } = simulatedWriter(clock, (call) => (call === 1 ? httpError(429) : undefined));
+        expect(g.writer(writer).createMany).toBeUndefined();
+        expect(g.writer(writer).updateMany).toBeUndefined();
+        const withBatches = {
+            ...writer,
+            createMany: (_table: string, records: unknown[]) => writer.create("contact", {}).then((id) => records.map(() => id)),
+            updateMany: () => Promise.resolve(),
+        };
+        const governed = g.writer(withBatches);
+        await expect(governed.createMany?.("contact", [{}, {}])).resolves.toHaveLength(2);
+        await governed.updateMany?.("contact", [{}]);
+        // The first create inside the batch is throttled once, then everything goes through.
+        expect(stats.calls).toBe(2);
+    });
+
     it("also governs updates and actions", async () => {
         const { clock, governor: g } = governor();
         const { writer, stats } = simulatedWriter(clock, (call) => (call <= 2 ? httpError(429) : undefined));

@@ -22,8 +22,17 @@ export function createPptbDataverseClient(dataverse: DataverseHost, toolbox: Too
     };
 }
 
-/** DataverseWriter on the host's create, update and execute, which both PPTB hosts offer. */
-export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "create" | "update" | "execute">): DataverseWriter {
+type WriterHost = Pick<DataverseAPI.API, "create" | "update" | "execute"> & Partial<Pick<DataverseAPI.API, "createMultiple" | "updateMultiple">>;
+
+/**
+ * DataverseWriter on the host's create, update and execute, which both PPTB hosts offer. A host that also has
+ * createMultiple and updateMultiple gets the writer's createMany and updateMany; without them a run sends single requests.
+ */
+export function createPptbDataverseWriter(dataverse: WriterHost): DataverseWriter {
+    // The host wants the type of each record named; the table's logical name is the type's name.
+    const typed = (table: string, records: Array<Record<string, unknown>>) =>
+        records.map((record) => ({ "@odata.type": `Microsoft.Dynamics.CRM.${table}`, ...record }));
+    const { createMultiple, updateMultiple } = dataverse;
     return {
         async create(table, record) {
             return (await dataverse.create(table, record)).id;
@@ -34,6 +43,8 @@ export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "cre
         async execute({ name, bound, parameters }) {
             await dataverse.execute({ operationName: name, operationType: "action", entityName: bound?.table, entityId: bound?.id, parameters });
         },
+        ...(createMultiple && { createMany: (table: string, records: Array<Record<string, unknown>>) => createMultiple(table, typed(table, records)) }),
+        ...(updateMultiple && { updateMany: (table: string, records: Array<Record<string, unknown>>) => updateMultiple(table, typed(table, records)) }),
     };
 }
 

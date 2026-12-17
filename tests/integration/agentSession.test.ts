@@ -10,7 +10,8 @@ import { createPlanStore } from "../../src/app/planStore";
 import { createRunLogStore } from "../../src/app/runLogStore";
 import { createRunStore } from "../../src/app/runStore";
 import { createTableDetails } from "../../src/app/tableDetails";
-import type { InvocationHost, Preferences } from "../../src/core/ports";
+import type { DataverseWriter, InvocationHost, Preferences } from "../../src/core/ports";
+import { singlesOnly } from "../support/singlesOnly";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryPreferences } from "../support/memoryPreferences";
 
@@ -25,10 +26,17 @@ const plan = {
     edges: [{ from: "n2", to: "n1", column: "new_kundeid" }],
 };
 
-function setup(launch: Record<string, unknown> | null, writer = createFakeDataverseWriter(), returnFails = false, saving: Preferences | null = null) {
+/** `runsOn` is what the run talks to when that is not the fake itself. */
+function setup(
+    launch: Record<string, unknown> | null,
+    writer = createFakeDataverseWriter(),
+    returnFails = false,
+    saving: Preferences | null = null,
+    runsOn?: DataverseWriter,
+) {
     const client = createFakeDataverseClient();
     const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
-    const runStore = createRunStore(writer, planStore, () => now);
+    const runStore = createRunStore(runsOn ?? writer, planStore, () => now);
     const answers: Array<Record<string, unknown>> = [];
     const host: InvocationHost = {
         getLaunch: () => Promise.resolve(launch),
@@ -88,12 +96,12 @@ describe("an AI launches the tool", () => {
 
     it("reports failed records with the reason, so the AI can tell the user", async () => {
         const writer = createFakeDataverseWriter();
-        const failing = {
-            ...writer,
+        const failing: DataverseWriter = {
+            ...singlesOnly(writer),
             create: (table: string, record: Record<string, unknown>) =>
                 table === "new_anfrage" ? Promise.reject(new Error("Business rule failed")) : writer.create(table, record),
         };
-        const { session, runStore, answers, answered } = setup({ action: "run", plan }, failing);
+        const { session, runStore, answers, answered } = setup({ action: "run", plan }, writer, false, null, failing);
         await session.getState().open();
         await runStore.getState().start();
         await answered();
