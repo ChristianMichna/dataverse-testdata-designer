@@ -474,7 +474,7 @@ export const de: Messages = {
         deleteRun: "Datensätze des letzten Laufs jetzt löschen",
         deleteTitle: "Datensätze löschen?",
         deleteBody: (n) =>
-            `${n} ${plural(n, "Datensatz", "Datensätze")} des letzten Laufs ${plural(n, "wird", "werden")} gelöscht, Kinder zuerst. Gelöschte Datensätze lassen sich nicht wiederherstellen. Rechnungen, die ein Auftrag beim Fakturieren selbst angelegt hat, sind nicht dabei: der Massenlöschauftrag findet sie.`,
+            `${n} ${plural(n, "Datensatz", "Datensätze")} des letzten Laufs ${plural(n, "wird", "werden")} gelöscht, Kinder zuerst. Gelöschte Datensätze lassen sich nicht wiederherstellen, und Dataverse kann über seine Kaskadenregeln auch angehängte Datensätze (Notizen, Aktivitäten) mitlöschen. Rechnungen, die ein Auftrag beim Fakturieren selbst angelegt hat, sind nicht dabei: der Massenlöschauftrag findet sie.`,
         deleteConfirm: "Löschen",
         cancel: "Abbrechen",
         environmentIs: "Umgebung",

@@ -15,6 +15,12 @@ import { memoryFiles } from "../support/memoryFiles";
 const now = new Date("2026-12-17T10:00:00Z");
 
 /** Two contacts, each with two requests, created by one run. */
+function finished(cleanup: ReturnType<typeof createCleanupStore>) {
+    const { deleting } = cleanup.getState();
+    if (deleting.status !== "finished") throw new Error(`deleting is ${deleting.status}`);
+    return deleting;
+}
+
 async function ranPlan() {
     const client = createFakeDataverseClient();
     const writer = createFakeDataverseWriter();
@@ -35,7 +41,7 @@ describe("delete the records of the last run", () => {
         const { writer, cleanup } = await ranPlan();
         expect(writer.records.size).toBe(6);
         await cleanup.getState().deleteLastRun();
-        expect(cleanup.getState().deleting).toMatchObject({ status: "finished", total: 6, deleted: 6, failed: 0 });
+        expect(finished(cleanup).result).toMatchObject({ deleted: 6, failed: [], aborted: false });
         expect(writer.records.size).toBe(0);
         expect(writer.requests.filter((r) => r.method === "delete").map((r) => r.table)).toEqual([
             "new_anfrage",
@@ -51,12 +57,50 @@ describe("delete the records of the last run", () => {
         const { writer, cleanup } = await ranPlan();
         writer.failNext("new_anfrage", "Locked by a plug-in", "delete");
         await cleanup.getState().deleteLastRun();
-        const { deleting } = cleanup.getState();
+        const { result } = finished(cleanup);
         // One request is refused; its parent cannot go either, because the record still points to it.
-        expect(deleting.result?.failed.map((f) => f.table)).toEqual(["new_anfrage", "contact"]);
-        expect(deleting.result?.failed[0]?.message).toBe("Locked by a plug-in");
-        expect(deleting.deleted).toBe(4);
+        expect(result.failed.map((f) => f.table)).toEqual(["new_anfrage", "contact"]);
+        expect(result.failed[0]?.message).toBe("Locked by a plug-in");
+        expect(result.deleted).toBe(4);
         expect(writer.records.size).toBe(2);
+    });
+
+    it("asks for nothing a second time: what is gone stays gone, and a new run starts over", async () => {
+        const { writer, plan, run, cleanup } = await ranPlan();
+        await cleanup.getState().deleteLastRun();
+        const requests = writer.requests.length;
+        await cleanup.getState().deleteLastRun();
+        expect(writer.requests.length).toBe(requests);
+        await run.getState().start();
+        expect(writer.records.size).toBe(6);
+        await cleanup.getState().deleteLastRun();
+        expect(writer.records.size).toBe(0);
+        expect(plan.getState().scenario.nodes).toHaveLength(2);
+    });
+
+    it("also deletes a record that was created and only failed at its status step", async () => {
+        const { writer, plan, run, cleanup } = await ranPlan();
+        await plan.getState().addTable("account");
+        plan.getState().setStatus("n3", { state: 1, reason: 2 });
+        writer.failNext("account", "Status refused", "update");
+        await run.getState().start();
+        expect(run.getState().failures.some((f) => f.outcome === "failed" && f.id)).toBe(true);
+        await cleanup.getState().deleteLastRun();
+        // The second run is gone, the account that failed at its status step too; the first run is left alone.
+        expect([...writer.records.values()].filter((r) => r.table === "account")).toEqual([]);
+        expect(writer.records.size).toBe(6);
+    });
+
+    it("stops when asked to: no request after the stop, and the parents are left alone", async () => {
+        const { writer, cleanup } = await ranPlan();
+        const release = writer.hold();
+        const deleting = cleanup.getState().deleteLastRun();
+        cleanup.getState().abortDelete();
+        release();
+        await deleting;
+        expect(finished(cleanup).result.aborted).toBe(true);
+        expect(writer.records.size).toBeGreaterThan(0);
+        expect([...writer.records.values()].filter((r) => r.table === "contact")).toHaveLength(2);
     });
 
     it("does nothing without a run", async () => {

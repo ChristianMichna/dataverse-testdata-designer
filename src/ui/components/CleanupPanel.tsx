@@ -6,6 +6,7 @@ import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import { cleanupQueries, runPrefixPattern } from "../../core/plan";
 import type { Clipboard, EnvironmentInfo } from "../../core/ports";
+import { createdRecordsOf } from "../../core/run";
 import { useMessages } from "../i18n/useMessages";
 
 interface CleanupPanelProps {
@@ -30,7 +31,8 @@ export function CleanupPanel({ plan, run, cleanup, environment, clipboard, table
     const ran = useStore(run, (s) => s.ran);
     const [allRuns, setAllRuns] = useState(false);
     const runStatus = useStore(run, (s) => s.status);
-    const created = useStore(run, (s) => s.records.length + s.failures.filter((f) => f.outcome === "failed" && f.id).length);
+    const createdRecords = useStore(run, (s) => s.records);
+    const failures = useStore(run, (s) => s.failures);
     const deleting = useStore(cleanup, (s) => s.deleting);
     const job = useStore(cleanup, (s) => s.job);
     const dialog = useRef<HTMLDialogElement>(null);
@@ -42,6 +44,12 @@ export function CleanupPanel({ plan, run, cleanup, environment, clipboard, table
     /** Every query in one text, for the button that copies them all. */
     const [copiedAll, setCopiedAll] = useState<boolean | null>(null);
     if (scenario.nodes.length === 0 && !ran) return <p className="dock-note">{m.noCards}</p>;
+
+    // What the last run left in the environment, minus what was deleted from here already (the same list the store deletes).
+    const gone = deleting.status !== "idle" && deleting.runId === lastRunId ? deleting.gone : [];
+    const left = ran ? createdRecordsOf(ran.scenario, createdRecords, failures).filter((r) => !gone.includes(r.id)).length : 0;
+    // The outcome of a deletion is shown for the run it belongs to only.
+    const shown = deleting.status !== "idle" && deleting.runId === lastRunId ? deleting : null;
 
     // The last run is cleaned up with the plan it ran, even when the plan has changed since.
     const ofLastRun = !allRuns && ran !== null && lastRunId !== null;
@@ -100,39 +108,44 @@ export function CleanupPanel({ plan, run, cleanup, environment, clipboard, table
             </div>
             <div className="cleanup-direct">
                 <span className="label">{m.directTitle}</span>
-                <button type="button" className="btn" onClick={() => ask("job")} disabled={queries.length === 0 || job.status === "creating"}>
+                <button
+                    type="button"
+                    className="btn"
+                    onClick={() => ask("job")}
+                    disabled={queries.length === 0 || job.status === "creating" || runStatus === "running"}
+                >
                     {m.createJob}
                 </button>
-                {ofLastRun && created > 0 && runStatus === "finished" && (
-                    <button type="button" className="btn" onClick={() => ask("delete")} disabled={deleting.status === "running"}>
+                {ofLastRun && left > 0 && runStatus === "finished" && (
+                    <button type="button" className="btn" onClick={() => ask("delete")} disabled={shown?.status === "running"}>
                         {m.deleteRun}
                     </button>
                 )}
-                {deleting.status === "running" && (
+                {shown?.status === "running" && (
                     <button type="button" className="btn" onClick={() => cleanup.getState().abortDelete()}>
                         {m.abortDelete}
                     </button>
                 )}
             </div>
             <div role="status" className="cleanup-status">
-                {job.status === "created" && <p>{m.jobCreated(job.name ?? "")}</p>}
-                {job.status === "failed" && <p role="alert">{m.jobFailed(job.error ?? "")}</p>}
-                {deleting.status === "running" && <p>{m.deleting(deleting.deleted + deleting.failed, deleting.total)}</p>}
-                {deleting.status === "finished" && deleting.result && (
+                {job.status === "created" && <p>{m.jobCreated(job.name)}</p>}
+                {job.status === "failed" && <p role="alert">{m.jobFailed(job.error)}</p>}
+                {shown?.status === "running" && <p>{m.deleting(shown.deleted + shown.failed, shown.total)}</p>}
+                {shown?.status === "finished" && (
                     <>
                         <p>
-                            {m.deleted(deleting.result.deleted, deleting.result.failed.length)} {deleting.result.aborted && m.deleteAborted}
+                            {m.deleted(shown.result.deleted, shown.result.failed.length)} {shown.result.aborted && m.deleteAborted}
                         </p>
-                        {deleting.result.failed.length > 0 && (
+                        {shown.result.failed.length > 0 && (
                             <ul>
-                                {deleting.result.failed.slice(0, 20).map((f) => (
+                                {shown.result.failed.slice(0, 20).map((f) => (
                                     <li key={f.id}>{m.deleteFailedItem(`${tableName(f.table)} ${f.id}`, f.message)}</li>
                                 ))}
                             </ul>
                         )}
                     </>
                 )}
-                {deleting.error && <p role="alert">{deleting.error}</p>}
+                {shown?.status === "failed" && <p role="alert">{shown.error}</p>}
             </div>
             <dialog ref={dialog} className="confirm" aria-labelledby="cleanup-confirm-title" onClose={onClose}>
                 {pending && (
@@ -141,7 +154,7 @@ export function CleanupPanel({ plan, run, cleanup, environment, clipboard, table
                         <p>
                             {pending === "job"
                                 ? m.createJobBody(ofLastRun ? runPrefixPattern(lastRunId) : runPrefixPattern(null), queries.length)
-                                : m.deleteBody(created)}
+                                : m.deleteBody(left)}
                         </p>
                         <p className="confirm-env">
                             <span className="label">{m.environmentIs}</span> <strong>{environment?.name}</strong>
@@ -152,7 +165,7 @@ export function CleanupPanel({ plan, run, cleanup, environment, clipboard, table
                             <button ref={cancelButton} type="button" className="btn" onClick={() => dialog.current?.close("")}>
                                 {m.cancel}
                             </button>
-                            <button type="button" className="btn primary" onClick={() => dialog.current?.close("confirm")}>
+                            <button type="button" className="btn primary" disabled={environment === null} onClick={() => dialog.current?.close("confirm")}>
                                 {pending === "job" ? m.createJobConfirm : m.deleteConfirm}
                             </button>
                         </div>

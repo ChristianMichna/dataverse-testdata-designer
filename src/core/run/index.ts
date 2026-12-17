@@ -1,4 +1,4 @@
-export { deleteCreatedRecords, type CreatedRecord, type DeleteResult } from "./deleteRun";
+export { createdRecordsOf, deleteCreatedRecords, type DeleteResult } from "./deleteRun";
 export { BYPASS_PLUGINS_HEADERS, cloudFlowsUrl, findAutomation, pluginStepsUrl, workflowsUrl, type AutomationReport } from "./automation";
 export { impersonationHeaders } from "./impersonation";
 export { existingRecordUrl, resolveExistingRecords } from "./existing";

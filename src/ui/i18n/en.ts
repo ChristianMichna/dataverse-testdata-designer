@@ -492,7 +492,7 @@ export const en = {
         deleteRun: "Delete the records of the last run now",
         deleteTitle: "Delete records?",
         deleteBody: (n: number) =>
-            `${n} ${plural(n, "record", "records")} created by the last run will be deleted, children first. Deleted records cannot be restored. Invoices that an order created while it was invoiced are not included: the bulk-delete job finds them.`,
+            `${n} ${plural(n, "record", "records")} created by the last run will be deleted, children first. Deleted records cannot be restored, and Dataverse may delete records attached to them (notes, activities) through its cascade rules. Invoices that an order created while it was invoiced are not included: the bulk-delete job finds them.`,
         deleteConfirm: "Delete",
         cancel: "Cancel",
         environmentIs: "Environment",

@@ -44,6 +44,8 @@ describe("cleaning up from the tool", () => {
         await user.click(screen.getByRole("button", { name: "Datensätze des letzten Laufs jetzt löschen" }));
         const dialog = screen.getByRole("dialog", { name: "Datensätze löschen?" });
         expect(within(dialog).getByText("Contoso DEV (Demo)")).toBeTruthy();
+        // Enter alone must never delete: the focus is on Cancel.
+        expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Abbrechen" }));
         await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
         expect(writer.records.size).toBe(records);
 
@@ -51,6 +53,8 @@ describe("cleaning up from the tool", () => {
         await user.click(within(screen.getByRole("dialog", { name: "Datensätze löschen?" })).getByRole("button", { name: "Löschen" }));
         expect(await screen.findByText(new RegExp(`^${String(records)} Datens(?:atz|ätze) gelöscht\\.`))).toBeTruthy();
         expect(writer.records.size).toBe(0);
+        // Nothing is left to delete, so the button is gone.
+        expect(screen.queryByRole("button", { name: "Datensätze des letzten Laufs jetzt löschen" })).toBeNull();
     });
 
     it("creates the bulk-delete job after the confirmation and says where to follow it", async () => {

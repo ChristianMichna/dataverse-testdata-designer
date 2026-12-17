@@ -6,15 +6,24 @@ import { createStore } from "zustand/vanilla";
 import type { TableDetail } from "../core/metadata";
 import { bulkDeleteAction, cleanupQueries, type Scenario } from "../core/plan";
 import type { DataverseWriter } from "../core/ports";
-import { deleteCreatedRecords, type CreatedRecord, type DeleteResult } from "../core/run";
+import { createdRecordsOf, deleteCreatedRecords, type DeleteResult } from "../core/run";
 import type { RunStore } from "./runStore";
 
+type DeletingState =
+    | { status: "idle" }
+    | { status: "running"; runId: string; total: number; deleted: number; failed: number; gone: readonly string[] }
+    | { status: "finished"; runId: string; result: DeleteResult; gone: readonly string[] }
+    | { status: "failed"; runId: string; error: string; gone: readonly string[] };
+
+type JobState =
+    { status: "idle" } | { status: "creating"; name: string } | { status: "created"; name: string } | { status: "failed"; name: string; error: string };
+
 export interface CleanupState {
-    /** Deleting the records of the last run. */
-    deleting: { status: "idle" | "running" | "finished"; total: number; deleted: number; failed: number; result: DeleteResult | null; error: string | null };
+    /** Deleting the records of the last run; `gone` holds the ids already deleted for that run. */
+    deleting: DeletingState;
     /** The bulk-delete job: created (with its name), refused (with the reason) or not tried yet. */
-    job: { status: "idle" | "creating" | "created" | "failed"; name: string | null; error: string | null };
-    /** Deletes every record the last run of this session created, children first. */
+    job: JobState;
+    /** Deletes the records the last run of this session left, children first; what is already gone is not asked for again. */
     deleteLastRun(): Promise<void>;
     abortDelete(): void;
     /** Creates one bulk-delete job for the tables of `scenario`: for one run (runId given) or for every run (null). */
@@ -25,38 +34,33 @@ export type CleanupStore = ReturnType<typeof createCleanupStore>;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/** The ids deleted so far for this run; a new run starts with none. */
+const goneOf = (deleting: DeletingState, runId: string): readonly string[] => (deleting.status !== "idle" && deleting.runId === runId ? deleting.gone : []);
+
 export function createCleanupStore(writer: DataverseWriter, run: RunStore, now: () => Date = () => new Date()) {
     let controller: AbortController | null = null;
-    const idle = { status: "idle", total: 0, deleted: 0, failed: 0, result: null, error: null } as const;
 
     return createStore<CleanupState>()((set, get) => ({
-        deleting: idle,
-        job: { status: "idle", name: null, error: null },
+        deleting: { status: "idle" },
+        job: { status: "idle" },
         async deleteLastRun() {
-            const { ran, records, failures, status } = run.getState();
-            if (get().deleting.status === "running" || status === "running" || !ran) return;
-            // Records whose status steps failed are in Dataverse too.
-            const stillThere: CreatedRecord[] = [
-                ...records.map((r) => ({ nodeId: r.nodeId, table: ran.scenario.nodes.find((n) => n.id === r.nodeId)?.table ?? "", id: r.id })),
-                ...failures.flatMap((f) =>
-                    f.outcome === "failed" && f.id
-                        ? [{ nodeId: f.nodeId, table: ran.scenario.nodes.find((n) => n.id === f.nodeId)?.table ?? "", id: f.id }]
-                        : [],
-                ),
-            ].filter((r) => r.table !== "");
+            const { ran, records, failures, status, runId } = run.getState();
+            if (get().deleting.status === "running" || status === "running" || !ran || !runId) return;
+            const gone = goneOf(get().deleting, runId);
+            const remaining = createdRecordsOf(ran.scenario, records, failures).filter((r) => !gone.includes(r.id));
+            if (remaining.length === 0) return;
             controller = new AbortController();
-            set({ deleting: { ...idle, status: "running", total: stillThere.length } });
+            set({ deleting: { status: "running", runId, total: remaining.length, deleted: 0, failed: 0, gone } });
             try {
-                const result = await deleteCreatedRecords(ran.scenario, stillThere, writer, {
+                const result = await deleteCreatedRecords(ran.scenario, remaining, writer, {
                     signal: controller.signal,
-                    onProgress: (deleted, failed) => set((s) => ({ deleting: { ...s.deleting, deleted, failed } })),
+                    onProgress: (deleted, failed) => set((s) => (s.deleting.status === "running" ? { deleting: { ...s.deleting, deleted, failed } } : s)),
                 });
-                set((s) => ({ deleting: { ...s.deleting, result } }));
+                set({ deleting: { status: "finished", runId, result, gone: [...gone, ...result.deletedIds] } });
             } catch (error) {
-                set((s) => ({ deleting: { ...s.deleting, error: message(error) } }));
+                set({ deleting: { status: "failed", runId, error: message(error), gone } });
             } finally {
                 controller = null;
-                set((s) => ({ deleting: { ...s.deleting, status: "finished" } }));
             }
         },
         abortDelete() {
@@ -65,10 +69,10 @@ export function createCleanupStore(writer: DataverseWriter, run: RunStore, now: 
         async createBulkDeleteJob(scenario, tables, runId) {
             if (get().job.status === "creating") return;
             const name = runId ? `Testdata cleanup ${runId}` : "Testdata cleanup (all runs)";
-            set({ job: { status: "creating", name, error: null } });
+            set({ job: { status: "creating", name } });
             try {
                 await writer.execute(bulkDeleteAction(cleanupQueries(scenario, tables, runId), name, now()));
-                set({ job: { status: "created", name, error: null } });
+                set({ job: { status: "created", name } });
             } catch (error) {
                 set({ job: { status: "failed", name, error: message(error) } });
             }

@@ -33,7 +33,7 @@ standard entities. Plans are portable collection files, like Postman collections
 
 Runs as a PPTB tool inside the PPTB desktop app and the PPTB VS Code extension, next to the code editor and the D365
 web client. Uses the host's Dataverse connection; developers switch between DEV, TEST and UAT connections often.
-Cleanup happens later through D365 system bulk-delete jobs that match the run prefix.
+Cleanup happens later through D365 system bulk-delete jobs that match the run prefix. From the cleanup tab the tool can also create such a job, or delete the records of the last run, but only after a confirmation that names the environment.
 
 ## Capabilities and Constraints
 
