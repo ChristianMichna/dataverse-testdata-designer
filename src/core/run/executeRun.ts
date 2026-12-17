@@ -46,7 +46,7 @@ export interface RunOptions {
     onEvent?: (event: RunEvent) => void;
 }
 
-/** Requests in flight at once: fast enough for test data, gentle on the service protection limits. */
+/** Requests in flight at once: fast enough for test data, gentle on the service protection limits. The governor lowers it while Dataverse throttles. */
 const PARALLEL_REQUESTS = 4;
 
 /** Close activities' subject holds 200 characters; the record's name may be longer. */
