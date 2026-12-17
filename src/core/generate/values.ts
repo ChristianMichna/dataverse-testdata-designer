@@ -32,6 +32,26 @@ const FICTIONAL_PHONE: Record<DataLocale, (faker: Faker) => string> = {
     fr: (f) => `01 99 00 ${f.string.numeric(2)} ${f.string.numeric(2)}`,
 };
 
+const SAFE_FORMATS: readonly string[] = ["Email", "Phone", "Url"];
+const SAFE_SUFFIXES = ["@example.invalid", ".example.invalid"] as const;
+
+/**
+ * Fits an address into `limit` characters without ever cutting into the reserved domain: a long name is
+ * shortened before the domain, and a phone number or address that cannot fit at all is left out, because
+ * a cut number or a cut domain (".example.in") could belong to a real person.
+ */
+function fitSafe(text: string, limit: number): string | undefined {
+    if (text.length <= limit) return text;
+    const suffix = SAFE_SUFFIXES.find((s) => text.endsWith(s));
+    if (!suffix) return undefined;
+    const minimum = text.startsWith("https://") ? "https://".length : 0;
+    const head = text
+        .slice(0, text.length - suffix.length)
+        .slice(0, Math.max(0, limit - suffix.length))
+        .replace(/[-.]+$/, "");
+    return head.length > minimum ? head + suffix : undefined;
+}
+
 /** Lower-case letters, digits and hyphens only, so any name makes a valid host or user name. */
 const slug = (text: string, fallback: string) =>
     text
@@ -105,7 +125,11 @@ export function generateValue(
         case "text": {
             const max = maxLengthOf(column);
             const text = textValue(column, faker, locale);
-            return max === null ? text : text.slice(0, Math.max(0, max - room)).trimEnd();
+            if (max === null) return text;
+            const limit = Math.max(0, max - room);
+            return column.type === "text" && column.format !== null && SAFE_FORMATS.includes(column.format)
+                ? fitSafe(text, limit)
+                : text.slice(0, limit).trimEnd();
         }
         case "number":
             return numberValue(column, random);

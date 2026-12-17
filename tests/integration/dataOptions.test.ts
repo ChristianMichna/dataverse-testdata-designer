@@ -79,7 +79,30 @@ describe("addresses that reach nobody", () => {
         const addresses = previewRun(accountWithAddresses(300), tables, { seed: 4, now }).records.map((r) => String(r.values.emailaddress1));
         // "Müller" becomes muller, "Weiß" becomes weiss; a letter never turns into a hyphen inside a name.
         expect(addresses.every((a) => /^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*@example\.invalid$/.test(a))).toBe(true);
-        expect(addresses.some((a) => a.includes("-"))).toBe(false);
+        // "Müller" is not cut at the umlaut: no part of a name is a single letter.
+        expect(addresses.some((a) => /(^|[.-])[a-z]($|[.@-])/.test(a.split("@")[0] ?? ""))).toBe(false);
+    });
+
+    it("never cuts into the reserved domain when a column is short, and leaves out what cannot fit", () => {
+        const withLength = (lengths: Record<string, number>): Record<string, TableDetail> => ({
+            ...tables,
+            account: {
+                ...tables.account!,
+                columns: tables.account!.columns.map((c) => (c.type === "text" && c.logicalName in lengths ? { ...c, maxLength: lengths[c.logicalName]! } : c)),
+            },
+        });
+        for (const length of [12, 17, 20, 25, 40]) {
+            const small = withLength({ emailaddress1: length, websiteurl: length });
+            for (const { values } of previewRun(accountWithAddresses(30), small, { seed: 6, now }).records) {
+                if (values.emailaddress1 !== undefined) expect(String(values.emailaddress1)).toMatch(/^[a-z0-9.-]+@example\.invalid$/);
+                if (values.websiteurl !== undefined) expect(String(values.websiteurl)).toMatch(/^https:\/\/[a-z0-9.-]+\.example\.invalid$/);
+                expect(String(values.emailaddress1 ?? "").length).toBeLessThanOrEqual(length);
+                expect(String(values.websiteurl ?? "").length).toBeLessThanOrEqual(length);
+            }
+        }
+        // A phone number is never cut: it is there whole or not at all.
+        const phones = previewRun(accountWithAddresses(5), withLength({ telephone1: 8 }), { seed: 6, now }).records;
+        for (const { values } of phones) expect(values.telephone1).toBeUndefined();
     });
 
     it("keeps generated values inside the column", () => {

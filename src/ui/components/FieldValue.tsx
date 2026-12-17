@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { isRequired, type ColumnInfo } from "../../core/metadata";
 import { editableKind, isRelativeDate, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
 import type { Messages } from "../i18n";
@@ -55,17 +56,24 @@ interface DateValueProps {
  * while it is empty or relative, and the browser's date picker once the value is a calendar date.
  */
 function DateValue({ dateOnly, className, label, hint, placeholder, value, onCommit, commitOnUnmount }: DateValueProps) {
+    const hintId = useId();
     return (
-        <DraftInput
-            commitOnUnmount={commitOnUnmount}
-            type={value !== "" && !isRelativeDate(value) ? (dateOnly ? "date" : "datetime-local") : "text"}
-            className={className}
-            aria-label={label}
-            title={hint}
-            placeholder={placeholder}
-            value={value}
-            onCommit={onCommit}
-        />
+        <>
+            <DraftInput
+                commitOnUnmount={commitOnUnmount}
+                type={value !== "" && !isRelativeDate(value) ? (dateOnly ? "date" : "datetime-local") : "text"}
+                className={className}
+                aria-label={label}
+                aria-describedby={hintId}
+                title={hint}
+                placeholder={placeholder}
+                value={value}
+                onCommit={onCommit}
+            />
+            <span id={hintId} className="visually-hidden">
+                {hint}
+            </span>
+        </>
     );
 }
 
