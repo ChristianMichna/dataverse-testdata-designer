@@ -3,15 +3,17 @@
  * each lookup points to, and the run prefix. The run uses the same function, so what the
  * preview shows is what gets created.
  */
-import { isRequired, type TableDetail } from "../metadata";
+import { isRequired, type ColumnInfo, type TableDetail } from "../metadata";
 import {
     buildPlan,
+    DEFAULT_LOCALE,
     editableKind,
     fitsColumn,
     PATTERN_NUMBER,
     prefixColumn,
     PREFIX_LENGTH,
     recordTotals,
+    resolveRelativeDate,
     RUN_ID_LENGTH,
     runPrefix,
     type PlanNode,
@@ -57,6 +59,12 @@ function columnsToFill(node: PlanNode, detail: TableDetail, prefix: string | nul
     return detail.columns.filter((c) => editableKind(c) && (c.logicalName in node.fields || isRequired(c) || c.logicalName === prefix));
 }
 
+/** A fixed value as it is written; a relative date ("today+14d") becomes the date it means at the time of the run. */
+function fixedValue(column: ColumnInfo, value: GeneratedValue, now: Date): GeneratedValue {
+    if (typeof value !== "string" || column.type !== "datetime") return value;
+    return resolveRelativeDate(value, now, column.dateOnly) ?? value;
+}
+
 function cardRecords(
     scenario: Scenario,
     node: PlanNode,
@@ -67,7 +75,8 @@ function cardRecords(
     options: PreviewOptions,
 ) {
     const random = seededRandom(deriveSeed(options.seed, node.id));
-    const faker = createFaker(random);
+    const locale = scenario.locale ?? DEFAULT_LOCALE;
+    const faker = createFaker(random, locale);
     const prefix = prefixColumn(detail);
     const columns = columnsToFill(node, detail, prefix);
     const edges = scenario.edges.filter((e) => e.from === node.id);
@@ -83,8 +92,8 @@ function cardRecords(
                 setting && setting.kind !== "generated" && fitsColumn(column, setting)
                     ? setting.kind === "pattern"
                         ? setting.pattern.replaceAll(PATTERN_NUMBER, String(number))
-                        : setting.value
-                    : generateValue(column, random, faker, options.now, room);
+                        : fixedValue(column, setting.value, options.now)
+                    : generateValue(column, random, faker, options.now, room, locale);
             if (value === undefined) continue;
             values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
         }

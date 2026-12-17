@@ -4,6 +4,7 @@
  */
 import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
 import type { FieldSetting, TargetStatus } from "./model";
+import { isRelativeDate } from "./relativeDate";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
 export type EditableKind = "text" | "number" | "boolean" | "choice" | "date";
@@ -78,7 +79,8 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
         case "choice":
             return column.type === "choice" && column.options.some((o) => o.value === value);
         case "date":
-            return typeof value === "string" && column.type === "datetime" && (column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value);
+            if (typeof value !== "string" || column.type !== "datetime") return false;
+            return isRelativeDate(value) || ((column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value));
         case null:
             return false;
     }

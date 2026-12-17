@@ -22,6 +22,8 @@ import {
     setAlias,
     setCount,
     setField,
+    setLocale,
+    setScale,
     setStatus,
     type CardClip,
     type CommandResult,
@@ -112,6 +114,10 @@ export interface PlanState {
     /** Copies the selected cards right away, beside the originals, without touching the clipboard. */
     duplicateSelection(): Promise<void>;
     setCount(nodeId: string, count: number): void;
+    /** Language of the generated names and places; a language the tool does not know changes nothing. */
+    setLocale(locale: string): void;
+    /** Factor for the number of records of the whole plan; anything but a whole number from 1 up changes nothing. */
+    setScale(scale: number): void;
     setAlias(nodeId: string, alias: string): void;
     remove(nodeId: string): void;
     /** Removes several cards as one step of the history. */
@@ -342,6 +348,12 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             },
             setCount(nodeId, count) {
                 change(setCount(get().scenario, nodeId, count));
+            },
+            setLocale(locale) {
+                change(setLocale(get().scenario, locale));
+            },
+            setScale(scale) {
+                change(setScale(get().scenario, scale));
             },
             setAlias(nodeId, alias) {
                 change(setAlias(get().scenario, nodeId, alias));

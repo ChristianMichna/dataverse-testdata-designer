@@ -537,6 +537,32 @@
         }
     }
 
+    .planbar-locale {
+        flex: none;
+        min-height: 28px;
+    }
+
+    .planbar-scale {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 12px;
+
+        & input {
+            width: 64px;
+            min-height: 28px;
+            padding: 0 6px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--bg);
+            color: var(--ink);
+            font: inherit;
+        }
+    }
+
     /* The numbers are the point of this row: they never shrink or get cut off; the name gives way instead. */
     .planbar-size {
         flex: none;
