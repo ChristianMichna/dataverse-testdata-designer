@@ -55,6 +55,30 @@ describe("cleanup tab", () => {
         expect(steps()[1]?.textContent).toContain('value="TDG-%"');
     });
 
+    it("says its scope before the first run and shows the steps for D365", async () => {
+        const { add, openCleanup } = await setup();
+        await add("Kontakt");
+        await openCleanup();
+
+        expect(screen.getByText("Umfang: alle Läufe, Namen beginnen mit TDG-%")).toBeTruthy();
+        const help = screen.getByText("So führst du das in Dynamics 365 aus");
+        expect(within(help.closest("details") as HTMLElement).getAllByRole("listitem")).toHaveLength(4);
+    });
+
+    it("copies every query at once, in delete order", async () => {
+        const { user, copied, add, openCleanup } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kontakt");
+        await openCleanup();
+        await user.click(screen.getByRole("button", { name: "Alle FetchXML-Abfragen kopieren" }));
+
+        expect(copied).toHaveLength(1);
+        expect(copied[0]).toMatch(/^<!-- 1\. new_anfrage -->\n<fetch>[\s\S]*<!-- 2\. contact -->\n<fetch>/);
+        expect(screen.getByRole("button", { name: "Alle FetchXML-Abfragen kopieren" }).textContent).toBe("Kopiert");
+    });
+
     it("narrows the queries to the last run and copies one", async () => {
         const { user, copied, add, openCleanup, steps } = await setup();
         await add("Kontakt");
@@ -66,6 +90,7 @@ describe("cleanup tab", () => {
         await openCleanup();
 
         expect(screen.getByRole("radio", { name: `Letzter Lauf ${runId}` })).toHaveProperty("checked", true);
+        expect(screen.getByText(`Umfang: nur dieser Lauf, Namen beginnen mit TDG-${runId}-%`)).toBeTruthy();
         await user.click(within(steps()[0] as HTMLElement).getByRole("button", { name: "FetchXML für Kontakt kopieren" }));
         expect(copied).toEqual([expect.stringContaining(`value="TDG-${runId}-%"`)]);
         await user.click(screen.getByRole("radio", { name: "Alle Läufe" }));

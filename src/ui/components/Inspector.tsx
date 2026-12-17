@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
-import { MAX_COUNT, MIN_COUNT } from "../../core/plan";
+import { clampCount, MAX_COUNT, MIN_COUNT } from "../../core/plan";
 import { addableOf, cardModel } from "../cardModel";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
@@ -40,6 +40,11 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
     const failed = useStore(plan, (s) => (node ? s.failedTables.includes(node.table) : false));
     const shown = useStore(plan, (s) => (node ? s.shownLookups[node.id] : undefined)) ?? NONE;
 
+    const countHint = useId();
+    /** The last count typed and committed on a card; the hint below is derived from it (see `clamped`). */
+    const [typed, setTyped] = useState<{ node: string; text: string } | null>(null);
+    // Another card starts without a hint.
+    if (typed !== null && typed.node !== selected) setTyped(null);
     const root = useRef<HTMLElement>(null);
     const rail = useRef<HTMLButtonElement>(null);
     const hide = useRef<HTMLButtonElement>(null);
@@ -64,6 +69,11 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
 
     const state = plan.getState();
     const model = node && cardModel(scenario, node, table, shown);
+    // The hint shows while the card still has the corrected value of what was typed; undo or another change clears it.
+    const clamped =
+        node && typed?.node === node.id && clampCount(Number(typed.text)) !== Number(typed.text) && clampCount(Number(typed.text)) === node.count
+            ? { entered: typed.text, used: node.count }
+            : null;
     const addable = node && model && addableOf(node, table, model.rows);
     const perParent = node && scenario.edges.find((e) => e.from === node.id && e.mode === "perParent");
     const id = node?.id ?? "";
@@ -103,11 +113,18 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                     min={MIN_COUNT}
                                     max={MAX_COUNT}
                                     value={String(node.count)}
-                                    onCommit={(count) => state.setCount(id, Number(count))}
+                                    aria-describedby={countHint}
+                                    onCommit={(count) => {
+                                        state.setCount(id, Number(count));
+                                        setTyped({ node: id, text: count });
+                                    }}
                                 />
-                                <span className="inspector-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal}</span>
+                                <span className="inspector-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal(node.count)}</span>
                             </span>
                         </label>
+                        <p id={countHint} className={clamped ? "inspector-hint alert" : "inspector-hint"} role={clamped ? "status" : undefined}>
+                            {clamped ? m.countClamped(clamped.entered, clamped.used) : m.countLimit(MIN_COUNT, MAX_COUNT)}
+                        </p>
                         <label className="inspector-row" title={m.nameTitle}>
                             <span>{m.nameRow}</span>
                             <DraftInput

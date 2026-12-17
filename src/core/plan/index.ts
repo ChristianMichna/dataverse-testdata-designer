@@ -10,6 +10,7 @@ export {
     emptyScenario,
     lookupChoices,
     lookupRows,
+    clampCount,
     MAX_COUNT,
     MAX_SCALE,
     MIN_COUNT,
@@ -28,7 +29,7 @@ export { createsInvoice, editableKind, fitsColumn, INITIAL_STATE, maxLengthOf, P
 export { DATA_LOCALES, DEFAULT_LOCALE } from "./model";
 export type * from "./model";
 export { isRelativeDate, resolveRelativeDate } from "./relativeDate";
-export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, runPrefix } from "./identifier";
+export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, RUN_PREFIX_START, runPrefix, runPrefixPattern } from "./identifier";
 export { buildPlan, recordTotals, totalRecords } from "./planner";
 export { cleanupQueries } from "./cleanup";
 export { MAX_RECORDS_PER_CARD, validateScenario, type Issue, type IssueCode } from "./validation";

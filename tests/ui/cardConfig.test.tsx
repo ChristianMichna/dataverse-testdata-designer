@@ -97,6 +97,58 @@ describe("card configuration", () => {
         expect(name.value).toBe("Neue Collection");
     });
 
+    it("says the limit of the count and shows when a value was corrected", async () => {
+        const { user, add } = await setup();
+        await add("Kontakt");
+        const inspector = await editCard(user, "Kontakt");
+        const count = within(inspector).getByRole("spinbutton", { name: "Anzahl" });
+        expect(within(inspector).getByText("1 bis 1.000")).toBeTruthy();
+        expect(count.getAttribute("aria-describedby")).toBe(within(inspector).getByText("1 bis 1.000").id);
+
+        await user.clear(count);
+        await user.type(count, "5000{Enter}");
+        expect(count).toHaveProperty("value", "1000");
+        expect(within(inspector).getByRole("status").textContent).toBe("„5000“ liegt außerhalb des Limits, übernommen wurde 1.000.");
+
+        await user.clear(count);
+        await user.type(count, "12{Enter}");
+        expect(within(inspector).queryByRole("status")).toBeNull();
+        expect(within(inspector).getByText("1 bis 1.000")).toBeTruthy();
+    });
+
+    it("drops the hint about a corrected count when the change is undone or another card is chosen", async () => {
+        const { user, add } = await setup();
+        await add("Kontakt");
+        await add("Firma");
+        const inspector = await editCard(user, "Kontakt");
+        const count = within(inspector).getByRole("spinbutton", { name: "Anzahl" });
+        await user.clear(count);
+        await user.type(count, "5000{Enter}");
+        expect(within(inspector).getByRole("status")).toBeTruthy();
+        await user.keyboard("{Control>}z{/Control}");
+        expect(within(inspector).queryByRole("status")).toBeNull();
+
+        await user.clear(count);
+        await user.type(count, "5000{Enter}");
+        expect(within(inspector).getByRole("status")).toBeTruthy();
+        await editCard(user, "Firma");
+        expect(within(inspector).queryByRole("status")).toBeNull();
+        await editCard(user, "Kontakt");
+        expect(within(inspector).queryByRole("status")).toBeNull();
+    });
+
+    it("writes the unit of the count in the singular for one record", async () => {
+        const { user, add, card } = await setup();
+        await add("Kontakt");
+        const inspector = await editCard(user, "Kontakt");
+        expect(within(inspector).getByText("Datensatz")).toBeTruthy();
+        const count = within(inspector).getByRole("spinbutton", { name: "Anzahl" });
+        await user.clear(count);
+        await user.type(count, "2{Enter}");
+        expect(within(inspector).getByText("Datensätze")).toBeTruthy();
+        expect(within(await card("Kontakt")).getByTitle("Wie viele Datensätze diese Karte anlegt.").textContent).toBe("×2Datensätze");
+    });
+
     it("shows the count as a multiplier on the card, per parent record once linked, and edits it in the inspector", async () => {
         const { user, add, card } = await setup();
         await add("Kontakt");
@@ -104,7 +156,7 @@ describe("card configuration", () => {
         const inspector = await editCard(user, "Anfrage");
         const count = within(inspector).getByRole("spinbutton", { name: "Anzahl" });
         const total = within(await card("Anfrage")).getByTitle("Wie viele Datensätze diese Karte anlegt.");
-        expect(total.textContent).toBe("×1Datensätze");
+        expect(total.textContent).toBe("×1Datensatz");
         await bindLookup(user, inspector, "Kunde", "Kontakt");
         const perParent = within(await card("Anfrage")).getByTitle("Wie viele Datensätze für jeden Datensatz von Kontakt angelegt werden.");
         expect(perParent.textContent).toBe("×1je Kontakt");

@@ -13,6 +13,7 @@ import {
     lookupChoices,
     lookupRows,
     removeNode,
+    clampCount,
     setCount,
     type Scenario,
 } from "../../src/core/plan";
@@ -113,6 +114,10 @@ describe("plan commands", () => {
         expect(setCount(s, "n1", 0).nodes[0]?.count).toBe(1);
         expect(setCount(s, "n1", 2.6).nodes[0]?.count).toBe(3);
         expect(setCount(s, "n1", 5000).nodes[0]?.count).toBe(1000);
+    });
+
+    it("clampCount says which count a typed number stands for", () => {
+        expect([0, -3, 2.6, 5000, 1000, Number.NaN, Number.POSITIVE_INFINITY].map(clampCount)).toEqual([1, 1, 3, 1000, 1000, 1, 1]);
     });
 
     it("offers each lookup only the nodes of its target tables", () => {

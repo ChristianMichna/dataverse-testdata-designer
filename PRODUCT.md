@@ -41,6 +41,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
   bulk-delete in delete order.
 - No backend, no telemetry, no external endpoints, self-hosted fonts; tokens never touched by the tool.
 - Plans are never stored in the repository; they are exported and imported as files. Saved collections live in the tool's preferences on the user's machine (the library), nowhere else.
+- Designing is forgiving: undo and redo for every change of the plan (history ends when another plan is loaded), and Start run always says why it cannot start.
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
 - MCP access: an AI describes tables, checks plans and proposes a run through the PPTB MCP server; the plan appears
   in the UI and the user confirms before anything is created. Built, not yet verified in the PPTB desktop app.

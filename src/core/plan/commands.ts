@@ -64,10 +64,14 @@ export function moveNode(scenario: Scenario, nodeId: string, position: Position)
     return updateNode(scenario, nodeId, { position });
 }
 
-/** Clamps to MIN_COUNT..MAX_COUNT and whole numbers. */
+/** The count a typed number stands for: a whole number from MIN_COUNT to MAX_COUNT; anything that is not a number becomes MIN_COUNT. */
+export function clampCount(count: number): number {
+    return Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(Number.isFinite(count) ? count : MIN_COUNT)));
+}
+
+/** Sets how many records the card creates; the number is corrected by clampCount. */
 export function setCount(scenario: Scenario, nodeId: string, count: number): Scenario {
-    const clamped = Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(Number.isFinite(count) ? count : MIN_COUNT)));
-    return updateNode(scenario, nodeId, { count: clamped });
+    return updateNode(scenario, nodeId, { count: clampCount(count) });
 }
 
 /** Sets the language of the generated values; a language the tool does not know changes nothing. */
