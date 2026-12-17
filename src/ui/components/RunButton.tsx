@@ -87,11 +87,12 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
         setPrefixCopy("idle");
         const confirmed = dialog.current?.returnValue === "run";
         if (dialog.current) dialog.current.returnValue = "";
-        const [skip, as] = [skipPlugins, runAs.trim()];
+        const skip = skipPlugins;
+        const runAsName = runAs.trim();
         setSkipPlugins(false);
         setRunAs("");
         if (!confirmed) return;
-        void run.getState().start({ skipPlugins: skip, ...(as ? { runAs: as } : {}) });
+        void run.getState().start({ skipPlugins: skip, ...(runAsName ? { runAs: runAsName } : {}) });
         onStarted();
     };
 
@@ -194,6 +195,8 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                                 <input
                                     type="text"
                                     className="field-input"
+                                    autoComplete="off"
+                                    spellCheck={false}
                                     value={runAs}
                                     aria-describedby={runAsHint}
                                     onChange={(e) => setRunAs(e.target.value)}
