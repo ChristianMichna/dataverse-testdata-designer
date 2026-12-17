@@ -45,7 +45,7 @@ describe("a plan from an AI", () => {
         const banner = await screen.findByRole("status", { name: "Hinweis der KI" });
         expect(banner.textContent).toContain("bestätigst");
         expect(within(await screen.findByRole("main", { name: "Plan" })).getByRole("group", { name: "Karte Kontakt" })).toBeTruthy();
-        expect(screen.getByRole("textbox", { name: "Name der Collection" })).toHaveProperty("value", "Kontakte der KI");
+        expect(screen.getByRole("textbox", { name: "Name der Sammlung" })).toHaveProperty("value", "Kontakte der KI");
         expect(writer.records.size).toBe(0);
         expect(answers).toEqual([]);
     });

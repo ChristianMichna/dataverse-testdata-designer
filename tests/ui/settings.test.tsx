@@ -54,6 +54,23 @@ describe("settings", () => {
         expect(saved.get("language")).toBe("de");
     });
 
+    it("names a plan nobody renamed in the new language, and keeps a name the user chose", async () => {
+        const { user, openSettings } = setup();
+        const name = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^(Collection name|Name der Sammlung)$/ }).value;
+        expect(name()).toBe("New collection");
+        await user.click(within(await openSettings()).getByRole("radio", { name: "Deutsch" }));
+        expect(name()).toBe("Neue Sammlung");
+        // The name is no longer in the header as well: the plan bar has the only, editable one.
+        expect(within(screen.getByRole("banner")).queryByText("Neue Sammlung")).toBeNull();
+
+        const field = screen.getByRole("textbox", { name: "Name der Sammlung" });
+        await user.clear(field);
+        await user.type(field, "Vertrieb{Enter}");
+        await user.click(screen.getByRole("button", { name: "Einstellungen" }));
+        await user.click(within(screen.getByRole("dialog", { name: "Einstellungen" })).getByRole("radio", { name: "English" }));
+        expect(name()).toBe("Vertrieb");
+    });
+
     it("marks the language in use in the dialog", async () => {
         const { user } = setup({ locale: "de" });
         await user.click(screen.getByRole("button", { name: "Einstellungen" }));

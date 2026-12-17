@@ -45,7 +45,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
 - MCP access: an AI describes tables, checks plans and proposes a run through the PPTB MCP server; the plan appears
   in the UI and the user confirms before anything is created. Built, not yet verified in the PPTB desktop app.
-- The UI speaks German and English and starts in English for everyone (a language saved in the preferences wins). German terminology: Tabelle, Spalte, Verweis, Lauf, Aufräumen; English: table, column, lookup, run, cleanup.
+- The UI speaks German and English and starts in English for everyone (a language saved in the preferences wins). German terminology: Tabelle, Spalte, Verweis, Lauf, Aufräumen, Sammlung (the saved artefact) and Plan (what is on the canvas); English: table, column, lookup, run, cleanup, collection and plan. "Columns" are what a table has, "fields" the ones a card sets a value for.
 
 ## Brand Commitments
 
@@ -67,5 +67,5 @@ may be used. The demo environment in `src/adapters/fake/fixtures/` is the only s
 
 ## Accessibility & Inclusion
 
-WCAG 2.2 AA for text contrast in every theme (checked by tests), full keyboard operation including the canvas,
+WCAG 2.2 AA for text contrast in every theme (checked by tests, placeholders included), full keyboard operation including the canvas (one tab stop per list or tab bar with arrow keys, F6 between the areas, Enter on a card opens it in the inspector),
 visible focus, respects reduced motion and the host's light or dark mode.

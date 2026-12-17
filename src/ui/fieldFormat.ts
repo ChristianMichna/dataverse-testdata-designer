@@ -1,5 +1,5 @@
 /**
- * Wording for column metadata in the fields tab. Pure functions, so the
+ * Wording for column metadata in the columns tab. Pure functions, so the
  * table component stays a plain mapping from data to cells.
  */
 import { isRequired, type ColumnInfo, type TableDetail } from "../core/metadata";

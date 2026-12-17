@@ -1,5 +1,5 @@
 /**
- * The "Felder" tab of the dock: the columns and lookups of the table picked in the explorer.
+ * The "Spalten" tab of the dock: the columns and lookups of the table picked in the explorer.
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -32,7 +32,7 @@ async function pickTable(name: string, client: DataverseClient = createFakeDatav
 
 /** Rows of the fields table as "logical name | type | required" for compact assertions. */
 async function fieldRows() {
-    const grid = await screen.findByRole("table", { name: /^Felder von/ });
+    const grid = await screen.findByRole("table", { name: /^Spalten von/ });
     return within(grid)
         .getAllByRole("row")
         .slice(1)
@@ -57,12 +57,12 @@ describe("fields dock", () => {
                 clipboard={memoryClipboard().clipboard}
             />,
         );
-        expect(await screen.findByText("Wähle links eine Tabelle, um ihre Felder zu sehen.")).toBeTruthy();
+        expect(await screen.findByText("Wähle links eine Tabelle, um ihre Spalten zu sehen.")).toBeTruthy();
     });
 
     it("lists the columns of the picked table with type and required level", async () => {
         await pickTable("Kontakt");
-        expect(screen.getByRole("tab", { name: /Felder/ }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("tab", { name: /Spalten/ }).getAttribute("aria-selected")).toBe("true");
         const rows = await fieldRows();
         expect(rows).toContain("lastname | Text (50) | Pflicht");
         expect(rows).toContain("contactid | ID | ");
@@ -76,14 +76,29 @@ describe("fields dock", () => {
         await pickTable("Anfrage");
         const rows = await fieldRows();
         expect(rows.filter((r) => r.includes("Lookup → Kontakt"))).toHaveLength(3);
-        expect(screen.getByRole("tab", { name: /Felder/ }).textContent).toBe(`Felder${rows.length}`);
+        expect(screen.getByRole("tab", { name: /Spalten/ }).textContent).toBe(`Spalten${rows.length}`);
     });
 
     it("names the status reasons with the state they belong to", async () => {
         await pickTable("Kontakt");
-        const grid = await screen.findByRole("table", { name: "Felder von Kontakt" });
+        const grid = await screen.findByRole("table", { name: "Spalten von Kontakt" });
         const status = within(grid).getByText("statuscode").closest("tr");
         expect(status?.textContent).toContain("Aktiv (Aktiv), Inaktiv (Inaktiv)");
+    });
+
+    it("puts the value of the selected card right after the names, and the rules last", async () => {
+        const { user } = await pickTable("Kontakt");
+        await user.click(screen.getByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
+        const grid = await screen.findByRole("table", { name: "Spalten von Kontakt" });
+        await within(grid).findAllByRole("textbox");
+        expect(
+            within(grid)
+                .getAllByRole("columnheader")
+                .map((h) => h.textContent),
+        ).toEqual(["Spalte", "Anzeigename", "Wert", "Typ", "Pflicht", "Regeln"]);
+        // The rules are an icon with a tooltip for the mouse; the text stays for screen readers.
+        const status = within(grid).getByText("statuscode").closest("tr")!;
+        expect(within(status).getByTitle(/Aktiv \(Aktiv\)/)).toBeTruthy();
     });
 
     it("filters by required columns, lookups and search text", async () => {
@@ -111,7 +126,7 @@ describe("fields dock", () => {
         };
         const { user } = await pickTable("Kontakt", flaky);
         const alert = await screen.findByRole("alert");
-        expect(alert.textContent).toContain("Die Felder konnten nicht geladen werden.");
+        expect(alert.textContent).toContain("Die Spalten konnten nicht geladen werden.");
         fail = false;
         await user.click(within(alert).getByRole("button", { name: "Erneut laden" }));
         expect(await fieldRows()).toContain("lastname | Text (50) | Pflicht");

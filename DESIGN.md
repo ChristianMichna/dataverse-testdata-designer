@@ -67,9 +67,9 @@ components:
 
 "Werkbank Kompakt": a workbench on warm paper. Angular, gridded, dense and calm, made for experts who spend hours in
 it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout (mockup V1, chosen 2026-12-16): table explorer on the
-left, canvas in the centre, an inspector on the right over the full height, a bottom dock under the canvas with tabs (Felder, Probleme, Datenvorschau, Lauf, Aufräumen). The explorer's and the inspector's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
-double-click for the default), and all three areas collapse to a rail (Ctrl+B explorer, Ctrl+Alt+B inspector, Ctrl+J dock). The inspector edits the selected card: count, canvas name, status, lookups and fields. The card on the canvas is the overview and has no inputs. The header stays quiet: environment
-stage and name, plan actions, one primary action ("Lauf starten").
+left, canvas in the centre, an inspector on the right over the full height, a bottom dock under the canvas with tabs (Spalten, Probleme, Datenvorschau, Lauf, Letzte Läufe, Aufräumen, Sammlungen). The explorer's and the inspector's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
+double-click for the default), and all three areas collapse to a rail (Ctrl+B explorer, Ctrl+Alt+B inspector, Ctrl+J dock). The inspector edits the selected card: count, canvas name, status, lookups and fields. The words are fixed: "Columns" (DE "Spalten") are what a table has, listed in the bottom tab; "Fields" (DE "Felder") are the columns a card sets a value for (inspector, card). The saved artefact is a "collection" (DE "Sammlung"), what is on the canvas is the "plan". The card on the canvas is the overview and has no inputs. The header stays quiet: environment
+stage and name and one primary action ("Lauf starten"). The collection's name is not repeated there: it is only in the plan bar, where it is edited.
 
 These tokens describe the light theme "Werkbank". The dark theme "Werkbank Abend" maps the same roles in
 `src/ui/theme/themes/werkbank-abend.css`. Components only use role variables (`--bg`, `--surface`, `--accent` …);
@@ -117,10 +117,10 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 ## Components
 
 - **Node card (overview, no inputs):** heading (display name or canvas label), mono logical name, the count as an
-  outlined multiplier badge ("×3 per Account", with a tooltip) and the remove button. Below, under the label "Columns of each
+  outlined multiplier badge ("×3 per Account", with a tooltip) and the remove button. Below, under the label "Lookups and fields of each
   record", one row per lookup and per column the user chose: name and value in mono, or "automatic" / "not bound" in
-  muted italic. A bound lookup row reads "→ card" with its port on the left edge; an unbound row is an open socket with
-  a hollow port. A recessed footer shows the status the records end in, when one was chosen. While a connection is
+  muted italic. A bound lookup row reads "→ card" (long names are cut and show in full as a tooltip) with its port on the left edge; an unbound row is an open socket with
+  a hollow port. A required lookup carries a `*` after its name (the word "required" is the tooltip and the screen reader text), so it is not told by colour alone. Ports look small but catch the pointer from a frame of 7 to 9px around them, and a link let go within 32px of a port still binds. A recessed footer shows the status the records end in, when one was chosen. While a connection is
   dragged, rows and cards that take it show the accent tint with a dashed accent outline and become one big drop
   target; the others step back to 0.75 opacity (never lower: text stays AA). The selected card keeps the accent
   border and hard shadow, which nothing else uses. Several cards can be selected (Ctrl+click, Shift+drag a box, Ctrl+A);
@@ -128,14 +128,16 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 - **Inspector:** the editor of the selected card (the last one when several are selected, with a note): title and
   remove, then count, canvas label and status, then "Lookups" (a bound row shows "→ card" and a remove button; an
   open row has a dropdown of the cards that fit; a dashed "Add lookup" dropdown) and "Fields" (name, compact value
-  editor, remove; a dashed "Add field" dropdown). Empty state: one line asking to select a card.
-- **Canvas tools:** a small bordered strip at the bottom left of the canvas with Undo, Redo and "Fit view" (icon buttons, 28px). Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes the last change of the plan (not while typing in a field, where the browser's own undo wins). Removing cards shows a one-line "Card removed · Restore" notice at the bottom of the canvas for a few seconds. Delete and Backspace remove the selected cards. The view fits the whole plan only on the first card and when a plan is loaded or imported; later a new card is panned into view with the zoom kept. Under `prefers-reduced-motion` the view jumps and CSS transitions are off.
-- **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
+  editor, remove; a dashed "Add field" dropdown). A table without lookups says so under "Lookups" instead of leaving the heading empty. Empty state: one line asking to select a card.
+- **Canvas tools:** a small bordered strip at the bottom left of the canvas with Undo, Redo and "Fit view" (icon buttons, 28px). Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes the last change of the plan (not while typing in a field, where the browser's own undo wins). Removing cards shows a one-line "Card removed · Restore" notice at the bottom of the canvas for a few seconds. Delete and Backspace remove the selected cards, but only while the focus is on the canvas (or nowhere in particular), never on a tab, a list row or an inspector button. After "Restore" the focus moves to the canvas. The view fits the whole plan only on the first card and when a plan is loaded or imported; later a new card is panned into view with the zoom kept. Under `prefers-reduced-motion` the view jumps and CSS transitions are off.
+- **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name. Each row ends in a "+" that is always visible in `muted` and turns accent on hover, focus and for the selected row; it sits beside the name, never over it. A double click on a row, Enter or "+" on a focused row adds the card; a click or Space only shows the table's columns.
 - **Links on the canvas:** 2px in `muted`, `ink` for per-parent links, `accent` and 3px on hover and keyboard focus,
   an arrowhead (always `muted`, unaffected by hover, scales with the cards) at the card the lookup points to. They must keep 3:1 against the canvas in every theme (theme test).
 - **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
   chevron, the list uses `surface`, the hard card shadow, an accent tint on the active entry and a bar on the chosen one.
-- **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right.
+- **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right. The tabs follow the ARIA tab pattern with automatic activation: the selected tab is the only tab stop, Left/Right (wrapping), Home and End select and focus a tab.
+- **Columns tab:** one fixed-height row per column (windowed), in the order name, display name, value (only while a card is selected), type, required, rules. The rules are a small info icon with the full text as tooltip, so the value editor fits without scrolling sideways with explorer and inspector open at 1280px.
+- **Keyboard:** Ctrl+B, Ctrl+J and Ctrl+Alt+B toggle the explorer, the bottom area and the inspector; F6 and Shift+F6 move the focus to the next or previous area (tables, canvas, inspector, bottom area); Enter on a focused card selects it and moves the focus to the inspector. The table list and the dock tabs are one tab stop each, arrows move inside them. The markup order, which is the tab order, is tables, plan bar, canvas, inspector, bottom area; the grid places them (see `.workspace`).
 - **Start run:** never a dead button. While it cannot run it stays focusable (`aria-disabled`) and a one-line reason shows on hover and focus ("No cards yet.", "Not connected.", "Loading metadata …", "N problems: open Problems"); a click with problems open the Problems tab. The confirmation shows the environment chip like the header, the run prefix `TDG-<RunID>-` with a copy button and the records per card.
 - **Plan bar:** name, then the plan numbers (cards, links, records) which never get cut off, then Save, Import and Export. Unsaved changes are a small accent square after the numbers (tooltip and screen reader text "Unsaved changes"), not a phrase. A dialog that would discard unsaved work offers Cancel, "Discard and …" and the primary "Save and …".
 - **Run tab:** phase with an icon (check in `moss` when finished without failures, alert otherwise), a progress bar (`moss` when done), the progress text as a polite live region, the created records by their names, and "Clean up this run", which opens the Cleanup tab.
@@ -144,6 +146,7 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 
 ## Do's and Don'ts
 
+- Placeholder text uses the `placeholder` role (AA on `bg`, `surface` and `surface-2`, checked by the theme test); the browser's own grey is switched off.
 - Do use role variables only; new colours go into every theme file and `THEME_ROLES`.
 - Do keep UI copy short and concrete in both languages ("Lauf starten" / "Start run", "Erneut laden" / "Reload").
 - Don't add rounded corners, soft shadows, gradients or decorative illustrations.

@@ -78,8 +78,8 @@ describe("problems tab", () => {
         await within(await editCard(user, "Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" });
         await user.click(problemsTab());
         await user.click(within(screen.getByRole("list", { name: "Probleme" })).getByRole("button", { name: /Kunde/ }));
-        await user.click(screen.getByRole("tab", { name: /^Felder/ }));
-        expect(await screen.findByRole("table", { name: "Felder von Anfrage" })).toBeTruthy();
+        await user.click(screen.getByRole("tab", { name: /^Spalten/ }));
+        expect(await screen.findByRole("table", { name: "Spalten von Anfrage" })).toBeTruthy();
     });
 
     it("shows how many records the plan creates", async () => {

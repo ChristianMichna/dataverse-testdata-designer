@@ -46,7 +46,7 @@ describe("canvas", () => {
         const { add, card } = await setup();
         await add("Kontakt");
         expect(await card("Kontakt")).toBeTruthy();
-        expect(await screen.findByRole("table", { name: "Felder von Kontakt" })).toBeTruthy();
+        expect(await screen.findByRole("table", { name: "Spalten von Kontakt" })).toBeTruthy();
     });
 
     it("adds a table dropped from the explorer", async () => {
@@ -100,7 +100,7 @@ describe("canvas", () => {
             within(rows)
                 .getAllByRole("listitem")
                 .map((li) => li.textContent),
-        ).toEqual([expect.stringContaining("Kunde → Kontakt (1)"), expect.stringContaining("Vermittler → Kontakt (2)")]);
+        ).toEqual([expect.stringMatching(/^Kunde.*→ Kontakt \(1\)/), expect.stringContaining("Vermittler → Kontakt (2)")]);
 
         // The card on the canvas shows the same two links as rows.
         expect(within(await card("Anfrage")).getByText("→ Kontakt (2)")).toBeTruthy();
@@ -179,12 +179,12 @@ describe("canvas", () => {
         const { user, add, saved, card } = await setup(golden);
         await add("Kontakt");
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
-        expect(saved[0]?.name).toBe("Neue Collection.tdg.json");
+        expect(saved[0]?.name).toBe("Neue Sammlung.tdg.json");
 
         await user.click(screen.getByRole("button", { name: "Importieren" }));
         // The drawn plan is unsaved, so the import asks before it replaces it.
         await user.click(screen.getByRole("button", { name: "Verwerfen und importieren" }));
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Vertrieb");
         expect(await card("Kunde")).toBeTruthy();
         expect(await card("Vermittler")).toBeTruthy();
         expect(await card("Anfrage")).toBeTruthy();
@@ -196,12 +196,12 @@ describe("canvas", () => {
         await user.click(screen.getByRole("button", { name: "Importieren" }));
         await user.click(screen.getByRole("button", { name: "Speichern und importieren" }));
 
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Vertrieb");
         expect(await card("Kunde")).toBeTruthy();
         expect(saved).toEqual([]);
         // The plan that was replaced went to the library first.
-        await user.click(screen.getByRole("tab", { name: /^Collections/ }));
-        expect(await screen.findByRole("listitem", { name: "Neue Collection" })).toBeTruthy();
+        await user.click(screen.getByRole("tab", { name: /^Sammlungen/ }));
+        expect(await screen.findByRole("listitem", { name: "Neue Sammlung" })).toBeTruthy();
     });
 
     it("marks unsaved changes with a compact marker next to the name that still carries the words", async () => {
@@ -229,7 +229,7 @@ describe("canvas", () => {
     it("explains a file that is not a collection", async () => {
         const { user } = await setup('{"format":"postman"}');
         await user.click(screen.getByRole("button", { name: "Importieren" }));
-        expect((await screen.findByRole("alert")).textContent).toContain("Die Datei ist keine Testdata-Collection.");
+        expect((await screen.findByRole("alert")).textContent).toContain("Die Datei ist keine Testdata-Sammlung.");
     });
 
     it("shows a lookup the environment does not know and lets the user remove it", async () => {

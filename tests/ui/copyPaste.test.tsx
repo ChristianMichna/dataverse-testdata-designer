@@ -44,7 +44,7 @@ describe("copy and paste with the keyboard", () => {
         await press("{Control>}v{/Control}");
         expect(cards()).toHaveLength(3);
         // The pasted card is the selected one, so the fields tab follows it.
-        expect(await screen.findByRole("table", { name: "Felder von Kontakt" })).toBeTruthy();
+        expect(await screen.findByRole("table", { name: "Spalten von Kontakt" })).toBeTruthy();
     });
 
     it("duplicates the selected card with Ctrl+D and leaves the browser's own shortcut alone", async () => {

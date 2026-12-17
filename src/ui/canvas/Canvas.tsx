@@ -1,6 +1,6 @@
 import { Background, BackgroundVariant, MarkerType, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { Position } from "../../core/plan";
@@ -9,12 +9,13 @@ import { TABLE_DRAG_TYPE } from "../components/Explorer";
 import { Icon } from "../components/Icon";
 import { UndoNotice } from "../components/UndoNotice";
 import { useMessages } from "../i18n/useMessages";
+import { focusArea } from "../focusAreas";
 import { motionDuration } from "../motion";
 import { useCardShortcuts, useDeleteShortcut, useUndoShortcuts } from "./cardShortcuts";
 import { orderedSelection } from "./orderedSelection";
-import { revealShift } from "./revealShift";
 import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
+import { useViewFollowsPlan } from "./useViewFollowsPlan";
 
 const nodeTypes = { table: TableCard };
 
@@ -36,7 +37,7 @@ function Flow({ store, displayName }: CanvasProps) {
     const selection = useStore(store, (s) => s.selection);
     const tables = useStore(store, (s) => s.tables);
     const revision = useStore(store, (s) => s.revision);
-    const { screenToFlowPosition, fitView, setViewport, getViewport, getInternalNode } = useReactFlow();
+    const { screenToFlowPosition, fitView } = useReactFlow();
     const stage = useRef<HTMLDivElement>(null);
     // Where the mouse is over the canvas (screen coordinates), so Ctrl+V pastes there even after the view was zoomed or panned.
     const mouse = useRef<{ x: number; y: number } | null>(null);
@@ -44,34 +45,7 @@ function Flow({ store, displayName }: CanvasProps) {
     useCardShortcuts(store, mousePosition);
     useUndoShortcuts(store);
     useDeleteShortcut(store);
-    // The whole plan is shown when it is loaded, imported or gets its first card. After that the view stays where the
-    // user put it: a new card is only panned into view (the zoom is kept), so the canvas never jumps under the cursor.
-    const known = useRef<{ ids: Set<string>; revision: number } | null>(null);
-    const nodeIds = scenario.nodes.map((n) => n.id).join("|");
-    useEffect(() => {
-        const ids = new Set(nodeIds ? nodeIds.split("|") : []);
-        const before = known.current;
-        known.current = { ids, revision };
-        if (ids.size === 0) return;
-        if (!before || before.revision !== revision || before.ids.size === 0) {
-            void fitView({ maxZoom: 1, duration: motionDuration(200) });
-            return;
-        }
-        const added = [...ids].filter((id) => !before.ids.has(id));
-        if (added.length === 0) return;
-        const area = stage.current?.getBoundingClientRect();
-        if (!area) return;
-        const { x, y, zoom } = getViewport();
-        // The smallest shift that brings all of the new cards into view with some margin.
-        const cards = added.flatMap((id) => {
-            const node = getInternalNode(id);
-            return node
-                ? [{ x: node.internals.positionAbsolute.x, y: node.internals.positionAbsolute.y, width: node.measured.width, height: node.measured.height }]
-                : [];
-        });
-        const { dx, dy } = revealShift(cards, { x, y, zoom }, area);
-        if (dx !== 0 || dy !== 0) void setViewport({ x: x + dx, y: y + dy, zoom }, { duration: motionDuration(200) });
-    }, [nodeIds, revision, fitView, setViewport, getViewport, getInternalNode]);
+    useViewFollowsPlan(stage, scenario.nodes, revision);
     const labels = useMemo(() => cardLabels(scenario, displayName), [scenario, displayName]);
 
     // The plan is the source of truth. React Flow only adds what it measures and the position of a card while
@@ -152,6 +126,12 @@ function Flow({ store, displayName }: CanvasProps) {
                 mouse.current = null;
             }}
             onPaneClick={() => state.select(null)}
+            // Enter on a focused card selects it (React Flow does that first) and moves on to the inspector, where it is edited.
+            onKeyDown={(e) => {
+                if (e.key !== "Enter" || !(e.target instanceof HTMLElement) || !e.target.classList.contains("react-flow__node")) return;
+                // The inspector shows the card after this event has been handled.
+                setTimeout(() => focusArea("inspector"), 0);
+            }}
             // While a connection is dragged, ports that cannot take it (wrong table, cycle) refuse the drop.
             isValidConnection={(c) => {
                 const column = lookupColumnOf(c);
@@ -179,6 +159,8 @@ function Flow({ store, displayName }: CanvasProps) {
             // null: the arrowheads take their colour from CSS (see .stage in app.css), not the built-in grey.
             defaultMarkerColor={null}
             proOptions={{ hideAttribution: true }}
+            // How near to a port the pointer may let go of a link and still bind it; the ports are small.
+            connectionRadius={32}
             minZoom={0.3}
             maxZoom={1.5}
         >
@@ -225,7 +207,7 @@ function Flow({ store, displayName }: CanvasProps) {
 export function Canvas(props: CanvasProps) {
     const m = useMessages().canvas;
     return (
-        <main className="stage" aria-label={m.label}>
+        <main className="stage" aria-label={m.label} data-area="canvas" tabIndex={-1}>
             <ReactFlowProvider>
                 <Flow {...props} />
             </ReactFlowProvider>

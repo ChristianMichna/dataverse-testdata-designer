@@ -313,7 +313,7 @@ describe("collapsing the areas", () => {
         await user.click(screen.getByRole("searchbox", { name: "Tabelle suchen" }));
         await user.keyboard("{Control>}b{/Control}");
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tabellen einblenden (Strg+B)" }));
-        await user.click(screen.getByRole("tab", { name: /Collections/ }));
+        await user.click(screen.getByRole("tab", { name: /Sammlungen/ }));
         await user.click(await screen.findByRole("searchbox"));
         await user.keyboard("{Control>}j{/Control}");
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Unteren Bereich einblenden (Strg+J)" }));

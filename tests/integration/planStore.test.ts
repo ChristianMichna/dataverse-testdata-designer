@@ -167,6 +167,35 @@ describe("plan store", () => {
         expect(store.getState().scenario.nodes).toHaveLength(1);
     });
 
+    describe("default names", () => {
+        const german = { collection: "Neue Sammlung", scenario: "Szenario 1" };
+
+        it("takes the words of a new language as long as the plan still has the default name", () => {
+            const { store } = setup();
+            store.getState().setDefaults(german);
+            expect(store.getState().name).toBe("Neue Sammlung");
+            // An emptied name falls back to the default of the language now in use, and so does a new plan.
+            store.getState().rename("  ");
+            expect(store.getState().name).toBe("Neue Sammlung");
+            store.getState().setDefaults(en.defaults);
+            expect(store.getState().name).toBe("New collection");
+        });
+
+        it("keeps a name the user chose and the name of a saved collection", () => {
+            const { store } = setup();
+            store.getState().rename("Vertrieb");
+            store.getState().setDefaults(german);
+            expect(store.getState().name).toBe("Vertrieb");
+
+            const saved = setup().store;
+            saved.getState().setSource("entry-1");
+            saved.getState().setDefaults(german);
+            expect(saved.getState().name).toBe("New collection");
+            saved.getState().reset();
+            expect(saved.getState().name).toBe("Neue Sammlung");
+        });
+    });
+
     describe("language change", () => {
         const lastname = (store: ReturnType<typeof setup>["store"]) =>
             store.getState().tables.contact?.columns.find((c) => c.logicalName === "lastname")?.displayName;

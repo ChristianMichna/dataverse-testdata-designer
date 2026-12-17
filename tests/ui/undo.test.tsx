@@ -8,7 +8,7 @@ import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
-import { editCard } from "../support/inspector";
+import { editCard, focusCard } from "../support/inspector";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 
@@ -113,6 +113,7 @@ describe("undo and redo", () => {
         await user.clear(count);
         await user.type(count, "7{Enter}");
         expect(within(await editCard(user, "Kontakt")).getByRole<HTMLInputElement>("spinbutton", { name: "Anzahl" }).value).toBe("7");
+        focusCard("Kontakt");
         await user.keyboard("{Control>}z{/Control}");
         expect(within(screen.getByRole("complementary", { name: "Inspector" })).getByRole<HTMLInputElement>("spinbutton", { name: "Anzahl" }).value).toBe("1");
     });
@@ -123,6 +124,7 @@ describe("deleting cards with the keyboard", () => {
         const { user, add, cards } = await setup();
         await add("Kontakt");
         await editCard(user, "Kontakt");
+        focusCard("Kontakt");
         await user.keyboard(key);
         expect(cards()).toHaveLength(0);
     });
@@ -156,6 +158,7 @@ describe("keys behind an open dialog", () => {
         // Closed again, the same keys work.
         await user.click(screen.getByRole("button", { name: "Abbrechen" }));
         await editCard(user, "Kontakt");
+        focusCard("Kontakt");
         await user.keyboard("{Delete}");
         expect(cards()).toHaveLength(0);
     });

@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import { cardModel } from "../cardModel";
 import { Icon } from "../components/Icon";
+import { RequiredMark } from "../components/RequiredMark";
 import { isChosen, settingText } from "../fieldFormat";
 import { useMessages } from "../i18n/useMessages";
 
@@ -88,9 +89,10 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                     aria-label={m.portLookup(name)}
                                 />
                                 <span className="field-name" title={name}>
-                                    {name}
+                                    <span className="name-text">{name}</span>
+                                    {row.required && <RequiredMark label={m.requiredTag} />}
                                 </span>
-                                <span className={`card-value${edge ? "" : " muted"}`}>
+                                <span className={`card-value${edge ? "" : " muted"}`} title={edge ? `→ ${labels[edge.to] ?? ""}` : undefined}>
                                     {edge ? `→ ${labels[edge.to]}` : m.lookupOpen}
                                     {edge?.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
                                 </span>

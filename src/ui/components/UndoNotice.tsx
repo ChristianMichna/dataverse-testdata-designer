@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
+import { focusArea } from "../focusAreas";
 import { useMessages } from "../i18n/useMessages";
 
 /** How long the offer to undo a removal stays on the canvas. */
@@ -24,7 +25,15 @@ export function UndoNotice({ store }: { store: PlanStore }) {
             {removed && removed.id !== gone && (
                 <>
                     <span>{m.removed(removed.count)}</span>
-                    <button type="button" className="btn" onClick={() => store.getState().undo()}>
+                    <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                            store.getState().undo();
+                            // The button disappears with the notice; the focus goes to the cards it brought back, not to the page.
+                            requestAnimationFrame(() => focusArea("canvas"));
+                        }}
+                    >
                         {m.restore}
                     </button>
                 </>

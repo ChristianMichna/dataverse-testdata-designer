@@ -55,7 +55,7 @@ export function searchTables(catalog: readonly TableSummary[], query: string): T
     return searchFolded(catalog, query, foldedTableNamesOf);
 }
 
-/** The column search in the fields tab: display name and logical name. */
+/** The column search in the columns tab: display name and logical name. */
 export function searchColumns(columns: readonly ColumnInfo[], query: string): ColumnInfo[] {
     return searchByName(columns, query, (c) => [c.displayName, c.logicalName]);
 }
