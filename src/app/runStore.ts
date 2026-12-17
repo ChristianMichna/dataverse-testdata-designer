@@ -8,7 +8,16 @@ import { createRunId } from "../core/generate";
 import type { TableDetail } from "../core/metadata";
 import { totalRecords, type Scenario } from "../core/plan";
 import type { DataverseClient, DataverseWriter } from "../core/ports";
-import { BYPASS_PLUGINS_HEADERS, executeRun, findAutomation, type AutomationReport, type CreatedEvent, type FailureEvent, type RunResult } from "../core/run";
+import {
+    BYPASS_PLUGINS_HEADERS,
+    executeRun,
+    findAutomation,
+    impersonationHeaders,
+    type AutomationReport,
+    type CreatedEvent,
+    type FailureEvent,
+    type RunResult,
+} from "../core/run";
 import type { PlanStore } from "./planStore";
 
 /** Created records listed in the log; failures and skipped records are always kept. */
@@ -37,8 +46,11 @@ export interface RunState {
     automation: AutomationReport | null;
     /** Reads the automation on the tables the plan writes to, for the confirmation. */
     checkAutomation(): Promise<void>;
-    /** `skipPlugins` sends the header that skips custom plug-ins with every request of the run. */
-    start(options?: { skipPlugins?: boolean }): Promise<void>;
+    /**
+     * `skipPlugins` sends the header that skips custom plug-ins with every request of the run; `runAs` is the full name
+     * of a user the run acts as (found before anything is written, the run stops with an error when nobody has that name).
+     */
+    start(options?: { skipPlugins?: boolean; runAs?: string }): Promise<void>;
     abort(): void;
 }
 
@@ -91,19 +103,24 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 result: null,
                 error: null,
             });
-            const running = executeRun(scenario, tables, writer, {
-                client,
-                ...(options?.skipPlugins ? { headers: BYPASS_PLUGINS_HEADERS } : {}),
-                seed,
-                now: started,
-                signal: controller.signal,
-                onEvent: (event) =>
-                    set((s) =>
-                        event.outcome === "created"
-                            ? { created: s.created + 1, recent: [...s.recent, event].slice(-RECENT_LIMIT), records: [...s.records, event] }
-                            : { failures: [...s.failures, event] },
-                    ),
-            });
+            const signal = controller.signal;
+            const running = (async () => {
+                const asUser = options?.runAs && client ? await impersonationHeaders(client, options.runAs) : {};
+                const headers = { ...(options?.skipPlugins ? BYPASS_PLUGINS_HEADERS : {}), ...asUser };
+                return executeRun(scenario, tables, writer, {
+                    client,
+                    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+                    seed,
+                    now: started,
+                    signal,
+                    onEvent: (event) =>
+                        set((s) =>
+                            event.outcome === "created"
+                                ? { created: s.created + 1, recent: [...s.recent, event].slice(-RECENT_LIMIT), records: [...s.records, event] }
+                                : { failures: [...s.failures, event] },
+                        ),
+                });
+            })();
             plan.getState().reseed();
             try {
                 set({ result: await running });
