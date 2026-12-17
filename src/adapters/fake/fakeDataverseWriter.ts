@@ -5,7 +5,7 @@
  * and status reasons that belong to their state. The write contract (tests/contract) runs
  * the same assertions against this fake and a live environment.
  */
-import type { ActionRequest, AssociationRequest, DataverseWriter } from "../../core/ports";
+import type { ActionRequest, AssociationRequest, DataverseWriter, RequestHeaders } from "../../core/ports";
 import { demoEnvironment, type RawEnvironment } from "./fixtures/demoEnvironment";
 
 type Json = Record<string, unknown>;
@@ -23,6 +23,8 @@ interface FakeRequest {
     name?: string;
     table: string;
     values: Json;
+    /** The extra headers the request came with, if any. */
+    headers?: RequestHeaders;
 }
 
 export interface FakeDataverseWriter extends DataverseWriter {
@@ -151,8 +153,8 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         if (failure >= 0) throw new Error(failures.splice(failure, 1)[0]?.message);
     }
 
-    function receive(method: "create" | "update", table: string, values: Json) {
-        requests.push({ method, table, values });
+    function receive(method: "create" | "update", table: string, values: Json, headers?: RequestHeaders) {
+        requests.push({ method, table, values, ...(headers ? { headers } : {}) });
         takeFailure(method, table);
         checkValues(table, values);
     }
@@ -209,9 +211,9 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             held = new Promise((resolve) => (release = resolve));
             return release;
         },
-        async create(table, values) {
+        async create(table, values, headers) {
             await held;
-            receive("create", table, values);
+            receive("create", table, values, headers);
             const state = typeof values.statecode === "number" ? values.statecode : INITIAL_STATE;
             checkStatus(table, state, values.statuscode);
             const id = `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
@@ -237,16 +239,16 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             if (associations.some(same)) throw new Error("A record with matching key values already exists.");
             associations.push(link);
         },
-        async execute(action) {
+        async execute(action, headers) {
             await Promise.resolve();
             const effect = resolveAction(action);
-            requests.push({ method: "execute", name: action.name, table: effect.table, values: action.parameters });
+            requests.push({ method: "execute", name: action.name, table: effect.table, values: action.parameters, ...(headers ? { headers } : {}) });
             takeFailure("execute", effect.table);
             close(effect);
         },
-        async update(table, id, values) {
+        async update(table, id, values, headers) {
             await Promise.resolve();
-            receive("update", table, values);
+            receive("update", table, values, headers);
             const record = existing(table, id);
             const state = typeof values.statecode === "number" ? values.statecode : record.state;
             if (state !== record.state && MESSAGE_ONLY_STATES[table]?.includes(state))

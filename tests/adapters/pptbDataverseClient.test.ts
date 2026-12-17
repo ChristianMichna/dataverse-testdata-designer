@@ -84,4 +84,29 @@ describe("PPTB Dataverse client", () => {
             ],
         ]);
     });
+
+    it("hands the extra headers of a run to the host with the create, update and action requests", async () => {
+        const calls: unknown[][] = [];
+        const record =
+            (name: string) =>
+            (...args: unknown[]) => {
+                calls.push([name, ...args]);
+                return Promise.resolve({ id: "i0" });
+            };
+        const writer = createPptbDataverseWriter({
+            create: record("create"),
+            update: record("update"),
+            execute: record("execute"),
+            associate: record("associate"),
+        } as never);
+        const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
+        await writer.create("account", { name: "x" }, headers);
+        await writer.update("account", "i0", { name: "y" }, headers);
+        await writer.execute({ name: "WinOpportunity", parameters: {} }, headers);
+        expect(calls.map(([name, ...args]) => [name, args.at(-1)])).toEqual([
+            ["create", headers],
+            ["update", headers],
+            ["execute", headers],
+        ]);
+    });
 });
