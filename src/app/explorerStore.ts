@@ -17,6 +17,7 @@ import {
     type TableSummary,
 } from "../core/metadata";
 import type { DataverseClient, EnvironmentInfo } from "../core/ports";
+import type { MetadataCache } from "./metadataCache";
 import { createTableDetails, type TableDetails } from "./tableDetails";
 
 type TableFilter = "all" | "custom";
@@ -64,7 +65,8 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 export type ExplorerStore = ReturnType<typeof createExplorerStore>;
 
-export function createExplorerStore(client: DataverseClient, details: TableDetails = createTableDetails(client)) {
+/** `cache`: where the last visit's tables and columns are kept, so they show before Dataverse answers. */
+export function createExplorerStore(client: DataverseClient, details: TableDetails = createTableDetails(client), cache?: MetadataCache) {
     // Only the latest load and the latest pick may write their result; older, slower responses are dropped.
     let latestLoad = 0;
     let latestPick = 0;
@@ -97,16 +99,27 @@ export function createExplorerStore(client: DataverseClient, details: TableDetai
                     set({ status: "disconnected", environment: null, catalog: [], solutions: [], solutionsError: null });
                     return;
                 }
-                // The solutions only narrow the list, so not being able to read them must not hide the tables.
-                const [catalog, solutions] = await Promise.all([
-                    loadTableCatalog(client, details.languageCode),
-                    loadSolutions(client).then(
-                        (items) => ({ items, error: null }),
-                        (error: unknown) => ({ items: [] as SolutionSummary[], error: messageOf(error) }),
-                    ),
-                ]);
+                const session = await cache?.open({ environmentUrl: environment.url, languageCode: details.languageCode });
                 if (isStale()) return;
-                set({ status: "ready", environment, catalog, solutions: solutions.items, solutionsError: solutions.error });
+                details.attach(session ?? null);
+                // What the last visit saw is shown while the fresh list is on its way; if that never comes, it stays.
+                const saved = session?.catalog();
+                if (saved) set({ status: "ready", environment, catalog: saved, solutions: [], solutionsError: null });
+                try {
+                    // The solutions only narrow the list, so not being able to read them must not hide the tables.
+                    const [catalog, solutions] = await Promise.all([
+                        loadTableCatalog(client, details.languageCode),
+                        loadSolutions(client).then(
+                            (items) => ({ items, error: null }),
+                            (error: unknown) => ({ items: [] as SolutionSummary[], error: messageOf(error) }),
+                        ),
+                    ]);
+                    if (isStale()) return;
+                    session?.putCatalog(catalog);
+                    set({ status: "ready", environment, catalog, solutions: solutions.items, solutionsError: solutions.error });
+                } catch (error) {
+                    if (!saved) throw error;
+                }
             } catch (error) {
                 if (isStale()) return;
                 set({ status: "error", error: messageOf(error) });
@@ -150,10 +163,12 @@ export function createExplorerStore(client: DataverseClient, details: TableDetai
                 set({ ...fresh, detail: { status: "ready", table, data: cached } });
                 return;
             }
-            set({ ...fresh, detail: { status: "loading", table } });
+            // The saved copy of the last visit is shown while the fresh one loads, and replaced only if it differs.
+            const stored = details.stored(table);
+            set({ ...fresh, detail: stored ? { status: "ready", table, data: stored } : { status: "loading", table } });
             try {
                 const data = await details.get(table);
-                if (isCurrent()) set({ detail: { status: "ready", table, data } });
+                if (isCurrent() && !(stored && JSON.stringify(stored) === JSON.stringify(data))) set({ detail: { status: "ready", table, data } });
             } catch (error) {
                 if (isCurrent()) set({ detail: { status: "error", table, error: messageOf(error) } });
             }
