@@ -12,9 +12,9 @@
 //   shot [file]              screenshot of the PPTB main window
 //   status | stop
 //
-// Environment: PPTB_CLOUD_DIR (state, default /tmp/pptb-cloud), PPTB_CONNECTION_URL (default CDX Dev), PPTB_CONNECTION_NAME.
+// Environment: PPTB_CLOUD_DIR (state, default /tmp/pptb-cloud), PPTB_CONNECTION_URL (required for start, the Dataverse environment), PPTB_CONNECTION_NAME (default "Cloud test env").
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,10 +28,11 @@ const deviceCodeFile = join(stateDir, "device-code.json");
 const logFile = join(stateDir, "pptb.log");
 const pidFile = join(stateDir, "pptb.pid");
 const port = 9222;
+const PPTB_REF = "bcd3e9895accd6351d5f19bb9735b4b6f68f8860"; // PPTB 1.2.9, the version device-code.patch was made and checked against
 const connection = {
-    id: "cdx-dev",
-    name: process.env.PPTB_CONNECTION_NAME ?? "CDX Dev",
-    url: process.env.PPTB_CONNECTION_URL ?? "https://org5d707625.crm3.dynamics.com",
+    id: "cloud-env",
+    name: process.env.PPTB_CONNECTION_NAME ?? "Cloud test env",
+    url: process.env.PPTB_CONNECTION_URL ?? "",
 };
 mkdirSync(stateDir, { recursive: true });
 
@@ -42,9 +43,11 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 function setup() {
     if (!existsSync(join(pptbDir, ".git"))) {
         // Public repository: a session's git proxy serves anonymous reads once add_repo (read) has been called.
-        run("git", ["clone", "--depth", "1", "https://github.com/PowerPlatformToolBox/desktop-app", pptbDir], stateDir);
+        run("git", ["init", "-q", pptbDir]);
+        run("git", ["remote", "add", "origin", "https://github.com/PowerPlatformToolBox/desktop-app"], pptbDir);
     }
-    run("git", ["checkout", "--", "."], pptbDir);
+    run("git", ["fetch", "--depth", "1", "origin", PPTB_REF], pptbDir);
+    run("git", ["checkout", "--force", "FETCH_HEAD"], pptbDir); // the patch is written against exactly this commit
     run("git", ["apply", join(here, "device-code.patch")], pptbDir);
     run("pnpm", ["install", "--frozen-lockfile"], pptbDir);
     run("node", ["node_modules/electron/install.js"], pptbDir); // pnpm skips the Electron binary download
@@ -62,7 +65,10 @@ async function cdp() {
         .contexts()
         .flatMap((c) => c.pages())
         .find((p) => p.url().startsWith("file://"));
-    if (!page) throw new Error("PPTB main window not found");
+    if (!page) {
+        await browser.close();
+        throw new Error("PPTB main window not found");
+    }
     // The first start asks for telemetry consent in a separate window.
     for (const p of browser.contexts().flatMap((c) => c.pages())) {
         const no = p.locator("#sentry-consent-no-btn");
@@ -71,17 +77,24 @@ async function cdp() {
     return { browser, page };
 }
 
-async function start() {
-    if (existsSync(pidFile)) {
-        try {
-            process.kill(Number(readFileSync(pidFile, "utf8")), 0);
-            console.log("PPTB is already running");
-        } catch {
-            rmSync(pidFile);
-        }
+/** The pid of the PPTB this script started, or undefined. Checks the process really is ours, so a reused pid is never touched. */
+function runningPid() {
+    if (!existsSync(pidFile)) return undefined;
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    try {
+        if (Number.isInteger(pid) && pid > 0 && readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(`--user-data-dir=${userData}`)) return pid;
+    } catch {
+        /* no such process */
     }
-    if (!existsSync(pidFile)) {
-        const log = (await import("node:fs")).openSync(logFile, "a");
+    rmSync(pidFile);
+    return undefined;
+}
+
+async function start() {
+    if (!connection.url) throw new Error("set PPTB_CONNECTION_URL to the Dataverse environment, e.g. https://yourorg.crm4.dynamics.com");
+    if (runningPid()) console.log("PPTB is already running");
+    else {
+        const log = openSync(logFile, "a");
         const child = spawn(
             "xvfb-run",
             [
@@ -90,23 +103,28 @@ async function start() {
                 "-screen 0 1600x1000x24",
                 join(pptbDir, "node_modules/electron/dist/electron"),
                 ".",
-                "--no-sandbox",
-                "--password-store=basic", // Linux has no keyring in the container; the token cache needs a store to be encrypted at all
+                "--no-sandbox", // the container runs as root and has no user namespaces for Chromium's sandbox
                 `--remote-debugging-port=${port}`,
                 `--user-data-dir=${userData}`,
             ],
             { cwd: pptbDir, detached: true, stdio: ["ignore", log, log], env: { ...process.env, PPTB_DEVICE_CODE: deviceCodeFile } },
         );
+        await new Promise((resolveSpawn, rejectSpawn) => {
+            child.once("error", rejectSpawn);
+            child.once("spawn", resolveSpawn);
+        });
         child.unref();
         writeFileSync(pidFile, String(child.pid));
-        for (let i = 0; i < 60; i++) {
+        let up = false;
+        for (let i = 0; i < 60 && !up; i++) {
             try {
                 await (await cdp()).browser.close();
-                break;
+                up = true;
             } catch {
                 await sleep(1000);
             }
         }
+        if (!up) throw new Error(`PPTB did not come up within 60 seconds, see ${logFile}`);
     }
     const { browser, page } = await cdp();
     const known = await page.evaluate(async (c) => {
@@ -131,17 +149,25 @@ async function signin(/** @type {string | undefined} */ step) {
                 (/** @type {Error} */ e) => (w.__auth = { state: "error", message: e.message }),
             );
         }, connection.id);
-        for (let i = 0; i < 60 && !existsSync(deviceCodeFile); i++) await sleep(500);
+        for (let i = 0; i < 60 && !existsSync(deviceCodeFile); i++) {
+            const auth = await page.evaluate(() => /** @type {any} */ (window).__auth);
+            if (auth?.state === "error") throw new Error(auth.message);
+            await sleep(500);
+        }
+        await sleep(200); // the patch writes the file in one call; this only covers a slow disk
         const { verificationUri, userCode, expiresIn } = JSON.parse(readFileSync(deviceCodeFile, "utf8"));
         console.log(`Open ${verificationUri} and enter the code ${userCode} (valid ${Math.round(expiresIn / 60)} minutes). Then run: signin wait`);
     } else if (step === "wait") {
         for (let i = 0; i < 900; i++) {
             const auth = await page.evaluate(() => /** @type {any} */ (window).__auth);
-            if (auth?.state === "ok") return (console.log("signed in"), await browser.close());
+            if (auth?.state === "ok") {
+                console.log("signed in");
+                break;
+            }
             if (auth?.state === "error") throw new Error(auth.message);
             await sleep(1000);
+            if (i === 899) throw new Error("sign-in did not finish within 15 minutes");
         }
-        throw new Error("sign-in did not finish within 15 minutes");
     } else throw new Error("usage: signin start|wait");
     await browser.close();
 }
@@ -184,13 +210,11 @@ async function shot(/** @type {string} */ file = join(stateDir, "main.png")) {
 }
 
 function stop() {
-    if (!existsSync(pidFile)) return console.log("PPTB is not running");
-    try {
-        process.kill(-Number(readFileSync(pidFile, "utf8")), "SIGTERM"); // only the process group this script started
-    } catch {
-        /* already gone */
-    }
+    const pid = runningPid();
+    if (!pid) return console.log("PPTB is not running");
+    process.kill(-pid, "SIGTERM"); // the process group this script started (detached), nothing else
     rmSync(pidFile);
+    console.log("PPTB stopped");
 }
 
 const [command, ...args] = process.argv.slice(2);
@@ -217,7 +241,7 @@ switch (command) {
         stop();
         break;
     case "status":
-        console.log(existsSync(pidFile) ? "pid file present" : "not started");
+        console.log(runningPid() ? "running" : "not running");
         break;
     default:
         console.error("usage: node scripts/cloud-pptb/cloud-pptb.mjs setup|start|signin start|signin wait|load|mcp [tool] [json]|shot|status|stop");

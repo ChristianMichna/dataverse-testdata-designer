@@ -1,16 +1,7 @@
 diff --git a/src/main/managers/authManager.ts b/src/main/managers/authManager.ts
-index 6a46c0b..4b39e00 100644
+index 6a46c0b..b9d9fa5 100644
 --- a/src/main/managers/authManager.ts
 +++ b/src/main/managers/authManager.ts
-@@ -365,7 +365,7 @@ export class AuthManager {
-      * (encrypted) so a cached account can be reused across app restarts instead of always prompting
-      * interactively. Used for extension connection providers, which otherwise re-prompt on every launch.
-      */
--    private getMsalApp(connectionId: string, clientId: string, tenantId: string, persist = false): PublicClientApplication {
-+    private getMsalApp(connectionId: string, clientId: string, tenantId: string, persist = Boolean(process.env.PPTB_DEVICE_CODE)): PublicClientApplication {
-         const key = connectionId; // Use connection ID for isolation
- 
-         if (!this.msalApps.has(key)) {
 @@ -408,6 +408,26 @@ export class AuthManager {
          const msalApp = this.getMsalApp(connection.id, clientId, tenantId);
  
@@ -21,7 +12,7 @@ index 6a46c0b..4b39e00 100644
 +                const dcResponse = await msalApp.acquireTokenByDeviceCode({
 +                    scopes: dcScopes,
 +                    deviceCodeCallback: (info) => {
-+                        require("fs").writeFileSync(process.env.PPTB_DEVICE_CODE as string, JSON.stringify({ verificationUri: info.verificationUri, userCode: info.userCode, expiresIn: info.expiresIn }));
++                        fs.writeFileSync(process.env.PPTB_DEVICE_CODE as string, JSON.stringify({ verificationUri: info.verificationUri, userCode: info.userCode, expiresIn: info.expiresIn }));
 +                    },
 +                });
 +                if (!dcResponse || !dcResponse.account) throw new Error("No account information returned from device code sign-in");
