@@ -43,16 +43,12 @@ const NUMBER = /^-?\d+(\.\d+)?$/;
 export function parseSearchValue(column: ColumnInfo, text: string): Search | null {
     const typed = text.trim();
     if (typed === "") return null;
-    const value: Search =
-        column.type === "boolean"
-            ? typed === "true"
-                ? true
-                : typed === "false"
-                  ? false
-                  : typed
-            : NUMBER.test(typed) && column.type !== "text"
-              ? Number(typed)
-              : typed;
+    let value: Search = typed;
+    if (column.type === "boolean") {
+        if (typed === "true" || typed === "false") value = typed === "true";
+    } else if (column.type !== "text" && NUMBER.test(typed)) {
+        value = Number(typed);
+    }
     return fitsSearchValue(column, value) ? value : null;
 }
 

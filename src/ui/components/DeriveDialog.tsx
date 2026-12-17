@@ -51,19 +51,26 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
     const [column, setColumn] = useState("");
     const [value, setValue] = useState("");
     const [copyParents, setCopyParents] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const status = useStore(derive, (s) => s.status);
     const error = useStore(derive, (s) => s.error);
 
     useEffect(() => {
         if (!table) return;
         let current = true;
-        void details.get(table).then((detail) => {
-            if (!current) return;
-            const found = detail.columns.filter(canFindBy);
-            setLoaded({ table, columns: found });
-            setColumn((found.find((c) => c.isPrimaryName) ?? found[0])?.logicalName ?? "");
-            setValue("");
-        });
+        void details.get(table).then(
+            (detail) => {
+                if (!current) return;
+                const found = detail.columns.filter(canFindBy);
+                setLoaded({ table, columns: found });
+                setColumn((found.find((c) => c.isPrimaryName) ?? found[0])?.logicalName ?? "");
+                setValue("");
+                setLoadError(null);
+            },
+            (error: unknown) => {
+                if (current) setLoadError(error instanceof Error ? error.message : String(error));
+            },
+        );
         return () => {
             current = false;
         };
@@ -136,6 +143,7 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
                                 {m.copyParents}
                             </label>
                         </div>
+                        {loadError !== null && <p role="alert">{loadError}</p>}
                         {status === "failed" && error && <p role="alert">{error.kind === "message" ? error.text : failureText(error.failure, m)}</p>}
                         <div className="confirm-actions">
                             <button ref={cancel} type="button" className="btn" onClick={() => dialog.current?.close()}>
