@@ -459,6 +459,28 @@ export const en = {
         failed: (reason: string) => `Error: the AI could not be answered: ${reason}`,
         answered: "The answer went back to the AI.",
     },
+    derive: {
+        open: "From a record",
+        title: "Derive a plan from a record",
+        intro: "The record becomes a card with its values, and every lookup it has becomes a card for the record it points to. The plan replaces the one on the canvas.",
+        unsaved: "The plan on the canvas has unsaved changes. Save it first, or it is lost.",
+        table: "Table",
+        pickTable: "Pick a table",
+        column: "Find the record by",
+        value: "Value",
+        pickValue: "Pick a value",
+        invalidValue: "This value does not fit the column.",
+        failures: {
+            column: (column: string) => `The column “${column}” cannot be used to find a record.`,
+            notFound: (table: string, column: string, value: string) => `No ${table} record has ${column} = ${value}.`,
+            ambiguous: (table: string, column: string, value: string) =>
+                `More than one ${table} record has ${column} = ${value}. Use a value that only one record has.`,
+        },
+        copyParents: "Copy the records the lookups point to (otherwise the plan points at them)",
+        derive: "Derive plan",
+        running: "Reading …",
+        cancel: "Cancel",
+    },
     cleanup: {
         noCards: "No cards on the canvas yet.",
         intro: "One bulk delete job per table, in this order.",

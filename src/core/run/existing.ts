@@ -20,7 +20,12 @@ function literal(value: string | number | boolean): string {
 
 /** The query for the first `limit` records of a table whose `column` equals `value`; answers { value: [{ <idColumn>: id }] }. */
 export function existingRecordUrl(entitySet: string, idColumn: string, column: string, value: string | number | boolean, limit = 1): string {
-    return `${entitySet}?$select=${idColumn}&$filter=${column} eq ${literal(value)}&$top=${String(limit)}`;
+    return recordsUrl(entitySet, [idColumn], column, value, limit);
+}
+
+/** The query for the first `limit` records of a table whose `column` equals `value`, with the columns named in `select`. */
+export function recordsUrl(entitySet: string, select: readonly string[], column: string, value: string | number | boolean, limit: number): string {
+    return `${entitySet}?$select=${select.join(",")}&$filter=${column} eq ${literal(value)}&$top=${String(limit)}`;
 }
 
 async function find(client: DataverseClient, detail: TableDetail, existing: ExistingRecord): Promise<string | null> {
