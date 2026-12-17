@@ -117,7 +117,7 @@ describe("a rejected batch", () => {
         const unsure: DataverseWriter = { ...singlesOnly(writer), createMany: () => Promise.reject(error) };
         const { result, events } = await run(contacts(30), unsure);
         expect(result).toMatchObject({ created: 0, failed: 30 });
-        expect(events.every((e) => e.outcome === "failed" && e.message === error.message)).toBe(true);
+        expect(events.every((e) => e.outcome === "failed" && e.message.startsWith(error.message) && e.message.includes("may exist"))).toBe(true);
         expect(countOf(writer, "create")).toBe(0);
     });
 
@@ -279,6 +279,30 @@ describe("status steps that fail", () => {
         const { result, events } = await run(withStatus("opportunity", 4, 1, 3), writer);
         expect(result).toMatchObject({ created: 3, failed: 1 });
         expect(events.find((e) => e.outcome === "failed")).toMatchObject({ message: "The opportunity cannot be won.", id: expect.any(String) as string });
+    });
+
+    it("sends no further batch update once the run is aborted", async () => {
+        const writer = createFakeDataverseWriter();
+        const controller = new AbortController();
+        let batches = 0;
+        const host: DataverseWriter = {
+            ...singlesOnly(writer),
+            createMany: (t, r) => writer.createMany(t, r),
+            updateMany: async (t, r) => {
+                batches++;
+                await writer.updateMany(t, r);
+                controller.abort();
+            },
+        };
+        // Two cards of one table that end in different statuses, so their steps differ and take several update requests.
+        let s = setCount(addNode(emptyScenario(), "new_anfrage", { x: 0, y: 0 }).scenario, "n1", 3);
+        s = setCount(addNode(s, "new_anfrage", { x: 0, y: 0 }).scenario, "n2", 3);
+        s = ok(setStatus(s, "n1", { state: 1, reason: 2 }, tables.new_anfrage?.columns ?? []));
+        s = ok(setStatus(s, "n2", { state: 1, reason: 100000001 }, tables.new_anfrage?.columns ?? []));
+        const result = await executeRun(s, tables, host, { seed: 7, now, signal: controller.signal });
+        expect(batches).toBe(1);
+        // The records exist, but their status was not set: they are reported as failed, with the reason.
+        expect(result).toMatchObject({ created: 0, failed: 6, aborted: true });
     });
 
     it("sends no further steps once the run is aborted, and says so", async () => {

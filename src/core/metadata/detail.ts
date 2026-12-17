@@ -1,6 +1,6 @@
 import type { DataverseClient } from "../ports";
 import { TABLE_SELECT, toTableSummary } from "./catalog";
-import type { ChoiceOption, ColumnInfo, LookupInfo, ReferencingLookup, RequiredLevel, StateOption, StatusOption, TableDetail } from "./model";
+import type { ChoiceOption, ColumnInfo, LookupInfo, ManyToManyInfo, ReferencingLookup, RequiredLevel, StateOption, StatusOption, TableDetail } from "./model";
 import { isLogicalName } from "./names";
 import { bool, collection, entity, enumValue, num, numOrNull, labelReader, str, strOrNull, type LabelReader, type Raw } from "./raw";
 
@@ -26,6 +26,8 @@ const REL_PROPERTIES = [
     "ReferencedAttribute",
     "ReferencingEntityNavigationPropertyName",
 ];
+
+const M2M_PROPERTIES = ["SchemaName", "Entity1LogicalName", "Entity2LogicalName"];
 
 /** Derived attribute types and the extra properties we need from each. */
 const TYPED_QUERIES = {
@@ -202,13 +204,15 @@ export async function loadTableDetail(client: DataverseClient, table: string, la
     const baseUrl = `${root}/Attributes?$select=${BASE_PROPERTIES.join(",")}`;
     const m2oUrl = `${root}/ManyToOneRelationships?$select=${REL_PROPERTIES.join(",")}`;
     const o2mUrl = `${root}/OneToManyRelationships?$select=${REL_PROPERTIES.join(",")}`;
+    const m2mUrl = `${root}/ManyToManyRelationships?$select=${M2M_PROPERTIES.join(",")}`;
     const typedNames = Object.keys(TYPED_QUERIES) as TypedName[];
 
-    const [tableRes, baseRes, m2oRes, o2mRes, ...typedRes] = await Promise.all([
+    const [tableRes, baseRes, m2oRes, o2mRes, m2mRes, ...typedRes] = await Promise.all([
         get(client, table, tableUrlWithSelect),
         get(client, table, baseUrl),
         get(client, table, m2oUrl),
         get(client, table, o2mUrl),
+        get(client, table, m2mUrl),
         ...typedNames.map((name) => get(client, table, `${root}/Attributes/Microsoft.Dynamics.CRM.${name}?${TYPED_QUERIES[name]}`)),
     ]);
 
@@ -233,5 +237,13 @@ export async function loadTableDetail(client: DataverseClient, table: string, la
         .map((r) => ({ table: str(r, "ReferencingEntity"), column: str(r, "ReferencingAttribute"), relationship: str(r, "SchemaName") }))
         .sort((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column));
 
-    return { table: summary, columns, lookups: buildLookups(columns, collection(m2oRes, m2oUrl)), referencedBy };
+    // Seen from this table, the other end is the entity that is not this one (a relationship of a table with itself has this one on both ends).
+    const manyToMany: ManyToManyInfo[] = collection(m2mRes, m2mUrl)
+        .map((r) => ({
+            relationship: str(r, "SchemaName"),
+            otherTable: str(r, "Entity1LogicalName") === table ? str(r, "Entity2LogicalName") : str(r, "Entity1LogicalName"),
+        }))
+        .sort((a, b) => a.relationship.localeCompare(b.relationship));
+
+    return { table: summary, columns, lookups: buildLookups(columns, collection(m2oRes, m2oUrl)), referencedBy, manyToMany };
 }

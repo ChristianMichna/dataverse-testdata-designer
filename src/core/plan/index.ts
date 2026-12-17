@@ -1,6 +1,10 @@
 export { collectionFileName, createCollection, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
+export { associationChoices, associationPairs, associationsOf, MAX_ASSOCIATIONS } from "./associations";
 export {
     addNode,
+    associate,
+    disassociate,
+    setAssociationMode,
     brokenPlanRule,
     clearField,
     connect,

@@ -15,6 +15,7 @@ import {
     type FieldSetting,
     type FixedValue,
     type ListItem,
+    type PlanAssociation,
     type PlanEdge,
     type PlanNode,
     type Scenario,
@@ -60,7 +61,7 @@ function text(record: Json, key: string, path: string): string {
     return value;
 }
 
-function logicalName(record: Json, key: string, path: string, kind: "table" | "column"): string {
+function logicalName(record: Json, key: string, path: string, kind: "table" | "column" | "relationship"): string {
     const value = text(record, key, path);
     if (!isLogicalName(value)) throw new ShapeError(`${path}.${key} must be a ${kind} logical name (letters, digits and _)`);
     return value;
@@ -193,6 +194,22 @@ function readEdge(value: unknown, path: string, nodeIds: ReadonlySet<string>): P
     return result;
 }
 
+function readAssociation(value: unknown, path: string, nodeIds: ReadonlySet<string>): PlanAssociation {
+    const link = object(value, path);
+    const mode = link.mode ?? "all";
+    if (mode !== "all" && mode !== "turn") throw new ShapeError(`${path}.mode must be "all" or "turn"`);
+    const result: PlanAssociation = {
+        id: text(link, "id", path),
+        from: text(link, "from", path),
+        to: text(link, "to", path),
+        relationship: logicalName(link, "relationship", path, "relationship"),
+        mode,
+    };
+    for (const end of [result.from, result.to]) if (!nodeIds.has(end)) throw new ShapeError(`${path} points to the unknown node "${end}"`);
+    if (result.from === result.to) throw new ShapeError(`${path} links a node to itself`);
+    return result;
+}
+
 /** Language and scale are optional; files written before they existed have neither. */
 function readOptions(scenario: Json, path: string): Pick<Scenario, "locale" | "scale"> {
     const options: Pick<Scenario, "locale" | "scale"> = {};
@@ -217,7 +234,17 @@ function readScenario(value: unknown, path: string): Scenario {
     const edges = list(scenario, "edges", path).map((e, i) => readEdge(e, `${path}.edges[${i}]`, ids));
     const bound = new Set(edges.map((e) => `${e.from}/${e.column}`));
     if (bound.size !== edges.length) throw new ShapeError(`${path}.edges binds a lookup column twice`);
-    const result: Scenario = { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges, ...readOptions(scenario, path) };
+    const links =
+        scenario.associations === undefined ? [] : list(scenario, "associations", path).map((a, i) => readAssociation(a, `${path}.associations[${i}]`, ids));
+    if (new Set(links.map((a) => a.id)).size !== links.length) throw new ShapeError(`${path}.associations has duplicate ids`);
+    const result: Scenario = {
+        id: text(scenario, "id", path),
+        name: text(scenario, "name", path),
+        nodes,
+        edges,
+        ...readOptions(scenario, path),
+        ...(links.length > 0 ? { associations: links } : {}),
+    };
     const broken = brokenPlanRule(result);
     if (broken) throw new ShapeError(`${path}: ${broken}`);
     return result;

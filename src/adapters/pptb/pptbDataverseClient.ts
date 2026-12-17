@@ -22,23 +22,30 @@ export function createPptbDataverseClient(dataverse: DataverseHost, toolbox: Too
     };
 }
 
-type WriterHost = Pick<DataverseAPI.API, "create" | "update" | "execute"> & Partial<Pick<DataverseAPI.API, "createMultiple" | "updateMultiple">>;
+type WriterHost = Pick<DataverseAPI.API, "create" | "update" | "execute" | "associate"> & Partial<Pick<DataverseAPI.API, "createMultiple" | "updateMultiple">>;
 
 /**
- * DataverseWriter on the host's create, update and execute, which both PPTB hosts offer. A host that also has
+ * DataverseWriter on the host's create, update, associate and execute, which both PPTB hosts offer. A host that also has
  * createMultiple and updateMultiple gets the writer's createMany and updateMany; without them a run sends single requests.
  */
 export function createPptbDataverseWriter(dataverse: WriterHost): DataverseWriter {
     // The host wants the type of each record named; the table's logical name is the type's name.
     const typed = (table: string, records: Array<Record<string, unknown>>) =>
         records.map((record) => ({ "@odata.type": `Microsoft.Dynamics.CRM.${table}`, ...record }));
-    const { createMultiple, updateMultiple } = dataverse;
+    // Bound, because a host object may rely on `this`.
+    const createMultiple = dataverse.createMultiple?.bind(dataverse);
+    const updateMultiple = dataverse.updateMultiple?.bind(dataverse);
     return {
         async create(table, record) {
             return (await dataverse.create(table, record)).id;
         },
         async update(table, id, record) {
             await dataverse.update(table, id, record);
+        },
+        async associate({ table, id, relationship, otherTable, otherId }) {
+            // Hosts differ in what they offer (the VS Code extension has no batch either); one clear message beats an error per pair.
+            if (typeof dataverse.associate !== "function") throw new Error("This host cannot link records through a many-to-many relationship.");
+            await dataverse.associate(table, id, relationship, otherTable, otherId);
         },
         async execute({ name, bound, parameters }) {
             await dataverse.execute({ operationName: name, operationType: "action", entityName: bound?.table, entityId: bound?.id, parameters });

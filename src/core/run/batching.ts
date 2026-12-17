@@ -79,13 +79,17 @@ export async function batchOrSingles<Item, Value>(
 ): Promise<Array<Outcome<Value>>> {
     const { key, givenUp, batch, single, signal, idempotent = false } = options;
     if (!batch || items.length < 2 || givenUp.has(key)) return sendOneByOne(items, single, signal);
+    if (signal?.aborted) return items.map(() => ({ ok: false, message: NOT_SENT }));
     try {
         const values = await batch(items);
         if (values.length === items.length) return values.map((value) => ({ ok: true, value }));
         // Dataverse did the work but the answer does not match: the records exist, so they must not be created again.
         return items.map(() => ({ ok: false, message: `Dataverse answered ${String(items.length)} records with ${String(values.length)} results.` }));
     } catch (error) {
-        if (!idempotent && mayHaveWritten(error)) return items.map(() => ({ ok: false, message: messageOf(error) }));
+        if (!idempotent && mayHaveWritten(error)) {
+            const message = `${messageOf(error)} The records may exist in Dataverse; the cleanup removes them by their run prefix.`;
+            return items.map(() => ({ ok: false, message }));
+        }
     }
     const outcomes = await sendOneByOne(items, single, signal);
     if (outcomes.every((outcome) => outcome.ok)) givenUp.add(key);

@@ -177,11 +177,13 @@ export function createGovernor({ now, sleep, random }: GovernorClock): Governor 
             };
         },
         writer(host) {
-            const { createMany, updateMany } = host;
+            const createMany = host.createMany?.bind(host);
+            const updateMany = host.updateMany?.bind(host);
             return {
                 create: (table, record) => write(() => host.create(table, record)),
                 update: (table, id, record) => write(() => host.update(table, id, record)),
                 execute: (action) => write(() => host.execute(action)),
+                associate: (link) => write(() => host.associate(link)),
                 // A host without batches has none to govern, and the run knows it by their absence.
                 ...(createMany && { createMany: (table: string, records: Array<Record<string, unknown>>) => write(() => createMany(table, records)) }),
                 ...(updateMany && { updateMany: (table: string, records: Array<Record<string, unknown>>) => write(() => updateMany(table, records)) }),

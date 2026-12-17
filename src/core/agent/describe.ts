@@ -92,6 +92,8 @@ interface TableDescription {
     columnCount: number;
     columnsTruncated: boolean;
     lookups: LookupDescription[];
+    /** Many-to-many relationships: a plan links cards of this table and the other table through the relationship (see associations). */
+    manyToMany: Array<{ relationship: string; otherTable: string }>;
     statuses: StatusDescription[];
 }
 
@@ -152,6 +154,7 @@ function describeTable(detail: TableDetail, columnFilter: string | undefined): T
             required: isLookupRequired(l),
             targets: l.targets.map((t) => t.table),
         })),
+        manyToMany: detail.manyToMany.map(({ relationship, otherTable }) => ({ relationship, otherTable })),
         statuses: statusChoices(detail.columns).map(({ state, stateLabel, reason, reasonLabel }) => ({ state, stateLabel, reason, reasonLabel })),
     };
 }

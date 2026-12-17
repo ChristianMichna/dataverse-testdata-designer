@@ -36,7 +36,15 @@ describe("PPTB Dataverse client", () => {
         expect(urls).toEqual(["EntityDefinitions?$select=LogicalName"]);
     });
 
-    it("creates, updates and runs actions through the host and returns the id the host reports", async () => {
+    it("says clearly that a host without association support cannot link records", async () => {
+        const noop = () => Promise.resolve({ id: "x" });
+        const writer = createPptbDataverseWriter({ create: noop, update: () => Promise.resolve(), execute: () => Promise.resolve({}) } as never);
+        await expect(
+            writer.associate({ table: "team", id: "t", relationship: "teammembership_association", otherTable: "systemuser", otherId: "u" }),
+        ).rejects.toThrow("This host cannot link records");
+    });
+
+    it("creates, updates, associates and runs actions through the host and returns the id the host reports", async () => {
         const calls: unknown[][] = [];
         const writer = createPptbDataverseWriter({
             create: (...args: unknown[]) => {
@@ -51,13 +59,19 @@ describe("PPTB Dataverse client", () => {
                 calls.push(["execute", ...args]);
                 return Promise.resolve({});
             },
+            associate: (...args: unknown[]) => {
+                calls.push(["associate", ...args]);
+                return Promise.resolve();
+            },
         });
         const id = await writer.create("account", { name: "TDG-ABCDE-Firma" });
         await writer.update("account", id, { statecode: 1, statuscode: 2 });
+        await writer.associate({ table: "systemuser", id, relationship: "systemuserroles_association", otherTable: "role", otherId: "r0" });
         await writer.execute({ name: "QualifyLead", bound: { table: "lead", id }, parameters: { CreateAccount: false } });
         expect(calls).toEqual([
             ["create", "account", { name: "TDG-ABCDE-Firma" }],
             ["update", "account", "c0ffee00-0000-0000-0000-000000000001", { statecode: 1, statuscode: 2 }],
+            ["associate", "systemuser", "c0ffee00-0000-0000-0000-000000000001", "systemuserroles_association", "role", "r0"],
             [
                 "execute",
                 {
@@ -76,6 +90,7 @@ describe("PPTB Dataverse client", () => {
             create: () => Promise.resolve({ id: "x" }),
             update: () => Promise.resolve(),
             execute: () => Promise.resolve({}),
+            associate: () => Promise.resolve(),
         };
 
         it("offers createMany and updateMany when the host has createMultiple and updateMultiple, and names the record type", async () => {

@@ -11,7 +11,7 @@
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
-import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
+import { associationPairs, buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanAssociation, type PlanNode, type Scenario } from "../plan";
 import { messageOf } from "../errors";
 import type { DataverseClient, DataverseWriter } from "../ports";
 import { BATCH_SIZE, batchOrSingles, inGroups, inParallel, PARALLEL_REQUESTS, type GivenUp, type Outcome } from "./batching";
@@ -32,13 +32,23 @@ export type CreatedEvent = RecordRef & { outcome: "created"; id: string };
  * What happened to one record. A failed record has an id when it was created and only its
  * status steps failed; it stays in Dataverse and the records pointing to it are still created.
  */
-export type FailureEvent = (RecordRef & { outcome: "failed"; message: string; id?: string }) | (RecordRef & { outcome: "skipped" });
+export type FailureEvent =
+    (RecordRef & { outcome: "failed"; message: string; id?: string; link?: LinkRef }) | (RecordRef & { outcome: "skipped"; link?: LinkRef });
+
+/** The record a failed link was meant to reach, and the relationship it goes through; `message` is the reason Dataverse gave. */
+interface LinkRef {
+    relationship: string;
+    otherNodeId: string;
+    otherNumber: number;
+}
 
 export type RunEvent = CreatedEvent | FailureEvent;
 
 export interface RunResult {
     runId: string;
     created: number;
+    /** Pairs of records linked through many-to-many relationships. */
+    associated: number;
     failed: number;
     skipped: number;
     aborted: boolean;
@@ -52,6 +62,9 @@ export interface RunOptions {
     signal?: AbortSignal;
     onEvent?: (event: RunEvent) => void;
 }
+
+/** Failed links after which the rest of an association is not tried: a host that cannot link at all would otherwise fail every pair. */
+const MAX_LINK_FAILURES = 10;
 
 /** Close activities' subject holds 200 characters; the record's name may be longer. */
 const SUBJECT_LENGTH = 200;
@@ -89,7 +102,7 @@ export async function executeRun(
     const { runId, records } = previewRun(scenario, tables, options);
     const nodes = new Map(scenario.nodes.map((n) => [n.id, n]));
     const ids = new Map<string, string>();
-    const result: RunResult = { runId, created: 0, failed: 0, skipped: 0, aborted: false };
+    const result: RunResult = { runId, created: 0, associated: 0, failed: 0, skipped: 0, aborted: false };
 
     // Existing records first: when one is missing nothing is created, so a typo costs no cleanup.
     if (options.signal?.aborted) return { ...result, aborted: true };
@@ -217,6 +230,57 @@ export async function executeRun(
             options.signal,
         );
     }
+
+    /** Links the pairs of one association; a pair whose records were not both created is left out, and a refused link is a failure of the `from` record. */
+    async function link(association: PlanAssociation) {
+        const from = nodes.get(association.from);
+        const to = nodes.get(association.to);
+        // The plan is validated before it runs, so both ends exist; a plan that bypassed that has nothing to link.
+        if (!from || !to) return;
+        const prefix = prefixColumn(tables[from.table] as TableDetail);
+        const nameOf = (number: number) => {
+            const record = prefix ? records.find((r) => r.nodeId === from.id && r.number === number) : undefined;
+            return record && prefix ? String(record.values[prefix]) : null;
+        };
+        const linkRef = (otherNumber: number): LinkRef => ({ relationship: association.relationship, otherNodeId: to.id, otherNumber });
+        const pairs = associationPairs(scenario, association);
+        let failures = 0;
+        let gaveUp = false;
+        await inParallel(
+            pairs,
+            PARALLEL_REQUESTS,
+            async (pair) => {
+                const [id, otherId] = [ids.get(keyOf({ nodeId: from.id, number: pair.from })), ids.get(keyOf({ nodeId: to.id, number: pair.to }))];
+                if (!id || !otherId) return;
+                if (failures >= MAX_LINK_FAILURES) {
+                    result.skipped++;
+                    // One entry per relationship says why the rest was not tried; the count above has all of them.
+                    if (!gaveUp) options.onEvent?.({ nodeId: from.id, number: pair.from, name: nameOf(pair.from), outcome: "skipped", link: linkRef(pair.to) });
+                    gaveUp = true;
+                    return;
+                }
+                try {
+                    await writer.associate({ table: from.table, id, relationship: association.relationship, otherTable: to.table, otherId });
+                    result.associated++;
+                } catch (error) {
+                    failures++;
+                    result.failed++;
+                    options.onEvent?.({
+                        nodeId: from.id,
+                        number: pair.from,
+                        name: nameOf(pair.from),
+                        outcome: "failed",
+                        message: messageOf(error),
+                        link: linkRef(pair.to),
+                    });
+                }
+            },
+            options.signal,
+        );
+    }
+
+    // Links come last: both ends of every pair exist by then.
+    for (const association of scenario.associations ?? []) await link(association);
     result.aborted = options.signal?.aborted ?? false;
     return result;
 }

@@ -110,6 +110,38 @@ describe("an AI launches the tool", () => {
         expect(result.failures.map((f) => [f.node, f.message])).toEqual(Array(4).fill(["n2", "Business rule failed"]));
     });
 
+    it("counts the links of a run, and says which link was refused", async () => {
+        const linkedPlan = {
+            nodes: [
+                { table: "contact", count: 1 },
+                { table: "new_anfrage", count: 1 },
+                { table: "product", count: 2 },
+            ],
+            edges: [{ from: "n2", column: "new_kundeid", to: "n1" }],
+            associations: [{ from: "n2", to: "n3", relationship: "new_anfrage_product" }],
+        };
+        const writer = createFakeDataverseWriter();
+        const refusing = { ...writer, associate: () => Promise.reject(new Error("Refused")) };
+        const { session, runStore, answers, answered } = setup({ action: "run", plan: linkedPlan }, refusing);
+        await session.getState().open();
+        await runStore.getState().start();
+        await answered();
+        const result = (
+            answers[0] as {
+                result: {
+                    associated: number;
+                    failed: number;
+                    failures: Array<{ link?: { relationship: string; otherNode: string; otherNumber: number }; message: string }>;
+                };
+            }
+        ).result;
+        expect([result.associated, result.failed]).toEqual([0, 2]);
+        expect(result.failures.map((f) => [f.link?.relationship, f.link?.otherNode, f.link?.otherNumber, f.message])).toEqual([
+            ["new_anfrage_product", "n3", 1, "Refused"],
+            ["new_anfrage_product", "n3", 2, "Refused"],
+        ]);
+    });
+
     it("answers cancelled when the user discards the plan, and writes nothing", async () => {
         const { session, writer, answers } = setup({ action: "run", plan });
         await session.getState().open();

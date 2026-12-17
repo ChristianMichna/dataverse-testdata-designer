@@ -6,4 +6,5 @@ export const singlesOnly = (writer: FakeDataverseWriter): DataverseWriter => ({
     create: (table, record) => writer.create(table, record),
     update: (table, id, record) => writer.update(table, id, record),
     execute: (action) => writer.execute(action),
+    associate: (link) => writer.associate(link),
 });

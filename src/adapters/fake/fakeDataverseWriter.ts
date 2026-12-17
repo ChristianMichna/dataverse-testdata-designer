@@ -5,7 +5,7 @@
  * and status reasons that belong to their state. The write contract (tests/contract) runs
  * the same assertions against this fake and a live environment.
  */
-import type { ActionRequest, DataverseWriter } from "../../core/ports";
+import type { ActionRequest, AssociationRequest, DataverseWriter } from "../../core/ports";
 import { demoEnvironment, type RawEnvironment } from "./fixtures/demoEnvironment";
 
 type Json = Record<string, unknown>;
@@ -18,7 +18,7 @@ interface FakeRecord {
 }
 
 interface FakeRequest {
-    method: "create" | "update" | "execute" | "createMany" | "updateMany";
+    method: "create" | "update" | "execute" | "associate" | "createMany" | "updateMany";
     /** For createMany and updateMany: how many records the request holds. */
     size?: number;
     /** For actions the message name, e.g. WinOpportunity. */
@@ -30,6 +30,8 @@ interface FakeRequest {
 export interface FakeDataverseWriter extends DataverseWriter {
     createMany(table: string, records: Json[]): Promise<string[]>;
     updateMany(table: string, records: Json[]): Promise<void>;
+    /** The links made so far, in order; a rejected one is not in the list. */
+    readonly associations: AssociationRequest[];
     /** Created records by id. */
     readonly records: Map<string, FakeRecord>;
     /** Every request in the order it arrived, rejected ones included. */
@@ -73,6 +75,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         for (const row of rows) seeded.set(String(row[idColumn]), table);
     }
     const requests: FakeRequest[] = [];
+    const associations: AssociationRequest[] = [];
     const failures: Array<{ table: string; message: string; method: FakeRequest["method"] }> = [];
     let counter = 0;
     let held: Promise<void> = Promise.resolve();
@@ -230,9 +233,13 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         records.set(id, { ...record, state, reason: typeof reason === "number" ? reason : defaultReason(table, state) });
     }
 
+    /** The table a record belongs to, whether the run created it or the environment already had it. */
+    const tableOf = (id: string) => records.get(id)?.table ?? seeded.get(id);
+
     return {
         records,
         requests,
+        associations,
         failNext(table, message, method = "create") {
             failures.push({ table, message, method });
         },
@@ -266,6 +273,25 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             // One transaction: every record is checked before any is created.
             for (const values of bodies) checkNew(table, values);
             return bodies.map((values) => insert(table, values));
+        },
+        async associate(link) {
+            await Promise.resolve();
+            takeFailure("associate", link.table);
+            const relationship = env.manyToMany?.find((r) => r.SchemaName === link.relationship);
+            const ends = [relationship?.Entity1LogicalName, relationship?.Entity2LogicalName];
+            if (!relationship || !ends.includes(link.table) || !ends.includes(link.otherTable)) {
+                throw new Error(`The relationship '${link.relationship}' does not connect ${link.table} and ${link.otherTable}.`);
+            }
+            for (const [table, id] of [
+                [link.table, link.id],
+                [link.otherTable, link.otherId],
+            ] as const) {
+                if (tableOf(id) !== table) throw new Error(`${table} With Id = ${id} Does Not Exist`);
+            }
+            const same = (a: AssociationRequest) =>
+                a.relationship === link.relationship && ((a.id === link.id && a.otherId === link.otherId) || (a.id === link.otherId && a.otherId === link.id));
+            if (associations.some(same)) throw new Error("A record with matching key values already exists.");
+            associations.push(link);
         },
         async execute(action) {
             await Promise.resolve();

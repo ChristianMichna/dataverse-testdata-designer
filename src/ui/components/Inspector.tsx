@@ -6,6 +6,7 @@ import { clampCount, MAX_COUNT, MIN_COUNT, multipliersOf, recordTotals, type Exi
 import { addableOf, cardModel, findableColumns, forEachModel } from "../cardModel";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
+import { Associations } from "./Associations";
 import { DraftInput } from "./DraftInput";
 import { FieldValue } from "./FieldValue";
 import { ForEachChoice } from "./ForEachChoice";
@@ -324,6 +325,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                             )}
                         </>
                     )}
+                    <Associations plan={plan} nodeId={id} labels={labels} />
                 </div>
             )}
         </aside>
