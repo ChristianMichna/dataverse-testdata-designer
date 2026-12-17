@@ -13,6 +13,7 @@ and clean them up later with a bulk-delete job.
   an alias, and a table can have any number of lookups, including several to the same table.
 - Creates the records in dependency order, including any status and status reason and special state transitions.
 - Puts a run prefix `TDG-<RunID>-` in the primary name of every record and shows the FetchXML for a bulk-delete job.
+- Points records to ones that already exist: a card can stand for an existing record (a price list, a currency, a business unit) that the run finds by a column and a value. Nothing is created or cleaned up for it, and a missing record stops the run before anything is written.
 - Generates addresses that reach nobody: e-mail and web addresses end in `example.invalid`, phone numbers come from the ranges the authorities keep for fiction, so a flow or mailing that runs on test records has nobody to write to.
 - Fills dates relative to the day of the run: type `today`, `today+14d`, `today-3m`, `today+1y` or `now+2h` into a date column instead of a calendar date (days start at midnight UTC). A collection file that uses a language or factor needs this version or newer; older versions ignore both.
 - Generates names and places in German (default), English or French per plan, and scales the number of records of a whole plan with one factor (the cards created per parent follow their parents).

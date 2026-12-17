@@ -28,6 +28,7 @@ export function PreviewPanel({ plan, labels }: PreviewPanelProps) {
     const node = scenario.nodes.find((n) => n.id === selected);
     const detail = node && tables[node.table];
     if (!node || !detail) return <p className="dock-note">{m.pickCard}</p>;
+    if (node.existing) return <p className="dock-note">{m.existing}</p>;
 
     const records = preview.records.filter((r) => r.nodeId === node.id);
     const total = recordTotals(scenario).get(node.id) ?? 0;

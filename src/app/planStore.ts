@@ -14,6 +14,7 @@ import {
     createCollection,
     disconnect,
     emptyScenario,
+    markExisting,
     moveNode,
     parseCollection,
     pasteCards,
@@ -21,6 +22,7 @@ import {
     serializeCollection,
     setAlias,
     setCount,
+    setExistingFilter,
     setField,
     setLocale,
     setScale,
@@ -116,6 +118,10 @@ export interface PlanState {
     /** Sets or clears (null) the value of one column of a card's records. */
     setField(nodeId: string, column: string, setting: FieldSetting | null): void;
     setStatus(nodeId: string, status: TargetStatus | null): void;
+    /** Makes a card stand for one record that already exists (or a normal card again). */
+    useExisting(nodeId: string, on: boolean): void;
+    /** Names the column and value that find the existing record; a column alone clears the value. */
+    setExisting(nodeId: string, column: string, value: string | number | boolean | null): void;
     /** Rolls new generated values. */
     reseed(): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
@@ -344,6 +350,17 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             },
             reseed() {
                 set({ seed: randomSeed() });
+            },
+            useExisting(nodeId, on) {
+                const result = markExisting(get().scenario, nodeId, on);
+                if (result.ok) change(result.scenario);
+                else fail(result.error);
+            },
+            setExisting(nodeId, column, value) {
+                applyWithTable(nodeId, (scenario, table) => {
+                    const info = table.columns.find((c) => c.logicalName === column);
+                    return info ? setExistingFilter(scenario, nodeId, info, value) : { ok: false, error: "not-editable" };
+                });
             },
             setStatus(nodeId, status) {
                 applyWithTable(nodeId, (scenario, table) => setStatus(scenario, nodeId, status, table.columns));

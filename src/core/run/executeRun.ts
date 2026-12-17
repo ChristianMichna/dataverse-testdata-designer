@@ -7,7 +7,8 @@
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
 import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
-import type { DataverseWriter } from "../ports";
+import type { DataverseClient, DataverseWriter } from "../ports";
+import { resolveExistingRecords } from "./existing";
 import { statusSteps } from "./statusSteps";
 
 interface RecordRef {
@@ -37,6 +38,8 @@ export interface RunResult {
 }
 
 export interface RunOptions {
+    /** Looks up the records that cards for existing records stand for; without it such a plan cannot run. */
+    client?: DataverseClient;
     seed: number;
     now: Date;
     signal?: AbortSignal;
@@ -94,6 +97,15 @@ export async function executeRun(
     const nodes = new Map(scenario.nodes.map((n) => [n.id, n]));
     const ids = new Map<string, string>();
     const result: RunResult = { runId, created: 0, failed: 0, skipped: 0, aborted: false };
+
+    // Existing records first: when one is missing nothing is created, so a typo costs no cleanup.
+    const existing = await resolveExistingRecords(scenario, tables, options.client);
+    for (const { nodeId, message } of existing.unresolved) {
+        result.failed++;
+        options.onEvent?.({ nodeId, number: 1, name: null, outcome: "failed", message });
+    }
+    if (existing.unresolved.length > 0) return result;
+    for (const [nodeId, id] of existing.ids) ids.set(keyOf({ nodeId, number: 1 }), id);
 
     /** `<navigation property>@odata.bind` for each lookup, or null when a parent record is missing. */
     function bindings(node: PlanNode, record: PreviewRecord): Record<string, string> | null {

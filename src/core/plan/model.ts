@@ -21,6 +21,19 @@ export interface PlanNode {
     fields: Record<string, FieldSetting>;
     /** The status the records end in; null keeps the status Dataverse gives a new record. */
     status: TargetStatus | null;
+    /**
+     * Set when the card stands for one record that already exists in the environment instead of creating
+     * records: the run looks it up by this column and value (the first match) and binds the records that
+     * point to the card to it. Such a card has count 1, no fields, no status and no lookups of its own,
+     * and a cleanup never touches it.
+     */
+    existing?: ExistingRecord;
+}
+
+/** How an existing record is found. Both parts are empty until the user has chosen them. */
+export interface ExistingRecord {
+    column: string | null;
+    value: string | number | boolean | null;
 }
 
 /**
@@ -85,6 +98,9 @@ export type PlanError =
     | "no-free-lookup"
     | "not-editable"
     | "invalid-value"
-    | "invalid-status";
+    | "invalid-status"
+    | "existing-record"
+    | "not-existing-record"
+    | "has-lookups";
 
 export type CommandResult = { ok: true; scenario: Scenario } | { ok: false; error: PlanError };

@@ -5,7 +5,17 @@
  */
 import { isLogicalName } from "../metadata";
 import { brokenPlanRule, MAX_COUNT, MAX_SCALE, MIN_COUNT } from "./commands";
-import { DATA_LOCALES, DEFAULT_LOCALE, type Collection, type FieldSetting, type PlanEdge, type PlanNode, type Scenario, type TargetStatus } from "./model";
+import {
+    DATA_LOCALES,
+    DEFAULT_LOCALE,
+    type Collection,
+    type ExistingRecord,
+    type FieldSetting,
+    type PlanEdge,
+    type PlanNode,
+    type Scenario,
+    type TargetStatus,
+} from "./model";
 
 export function createCollection(name: string, scenarios: Scenario[]): Collection {
     return { format: "tdg-collection", version: 1, name, scenarios };
@@ -94,6 +104,19 @@ function readStatus(value: unknown, path: string): TargetStatus | null {
     return { state: whole(status, "state", path), reason: whole(status, "reason", path) };
 }
 
+function readExisting(value: unknown, path: string): ExistingRecord | undefined {
+    if (value === undefined) return undefined;
+    const existing = object(value, path);
+    // An AI may leave a part out; a file written by the tool always has both.
+    const column = existing.column ?? null;
+    const found = existing.value ?? null;
+    if (column !== null && (typeof column !== "string" || !isLogicalName(column))) throw new ShapeError(`${path}.column must be a column logical name or null`);
+    if (found !== null && typeof found !== "string" && typeof found !== "boolean" && !(typeof found === "number" && Number.isFinite(found))) {
+        throw new ShapeError(`${path}.value must be a text, number, true/false or null`);
+    }
+    return { column, value: found };
+}
+
 function readNode(value: unknown, path: string): PlanNode {
     const node = object(value, path);
     const position = object(node.position, `${path}.position`);
@@ -103,6 +126,7 @@ function readNode(value: unknown, path: string): PlanNode {
     if (!Number.isInteger(count) || count < MIN_COUNT || count > MAX_COUNT) {
         throw new ShapeError(`${path}.count must be a whole number from ${MIN_COUNT} to ${MAX_COUNT}`);
     }
+    const existing = readExisting(node.existing, `${path}.existing`);
     return {
         id: text(node, "id", path),
         table: logicalName(node, "table", path, "table"),
@@ -111,6 +135,7 @@ function readNode(value: unknown, path: string): PlanNode {
         position: { x: finite(position, "x", `${path}.position`), y: finite(position, "y", `${path}.position`) },
         fields: readFields(node.fields, `${path}.fields`),
         status: readStatus(node.status, `${path}.status`),
+        ...(existing ? { existing } : {}),
     };
 }
 

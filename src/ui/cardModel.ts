@@ -20,11 +20,23 @@ export interface CardModel {
 
 /** What the card on the canvas shows. */
 export function cardModel(scenario: Scenario, node: PlanNode, table: TableDetail | undefined, shownLookups: readonly string[]): CardModel {
+    // A card for an existing record keeps the lookups, columns and status the record has.
+    if (node.existing) return { rows: [], fieldRows: [], statuses: [] };
     return {
         rows: lookupRows(scenario, node.id, table?.lookups, shownLookups),
         fieldRows: table ? Object.keys(node.fields).map((name) => ({ name, column: table.columns.find((c) => c.logicalName === name) ?? null })) : [],
         statuses: table ? statusChoices(table.columns) : [],
     };
+}
+
+/** The columns an existing record can be found by: text, number, yes/no and choice columns. */
+export function findableColumns(table: TableDetail | undefined): ColumnInfo[] {
+    return (table?.columns ?? [])
+        .filter((c) => {
+            const kind = editableKind(c);
+            return kind !== null && kind !== "date" && c.type !== "memo";
+        })
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 /** What the inspector can still add to the card: the lookups that have no row yet and the columns that take a value. */

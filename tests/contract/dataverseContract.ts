@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { loadTableCatalog, loadTableDetail, type ColumnInfo, type TableDetail } from "../../src/core/metadata";
 import type { DataverseClient } from "../../src/core/ports";
+import { existingRecordUrl } from "../../src/core/run";
 
 type Json = Record<string, unknown>;
 
@@ -209,6 +210,30 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                     objectIds.some((id) => tableIds.has(id)),
                     "a table component should be the MetadataId of a table in EntityDefinitions",
                 ).toBe(true);
+            });
+        });
+
+        describe("existing records", () => {
+            // Every environment has the solution "Default"; the same query finds the record a card for an existing record stands for.
+            it("finds the first record by a text column, whatever the case, and says nothing when there is none", async () => {
+                const client = await createClient();
+                const find = (value: string | number | boolean, column = "uniquename") =>
+                    collection(client, existingRecordUrl("solutions", "solutionid", column, value));
+                const [exact] = await find("Default");
+                expect(typeof exact?.solutionid).toBe("string");
+                expect(await find("DEFAULT")).toEqual([exact]);
+                expect(await find("No solution has this name")).toEqual([]);
+            });
+
+            it("takes a quote and other special characters in the value as text", async () => {
+                const client = await createClient();
+                expect(await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "O'Brien & Sons #1 100% +plus"))).toEqual([]);
+            });
+
+            it("filters by a yes/no column and returns at most one record", async () => {
+                const client = await createClient();
+                const visible = await collection(client, existingRecordUrl("solutions", "solutionid", "isvisible", true));
+                expect(visible).toHaveLength(1);
             });
         });
 

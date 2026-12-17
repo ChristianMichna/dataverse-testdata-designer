@@ -81,6 +81,15 @@ export const de: Messages = {
         removeField: (column) => `Feld ${column} entfernen`,
         removeFieldTitle: "Feld entfernen",
         lookupOpen: "nicht verknüpft",
+        existingToggle: "Vorhandenen Datensatz verwenden",
+        existingTitle:
+            "Die Karte steht für einen Datensatz, den es in der Umgebung schon gibt, zum Beispiel eine Preisliste oder eine Währung. Dafür wird nichts angelegt, und das Aufräumen lässt ihn in Ruhe.",
+        existingBadge: "vorhanden",
+        existingColumn: "Suchen nach",
+        existingColumnPlaceholder: "Spalte …",
+        existingValue: "Wert",
+        existingNotChosen: "noch nicht gewählt",
+        existingFirst: "Es wird der erste passende Datensatz verwendet.",
         statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {
@@ -177,6 +186,7 @@ export const de: Messages = {
         decimals: (places) => `${places} Nachkommastellen`,
     },
     preview: {
+        existing: "Diese Karte verwendet einen vorhandenen Datensatz, daher gibt es nichts zur Vorschau.",
         pickCard: "Wähle eine Karte, um ihre Datensätze zu sehen.",
         runId: (id) => `Lauf-ID ${id}`,
         reroll: "Neu würfeln",
@@ -198,6 +208,7 @@ export const de: Messages = {
             "required-lookup": (c) => `Der Pflicht-Verweis „${c}“ ist nicht belegt.`,
             "no-prefix-column": () => "Die Tabelle hat keine beschreibbare Textspalte für das Lauf-Präfix.",
             "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix TDG-…- aufzunehmen.`,
+            "existing-incomplete": () => "Wähle Spalte und Wert, mit denen der vorhandene Datensatz gefunden wird.",
             "too-many-records": () =>
                 `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl oder den Faktor: Anzahlen multiplizieren sich entlang der Lookups.`,
         },
@@ -213,6 +224,9 @@ export const de: Messages = {
         "not-editable": "Diese Spalte bekommt keinen festen Wert.",
         "invalid-value": "Der Wert passt nicht zu dieser Spalte.",
         "invalid-status": "Dieser Statusgrund gehört nicht zu diesem Status.",
+        "existing-record": "Eine Karte für einen vorhandenen Datensatz hat keine eigenen Werte, keinen Status und keine Verweise.",
+        "not-existing-record": "Diese Karte steht nicht für einen vorhandenen Datensatz.",
+        "has-lookups": "Löse zuerst die Verweise dieser Karte: ein vorhandener Datensatz behält seine Verweise.",
         "invalid-json": "Die Datei ist kein gültiges JSON.",
         "wrong-format": "Die Datei ist keine Testdata-Collection.",
         "unsupported-version": "Diese Collection stammt aus einer neueren Version des Tools.",
@@ -222,6 +236,7 @@ export const de: Messages = {
     },
     run: {
         start: "Lauf starten",
+        existing: "vorhanden",
         confirmTitle: "Datensätze anlegen?",
         confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${plural(total, "Datensatz", "Datensätze")} angelegt.`],
         more: (n) => `… und ${n} weitere`,
