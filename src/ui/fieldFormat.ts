@@ -3,7 +3,7 @@
  * table component stays a plain mapping from data to cells.
  */
 import { isRequired, type ColumnInfo, type TableDetail } from "../core/metadata";
-import { formatSetting, type FieldSetting, type FixedValue } from "../core/plan";
+import { formatSetting, optionLabels, type FieldSetting, type FixedValue } from "../core/plan";
 import type { Messages } from "./i18n";
 
 type NameOf = (logicalName: string) => string;
@@ -101,6 +101,7 @@ export function detailsLabel(column: ColumnInfo, detail: TableDetail, m: Message
 function valueText(column: ColumnInfo, value: FixedValue): string {
     if (column.type === "boolean") return value === true ? column.trueOption.label : column.falseOption.label;
     if (column.type === "choice") return column.options.find((o) => o.value === value)?.label ?? String(value);
+    if (column.type === "choices") return optionLabels(column.options, value);
     return String(value);
 }
 

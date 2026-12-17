@@ -5,10 +5,10 @@
  */
 import { isLookupRequired, isRequired, type TableDetail } from "../metadata";
 import {
-    canFindBy,
     editableKind,
     fillReferences,
     fitsColumn,
+    fitsSearchValue,
     maxLengthOf,
     PATTERN_NUMBER,
     patternReferences,
@@ -62,7 +62,7 @@ function existingIssues(node: PlanNode, detail: TableDetail, existing: ExistingR
     if (existing.column === null || existing.value === null) return issue("existing-incomplete");
     const column = detail.columns.find((c) => c.logicalName === existing.column);
     if (!column) return issue("unknown-column", existing.column);
-    return canFindBy(column) && fitsColumn(column, { kind: "fixed", value: existing.value }) ? [] : issue("invalid-value", existing.column);
+    return fitsSearchValue(column, existing.value) ? [] : issue("invalid-value", existing.column);
 }
 
 /**

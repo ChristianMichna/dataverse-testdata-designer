@@ -41,7 +41,7 @@ export {
     statusPath,
     type PatternReference,
 } from "./fields";
-export { formatSetting, parseSetting } from "./fieldSyntax";
+export { formatSetting, optionLabels, parseSetting } from "./fieldSyntax";
 export { DATA_LOCALES, DEFAULT_LOCALE } from "./model";
 export type * from "./model";
 export { isRelativeDate, resolveRelativeDate } from "./relativeDate";
