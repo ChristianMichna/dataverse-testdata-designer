@@ -25,7 +25,14 @@ export type CreatedEvent = RecordRef & { outcome: "created"; id: string };
  * What happened to one record. A failed record has an id when it was created and only its
  * status steps failed; it stays in Dataverse and the records pointing to it are still created.
  */
-export type FailureEvent = (RecordRef & { outcome: "failed"; message: string; id?: string }) | (RecordRef & { outcome: "skipped" });
+export type FailureEvent = (RecordRef & { outcome: "failed"; message: string; id?: string; link?: LinkRef }) | (RecordRef & { outcome: "skipped" });
+
+/** The record a failed link was meant to reach, and the relationship it goes through; `message` is the reason Dataverse gave. */
+interface LinkRef {
+    relationship: string;
+    otherNodeId: string;
+    otherNumber: number;
+}
 
 export type RunEvent = CreatedEvent | FailureEvent;
 
@@ -50,6 +57,9 @@ export interface RunOptions {
 
 /** Requests in flight at once: fast enough for test data, gentle on the service protection limits. The governor lowers it while Dataverse throttles. */
 const PARALLEL_REQUESTS = 4;
+
+/** Failed links after which the rest of an association is not tried: a host that cannot link at all would otherwise fail every pair. */
+const MAX_LINK_FAILURES = 10;
 
 /** Close activities' subject holds 200 characters; the record's name may be longer. */
 const SUBJECT_LENGTH = 200;
@@ -173,30 +183,36 @@ export async function executeRun(
     async function link(association: PlanAssociation) {
         const from = nodes.get(association.from) as PlanNode;
         const to = nodes.get(association.to) as PlanNode;
-        const names = new Map(records.map((r) => [keyOf(r), prefixColumn(tables[r.nodeId === from.id ? from.table : to.table] as TableDetail)] as const));
+        const prefix = prefixColumn(tables[from.table] as TableDetail);
+        const nameOf = (number: number) => {
+            const record = prefix ? records.find((r) => r.nodeId === from.id && r.number === number) : undefined;
+            return record && prefix ? String(record.values[prefix]) : null;
+        };
+        const pairs = associationPairs(scenario, association);
+        let failures = 0;
         await inParallel(
-            associationPairs(scenario, association),
+            pairs,
             PARALLEL_REQUESTS,
             async (pair) => {
-                const fromKey = keyOf({ nodeId: from.id, number: pair.from });
-                const toKey = keyOf({ nodeId: to.id, number: pair.to });
-                const [id, otherId] = [ids.get(fromKey), ids.get(toKey)];
+                const [id, otherId] = [ids.get(keyOf({ nodeId: from.id, number: pair.from })), ids.get(keyOf({ nodeId: to.id, number: pair.to }))];
                 if (!id || !otherId) return;
+                if (failures >= MAX_LINK_FAILURES) {
+                    result.skipped++;
+                    return;
+                }
                 try {
                     await writer.associate({ table: from.table, id, relationship: association.relationship, otherTable: to.table, otherId });
                     result.associated++;
                 } catch (error) {
-                    const prefix = names.get(fromKey);
-                    const record = records.find((r) => keyOf(r) === fromKey);
-                    const name = prefix && record ? String(record.values[prefix]) : null;
+                    failures++;
                     result.failed++;
                     options.onEvent?.({
                         nodeId: from.id,
                         number: pair.from,
-                        name,
+                        name: nameOf(pair.from),
                         outcome: "failed",
-                        id,
-                        message: `Could not link to ${to.table} record ${String(pair.to)} through ${association.relationship}: ${messageOf(error)}`,
+                        message: messageOf(error),
+                        link: { relationship: association.relationship, otherNodeId: to.id, otherNumber: pair.to },
                     });
                 }
             },

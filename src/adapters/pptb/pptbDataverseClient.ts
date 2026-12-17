@@ -32,6 +32,8 @@ export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "cre
             await dataverse.update(table, id, record);
         },
         async associate({ table, id, relationship, otherTable, otherId }) {
+            // Hosts differ in what they offer (the VS Code extension has no batch either); one clear message beats an error per pair.
+            if (typeof dataverse.associate !== "function") throw new Error("This host cannot link records through a many-to-many relationship.");
             await dataverse.associate(table, id, relationship, otherTable, otherId);
         },
         async execute({ name, bound, parameters }) {

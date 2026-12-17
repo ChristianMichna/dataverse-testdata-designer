@@ -15,14 +15,14 @@ import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 import { pick } from "../support/pick";
 
-async function setup() {
+async function setup(openWith: string | null = null, writer = createFakeDataverseWriter()) {
     const user = userEvent.setup();
-    const { files, saved } = memoryFiles();
+    const { files, saved } = memoryFiles(openWith);
     render(
         <App
             invocation={createNoInvocation()}
             client={createFakeDataverseClient()}
-            writer={createFakeDataverseWriter()}
+            writer={writer}
             hostMode="light"
             locale="de"
             files={files}
@@ -30,7 +30,8 @@ async function setup() {
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });
-    for (const table of ["Anfrage", "Produkt", "Kontakt"]) await user.click(await screen.findByRole("button", { name: `${table} zur Fläche hinzufügen` }));
+    if (openWith === null)
+        for (const table of ["Anfrage", "Produkt", "Kontakt"]) await user.click(await screen.findByRole("button", { name: `${table} zur Fläche hinzufügen` }));
     const exported = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.associations;
@@ -61,5 +62,32 @@ describe("many-to-many links in the inspector", () => {
         expect((await exported())?.[0]?.mode).toBe("turn");
         await user.click(within(await editCard(user, "Anfrage")).getByRole("button", { name: "Verknüpfung mit Produkt entfernen" }));
         expect(await exported()).toBeUndefined();
+    });
+
+    it("reports a refused link in the run tab as a link that failed, not as a status that was not set", async () => {
+        const node = (id: string, table: string, y: number) => ({ id, table, alias: null, count: 1, position: { x: 0, y }, fields: {}, status: null });
+        const collection = JSON.stringify({
+            format: "tdg-collection",
+            version: 1,
+            name: "Links",
+            scenarios: [
+                {
+                    id: "s1",
+                    name: "Szenario 1",
+                    nodes: [node("n1", "contact", 0), node("n2", "new_anfrage", 200), node("n3", "product", 400)],
+                    edges: [{ id: "e1", from: "n2", to: "n1", column: "new_kundeid", targetTable: "contact", mode: "perParent" }],
+                    associations: [{ id: "a1", from: "n2", to: "n3", relationship: "new_anfrage_product", mode: "all" }],
+                },
+            ],
+        });
+        const writer = createFakeDataverseWriter();
+        writer.failNext("new_anfrage", "Refused", "associate");
+        const { user } = await setup(collection, writer);
+        await user.click(screen.getByRole("button", { name: "Importieren" }));
+        await screen.findByRole("group", { name: "Karte Anfrage" });
+        await user.click(await screen.findByRole("button", { name: "Lauf starten" }));
+        await user.click(within(screen.getByRole("dialog", { name: "Datensätze anlegen?" })).getByRole("button", { name: "Anlegen" }));
+        const failure = await screen.findByText(/Verknüpfung mit Produkt 1 über new_anfrage_product fehlgeschlagen: .*Refused/);
+        expect(failure.textContent).not.toContain("Status nicht gesetzt");
     });
 });

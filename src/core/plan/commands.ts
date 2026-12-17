@@ -92,7 +92,10 @@ export function associate(
 
 /** Changes how the records of a link are joined. */
 export function setAssociationMode(scenario: Scenario, associationId: string, mode: PlanAssociation["mode"]): Scenario {
-    return { ...scenario, associations: (scenario.associations ?? []).map((a) => (a.id === associationId ? { ...a, mode } : a)) };
+    return withAssociations(
+        scenario,
+        (scenario.associations ?? []).map((a) => (a.id === associationId ? { ...a, mode } : a)),
+    );
 }
 
 /** Takes a link off the plan. */

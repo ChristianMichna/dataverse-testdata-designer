@@ -96,15 +96,14 @@ export function describeDataverseContract(name: string, createClient: () => Prom
 
         it("lists many-to-many relationships with the names of both tables", async () => {
             const client = await createClient();
+            // Every Dataverse environment has the membership of users in teams.
             const relationships = await collection(
                 client,
-                "EntityDefinitions(LogicalName='contact')/ManyToManyRelationships?$select=SchemaName,Entity1LogicalName,Entity2LogicalName",
+                "EntityDefinitions(LogicalName='team')/ManyToManyRelationships?$select=SchemaName,Entity1LogicalName,Entity2LogicalName",
             );
-            // Some environments have none for contact; every one that exists names contact on one side.
-            for (const r of relationships) {
-                expect(typeof r.SchemaName).toBe("string");
-                expect([r.Entity1LogicalName, r.Entity2LogicalName]).toContain("contact");
-            }
+            const membership = relationships.find((r) => r.SchemaName === "teammembership_association") as Json;
+            expect([membership.Entity1LogicalName, membership.Entity2LogicalName].sort()).toEqual(["systemuser", "team"]);
+            for (const r of relationships) expect([r.Entity1LogicalName, r.Entity2LogicalName]).toContain("team");
         });
 
         it("expands the option set of status columns with their state", async () => {

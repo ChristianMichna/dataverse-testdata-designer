@@ -313,7 +313,9 @@ export const en = {
         idle: "No run yet. “Start run” creates the records of the preview.",
         phases: { running: "Running", failed: "Failed", aborted: "Aborted", done: "Done" },
         progress: (created: number, total: number) => `${created} of ${total} created`,
-        linked: (n: number) => `${n} ${plural(n, "link", "links")} made`,
+        progressWithLinks: (created: number, total: number, links: number) =>
+            `${created} of ${total} created · ${links} ${plural(links, "link", "links")} made`,
+        linkFailed: (other: string, relationship: string, reason: string) => `could not link to ${other} through ${relationship}: ${reason}`,
         progressLabel: "Run progress",
         cleanUpRun: "Clean up this run",
         abort: "Abort run",

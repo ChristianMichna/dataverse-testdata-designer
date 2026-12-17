@@ -18,8 +18,14 @@ const recordName = (event: RunEvent, labels: Record<string, string>) => `${label
 /** A created record by the name it got in Dataverse (as the run log shows it); the card and its number when the table has no prefix column. */
 const createdName = (event: CreatedEvent, labels: Record<string, string>) => event.name ?? recordName(event, labels);
 
-function failureText(event: FailureEvent, m: Messages["run"]): string {
+function failureText(event: FailureEvent, m: Messages["run"], labels: Record<string, string>): string {
     if (event.outcome === "skipped") return m.skipped;
+    if (event.link)
+        return m.linkFailed(
+            `${labels[event.link.otherNodeId] ?? event.link.otherNodeId} ${String(event.link.otherNumber)}`,
+            event.link.relationship,
+            event.message,
+        );
     return event.id ? m.statusNotSet(event.message) : event.message;
 }
 
@@ -48,8 +54,7 @@ export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
                     value={state.created}
                 />
                 <span role="status" aria-live="polite">
-                    {m.progress(state.created, state.total)}
-                    {linked > 0 && ` · ${m.linked(linked)}`}
+                    {linked > 0 ? m.progressWithLinks(state.created, state.total, linked) : m.progress(state.created, state.total)}
                 </span>
                 {state.status === "running" && (
                     <button type="button" className="btn" onClick={() => state.abort()}>
@@ -73,7 +78,7 @@ export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
                         {state.failures.map((event, index) => (
                             <li key={`${event.nodeId}#${String(event.number)}#${String(index)}`} className="problem static">
                                 <Icon name="alert" size={14} />
-                                <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event, m)}
+                                <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event, m, labels)}
                             </li>
                         ))}
                     </ul>

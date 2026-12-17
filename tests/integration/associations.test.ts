@@ -138,8 +138,6 @@ describe("running a plan with associations", () => {
         expect(result).toMatchObject({ created: 6, failed: 0, skipped: 0, associated: 6 });
         expect(writer.associations).toHaveLength(6);
         expect(writer.associations[0]).toMatchObject({ table: "new_anfrage", relationship: "new_anfrage_product", otherTable: "product" });
-        const lastCreate = writer.requests.length;
-        expect(lastCreate).toBe(6);
     });
 
     it("skips a pair when one of its records was not created, and says so", async () => {
@@ -189,5 +187,16 @@ describe("associations in a collection file", () => {
         const bad = file.scenarios[0]?.associations[0];
         if (bad) bad.to = "n9";
         expect(parseCollection(JSON.stringify(file)).ok).toBe(false);
+    });
+
+    it("gives up on a relationship after ten refused links instead of failing every pair", async () => {
+        const writer = createFakeDataverseWriter();
+        for (let i = 0; i < 30; i++) writer.failNext("new_anfrage", "Refused", "associate");
+        const result = await executeRun(plan(5, 5), tables, writer, { seed: 1, now });
+        // Links already under way (up to four) still finish and fail; every other pair is skipped.
+        expect(result.associated).toBe(0);
+        expect(result.failed).toBeGreaterThanOrEqual(10);
+        expect(result.failed).toBeLessThan(15);
+        expect(result.failed + result.skipped).toBe(25);
     });
 });

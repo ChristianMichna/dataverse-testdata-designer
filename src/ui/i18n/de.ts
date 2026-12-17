@@ -301,7 +301,9 @@ export const de: Messages = {
         idle: "Noch kein Lauf. „Lauf starten“ legt die Datensätze der Vorschau an.",
         phases: { running: "Läuft", failed: "Fehlgeschlagen", aborted: "Abgebrochen", done: "Fertig" },
         progress: (created, total) => `${created} von ${total} angelegt`,
-        linked: (n) => `${n} ${plural(n, "Verknüpfung", "Verknüpfungen")} hergestellt`,
+        progressWithLinks: (created, total, links) =>
+            `${created} von ${total} angelegt · ${links} ${plural(links, "Verknüpfung", "Verknüpfungen")} hergestellt`,
+        linkFailed: (other, relationship, reason) => `Verknüpfung mit ${other} über ${relationship} fehlgeschlagen: ${reason}`,
         progressLabel: "Fortschritt des Laufs",
         cleanUpRun: "Diesen Lauf aufräumen",
         abort: "Lauf abbrechen",

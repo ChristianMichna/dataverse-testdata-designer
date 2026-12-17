@@ -516,7 +516,10 @@ export const demoEnvironment: RawEnvironment = {
     relationships,
     solutions,
     solutionComponents,
-    manyToMany: [manyToMany({ schemaName: "new_anfrage_product", entity1: "new_anfrage", entity2: "product" })],
+    manyToMany: [
+        manyToMany({ schemaName: "new_anfrage_product", entity1: "new_anfrage", entity2: "product" }),
+        manyToMany({ schemaName: "teammembership_association", entity1: "team", entity2: "systemuser" }),
+    ],
     records: {
         product: [{ productid: "00000000-0000-4000-8000-0000000000e1", name: "Standardprodukt" }],
         systemuser: [{ systemuserid: "00000000-0000-4000-8000-0000000000b1", fullname: "Anna Admin" }],
