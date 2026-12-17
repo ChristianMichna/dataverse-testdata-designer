@@ -112,7 +112,6 @@ describe("a rejected batch", () => {
         ["a 500 without a helpful message", Object.assign(new Error("An unexpected error occurred."), { status: 500 })],
         ["a 502", Object.assign(new Error("Bad gateway"), { status: 502 })],
         ["a 408", Object.assign(new Error("Request Timeout"), { status: 408 })],
-        ["a message that only contains a server error number", new Error("Cannot save 'Firma 503'.")],
     ])("is not sent again after %s: the records may exist already", async (_name, error) => {
         const writer = createFakeDataverseWriter();
         const unsure: DataverseWriter = { ...singlesOnly(writer), createMany: () => Promise.reject(error) };
@@ -122,9 +121,12 @@ describe("a rejected batch", () => {
         expect(countOf(writer, "create")).toBe(0);
     });
 
-    it("is sent record by record after a refusal with a status of 400", async () => {
+    it.each([
+        ["a status of 400", Object.assign(new Error("Bad request"), { status: 400 })],
+        ["numbers in the message that look like server errors", new Error("The name 'Firma 503' is longer than the 500 characters allowed.")],
+    ])("is sent record by record after a refusal with %s", async (_name, error) => {
         const writer = createFakeDataverseWriter();
-        const refused: DataverseWriter = { ...singlesOnly(writer), createMany: () => Promise.reject(Object.assign(new Error("Bad request"), { status: 400 })) };
+        const refused: DataverseWriter = { ...singlesOnly(writer), createMany: () => Promise.reject(error) };
         const { result } = await run(contacts(30), refused);
         expect(result).toMatchObject({ created: 30, failed: 0 });
         expect(countOf(writer, "create")).toBe(30);
@@ -244,17 +246,16 @@ describe("status steps that fail", () => {
         expect(failed[0]).toMatchObject({ message: "This record is locked.", id: expect.any(String) as string });
     });
 
-    it("marks every record as failed, with its id, when the batch update times out, and does not send it again", async () => {
+    it("sends a batch update that timed out record by record: doing an update twice changes nothing", async () => {
         const writer = createFakeDataverseWriter();
         const host: DataverseWriter = {
             ...singlesOnly(writer),
             createMany: (t, r) => writer.createMany(t, r),
             updateMany: () => Promise.reject(new Error("The request timed out.")),
         };
-        const { result, events } = await run(withStatus("contact", 3, 1, 2), host);
-        expect(result).toMatchObject({ created: 0, failed: 3 });
-        expect(events.every((e) => e.outcome === "failed" && e.message === "The request timed out." && typeof e.id === "string")).toBe(true);
-        expect(countOf(writer, "update")).toBe(0);
+        const { result } = await run(withStatus("contact", 3, 1, 2), host);
+        expect(result).toMatchObject({ created: 3, failed: 0 });
+        expect(countOf(writer, "update")).toBe(3);
     });
 
     it("gives a record whose first step failed no second step", async () => {
@@ -309,10 +310,13 @@ describe("aborting", () => {
                 return ids;
             },
         };
-        const result = await executeRun(contacts(1000), tables, aborting, { seed: 7, now, signal: controller.signal });
+        const events: RunEvent[] = [];
+        const result = await executeRun(contacts(1000), tables, aborting, { seed: 7, now, signal: controller.signal, onEvent: (e) => events.push(e) });
         expect(result.aborted).toBe(true);
         expect(result.created).toBeGreaterThanOrEqual(100);
         expect(result.created).toBeLessThan(1000);
         expect(result.created % 100).toBe(0);
+        // Groups that were never started report nothing: what is reported is what was started.
+        expect(events).toHaveLength(result.created + result.failed + result.skipped);
     });
 });

@@ -67,6 +67,7 @@ export async function moveToStatus(
                 key: `update:${table}`,
                 givenUp,
                 signal,
+                idempotent: true,
                 batch:
                     updateMany &&
                     (async (items) => {

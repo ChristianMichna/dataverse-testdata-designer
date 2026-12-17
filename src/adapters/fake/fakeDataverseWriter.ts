@@ -34,7 +34,11 @@ export interface FakeDataverseWriter extends DataverseWriter {
     readonly records: Map<string, FakeRecord>;
     /** Every request in the order it arrived, rejected ones included. */
     readonly requests: FakeRequest[];
-    /** Rejects the next request of this kind on the table with the message, like a plug-in or a lock would. For createMany and updateMany the whole request is rejected. */
+    /**
+     * Rejects the next request of this kind on the table with the message, like a plug-in or a lock would. A planted
+     * failure of kind "create" also hits a createMany: that batch is rejected as a whole and the failure is repeated
+     * once for the first record of it when that is sent alone. "createMany" and "updateMany" reject only the batch.
+     */
     failNext(table: string, message: string, method?: FakeRequest["method"]): void;
     /** Keeps every create waiting until the returned release function is called, like a slow environment. */
     hold(): () => void;

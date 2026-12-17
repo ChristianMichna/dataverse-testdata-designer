@@ -59,7 +59,8 @@ export type GivenUp = Set<string>;
  * than one item. When Dataverse refuses the batch they are sent one by one, so each record keeps its own message. That
  * relies on a refused batch having created nothing, which Dataverse guarantees for standard tables (one transaction; the
  * live contract suite checks it). It is not done when the answer leaves open whether Dataverse did the work (a time-out,
- * a server error): the records may exist, and sending them again could create them twice.
+ * a server error): the records may exist, and sending them again could create them twice. An `idempotent` batch (an update)
+ * is sent one by one in that case too: doing it twice changes nothing.
  * When all items then work on their own, the batch itself is the problem (for example not supported for this table), and
  * `key` is remembered in `givenUp` so the run does not try it again. A transient refusal (a lock) can end up there too,
  * which only costs speed.
@@ -72,9 +73,11 @@ export async function batchOrSingles<Item, Value>(
         batch?: (items: readonly Item[]) => Promise<Value[]>;
         single: (item: Item) => Promise<Value>;
         signal?: AbortSignal;
+        /** An update: doing it twice changes nothing, so an uncertain answer may be followed by single requests. */
+        idempotent?: boolean;
     },
 ): Promise<Array<Outcome<Value>>> {
-    const { key, givenUp, batch, single, signal } = options;
+    const { key, givenUp, batch, single, signal, idempotent = false } = options;
     if (!batch || items.length < 2 || givenUp.has(key)) return sendOneByOne(items, single, signal);
     try {
         const values = await batch(items);
@@ -82,7 +85,7 @@ export async function batchOrSingles<Item, Value>(
         // Dataverse did the work but the answer does not match: the records exist, so they must not be created again.
         return items.map(() => ({ ok: false, message: `Dataverse answered ${String(items.length)} records with ${String(values.length)} results.` }));
     } catch (error) {
-        if (mayHaveWritten(error)) return items.map(() => ({ ok: false, message: messageOf(error) }));
+        if (!idempotent && mayHaveWritten(error)) return items.map(() => ({ ok: false, message: messageOf(error) }));
     }
     const outcomes = await sendOneByOne(items, single, signal);
     if (outcomes.every((outcome) => outcome.ok)) givenUp.add(key);

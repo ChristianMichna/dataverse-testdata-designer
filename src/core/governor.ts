@@ -15,7 +15,7 @@
  *    Dataverse refused it before running anything. What a run does with a batch that failed for another reason
  *    (see run/batching) is its own rule.
  */
-import { isRecord, messageOf, statusOf, UNAVAILABLE_MESSAGE } from "./errors";
+import { isRecord, messageOf, statusOf, THROTTLE_MESSAGE, UNAVAILABLE_MESSAGE } from "./errors";
 import type { DataverseClient, DataverseWriter } from "./ports";
 
 /** What the governor needs from the outside world, so tests run on a virtual clock. `random()` is in [0, 1). */
@@ -43,8 +43,6 @@ const ANSWERS_PER_STEP = 20;
 
 /** Dataverse's service protection error codes: requests per window, execution time, concurrent requests. */
 const SERVICE_PROTECTION_CODE = /-2147015902|-2147015903|-2147015898/;
-/** What a host that reports no status code puts in the message. */
-const THROTTLE_MESSAGE = /\b429\b|too many requests|requests exceeded/i;
 
 type Fault = "throttle" | "unavailable" | "other";
 

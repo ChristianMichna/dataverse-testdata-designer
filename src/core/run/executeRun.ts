@@ -1,8 +1,13 @@
 /**
  * Runs a plan against Dataverse. The records come from previewRun, so a run creates exactly
  * what the data preview shows. Records are created level by level, parents first; within a
- * level a few requests run side by side. A record whose parent failed is skipped, and an
- * abort stops new requests while the ones in flight finish.
+ * level the records of one table go together, up to 100 to a request on a host that can (see
+ * batching), a few requests side by side. A record whose parent failed is skipped. Events come
+ * per group, once the group and its status steps are done, so progress advances in steps of up to 100.
+ *
+ * An abort stops new requests while the ones in flight finish. A group that was started is reported
+ * completely: its records that were not sent are failed with a message saying so. Groups that were
+ * never started report nothing, so after an abort created + failed + skipped is less than the plan's total.
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
@@ -159,13 +164,13 @@ export async function executeRun(
             single: (item) => writer.create(table, item.body),
         });
         const created: Array<{ item: Item; id: string }> = [];
-        const failed = new Map<Item, string>();
+        const outcomeOf = new Map<Item, Outcome<string>>();
         items.forEach((item, i) => {
             const outcome = outcomes[i] as Outcome<string>;
-            if (outcome.ok) {
-                ids.set(keyOf(item.ref), outcome.value);
-                created.push({ item, id: outcome.value });
-            } else failed.set(item, outcome.message);
+            outcomeOf.set(item, outcome);
+            if (!outcome.ok) return;
+            ids.set(keyOf(item.ref), outcome.value);
+            created.push({ item, id: outcome.value });
         });
         const statusTargets = created.flatMap(({ item, id }) => {
             const { detail, node, record } = item;
@@ -175,13 +180,14 @@ export async function executeRun(
             return [{ detail, id, status: node.status, subject }];
         });
         const statusFailures = await moveToStatus(writer, givenUp, statusTargets, options.signal);
-        const idOf = new Map(created.map(({ item, id }) => [item, id]));
         return prepared.map((p): RunEvent => {
             if ("event" in p) return p.event;
-            const id = idOf.get(p.item);
-            if (id === undefined) return { ...p.item.ref, outcome: "failed", message: failed.get(p.item) ?? "" };
-            const message = statusFailures.get(id);
-            return message === undefined ? { ...p.item.ref, outcome: "created", id } : { ...p.item.ref, outcome: "failed", id, message };
+            const outcome = outcomeOf.get(p.item) as Outcome<string>;
+            if (!outcome.ok) return { ...p.item.ref, outcome: "failed", message: outcome.message };
+            const message = statusFailures.get(outcome.value);
+            return message === undefined
+                ? { ...p.item.ref, outcome: "created", id: outcome.value }
+                : { ...p.item.ref, outcome: "failed", id: outcome.value, message };
         });
     }
 
