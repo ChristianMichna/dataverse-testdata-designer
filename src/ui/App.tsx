@@ -205,7 +205,12 @@ export function App({
     useEffect(() => {
         if (overlay === null) return;
         let byKeyboard = false;
-        const keyed = () => (byKeyboard = true);
+        // A key pressed inside a dialog belongs to the dialog: when it closes (Escape) the browser puts the focus back on what opened
+        // it, which is no keyboard move out of the overlay. A fresh pointerdown resets the flag too. After any other keyboard command a
+        // focus move outside the overlay closes it, also a programmatic one (accepted).
+        const keyed = () => {
+            if (!dialogOpen()) byKeyboard = true;
+        };
         const pointed = () => (byKeyboard = false);
         const moved = (event: FocusEvent) => {
             if (!byKeyboard || !(event.target instanceof Element) || dialogOpen()) return;

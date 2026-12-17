@@ -146,6 +146,9 @@ The rules are pure functions in `src/app/responsive.ts`.
 - **Dock:** by default lower in a window that is not tall (the workspace under 680px: 200, under 600px: 132; a height the user
   set stays). Tabs that do not fit go into a "⋯ n" menu (n is the number of hidden tabs; the label adds the Problems count when that tab
   is among them); the selected tab is always in the row. The arrows walk through all tabs, including the hidden ones.
+  The row asks for the natural width of all tabs and shrinks like any flex item (shrink factor 1; the context name's 1000 makes it
+  give way first). Verified in headless Chromium at 960, 900, 800, 760, 700 and 640px in English and German, with and without a
+  selected card: the menu appears, no tab is clipped and the dock toggle stays visible. jsdom cannot see this layout.
 - Below about 700px a stacked-panes layout is planned as a last resort; it is not built yet.
 
 ## Shapes

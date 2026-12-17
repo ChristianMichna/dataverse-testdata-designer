@@ -4,7 +4,7 @@
  * the sizes come in through a stand-in for the browser's ResizeObserver (tests/support/viewport.ts); the rules, the hook
  * that reads the signal and the components all run for real. German texts.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
@@ -227,6 +227,26 @@ describe("a window under 1100 px", () => {
         }
         expect(countField()).toBeNull();
         expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it("keeps the drawer open when Escape closes a dialog and the focus returns to what opened it", async () => {
+        const { user, addCard } = await setup({ width: 800 });
+        await addCard("Kontakt");
+        await editCard(user, "Kontakt");
+        // The drawer is open; the user starts a run with the mouse, and leaves the confirmation with the keyboard.
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        const dialog = await screen.findByRole("dialog", { name: "Datensätze anlegen?" });
+        expect(countField()).not.toBeNull();
+        await user.keyboard("{Escape}");
+        // jsdom does not do what the browser does with Escape on a modal dialog: it closes it and gives the focus back to the button.
+        act(() => {
+            (dialog as HTMLDialogElement).close("");
+            screen.getByRole("button", { name: "Lauf starten", hidden: true }).focus();
+        });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Lauf starten" }));
+        expect(countField()).not.toBeNull();
+        expect(inspectorRail().getAttribute("aria-expanded")).toBe("true");
     });
 
     it("reaches the inspector with F6 (it opens) and closes it again when F6 moves on", async () => {

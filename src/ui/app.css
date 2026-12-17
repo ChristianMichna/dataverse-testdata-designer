@@ -1577,8 +1577,13 @@
         position: relative;
         display: flex;
 
-        /* It asks for the width all tabs need (set from the measured copy), the context name beside it shrinks first. */
-        flex: 1 0.001 var(--dock-tabs-natural, 0px);
+        /*
+         * It asks for the width all tabs need (set from the measured copy), the context name beside it shrinks first (its factor
+         * is 1000). The shrink factor must be a real 1: with a near-zero one the row never gives way, so the measured room stays
+         * the full natural width, every tab counts as fitting and the "more" menu never appears. jsdom has no layout and cannot
+         * see this; checked in headless Chromium at 960 to 640px, English and German, with and without a selected card.
+         */
+        flex: 1 1 var(--dock-tabs-natural, 0px);
         min-width: 0;
 
         & [role="tablist"] {
