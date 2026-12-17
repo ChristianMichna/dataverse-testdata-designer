@@ -99,6 +99,7 @@ export async function executeRun(
     const result: RunResult = { runId, created: 0, failed: 0, skipped: 0, aborted: false };
 
     // Existing records first: when one is missing nothing is created, so a typo costs no cleanup.
+    if (options.signal?.aborted) return { ...result, aborted: true };
     const existing = await resolveExistingRecords(scenario, tables, options.client);
     for (const { nodeId, message } of existing.unresolved) {
         result.failed++;

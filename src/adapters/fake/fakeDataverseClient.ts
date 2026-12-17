@@ -157,7 +157,7 @@ function splitTopLevel(value: string): string[] {
 /** One condition: a column `eq` a boolean, a number, a GUID or a quoted text (quotes doubled inside), then `and` or the end. */
 const CONDITION_SOURCE = String.raw`(\w+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|'(?:[^']|'')*')(?: and |$)`;
 
-/** Understands what the core sends: conditions on one column each, joined by `and`. Text compares without regard to case, as Dataverse does. */
+/** Understands what the core sends: conditions on one column each, joined by `and` (read one by one, because a quoted text may contain " and ").  Text compares without regard to case, as Dataverse does. */
 function matchesFilter(row: Json, filter: string | null): boolean {
     if (!filter) return true;
     const text = filter.trim();
