@@ -333,7 +333,9 @@ function ExistingRecordFields({ plan, nodeId, existing, table }: ExistingRecordF
                         { value: "", label: m.existingColumnPlaceholder },
                         ...columns.map((c) => ({ value: c.logicalName, label: `${c.displayName} (${c.logicalName})` })),
                     ]}
-                    onChange={(next) => next && state.setExisting(nodeId, next, null)}
+                    onChange={(next) => {
+                        if (next) state.setExisting(nodeId, next, null);
+                    }}
                 />
             </div>
             {column && (

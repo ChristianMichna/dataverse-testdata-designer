@@ -41,9 +41,9 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     const dragFrom = dragged ? { type: dragType, nodeId: dragNode, handle: dragHandle } : null;
 
     const { rows, fieldRows, statuses } = cardModel(scenario, node, table, shown);
-    const existingColumn = node.existing?.column ? table?.columns.find((c) => c.logicalName === node.existing?.column) : undefined;
-    const existingText =
-        existingColumn && node.existing?.value != null ? settingText(existingColumn, { kind: "fixed", value: node.existing.value }, messages) : "";
+    const existing = node.existing;
+    const existingColumn = existing?.column ? table?.columns.find((c) => c.logicalName === existing.column) : undefined;
+    const existingText = existingColumn && existing?.value != null ? settingText(existingColumn, { kind: "fixed", value: existing.value }, messages) : "";
     const chosen = node.status;
     const status = chosen && statuses.find((c) => c.state === chosen.state && c.reason === chosen.reason);
     const perParent = scenario.edges.find((e) => e.from === id && e.mode === "perParent");
