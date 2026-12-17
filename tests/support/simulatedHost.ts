@@ -3,7 +3,7 @@
  * are sent, how many are in flight at once, and what happens when the service throttles.
  * Time is virtual: `sleep` advances the clock at once, so a back-off of minutes costs no test time.
  */
-import type { ActionRequest, DataverseClient, DataverseWriter } from "../../src/core/ports";
+import type { ActionRequest, AssociationRequest, DataverseClient, DataverseWriter } from "../../src/core/ports";
 
 export interface VirtualClock {
     now: () => number;
@@ -86,5 +86,6 @@ export function simulatedWriter(clock: VirtualClock, reject?: (call: number) => 
     const create = simulate<[string, Record<string, unknown>], string>(() => Promise.resolve(`id-${String(++next)}`), stats, clock, reject);
     const update = simulate<[string, string, Record<string, unknown>], undefined>(() => Promise.resolve(undefined), stats, clock, reject);
     const execute = simulate<[ActionRequest], undefined>(() => Promise.resolve(undefined), stats, clock, reject);
-    return { writer: { create, update, execute }, stats };
+    const associate = simulate<[AssociationRequest], undefined>(() => Promise.resolve(undefined), stats, clock, reject);
+    return { writer: { create, update, execute, associate }, stats };
 }
