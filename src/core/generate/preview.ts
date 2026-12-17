@@ -3,22 +3,22 @@
  * each lookup points to, and the run prefix. The run uses the same function, so what the
  * preview shows is what gets created.
  */
-import { isRequired, type ColumnInfo, type TableDetail } from "../metadata";
+import { isRequired, type TableDetail } from "../metadata";
 import {
     buildPlan,
     DEFAULT_LOCALE,
     editableKind,
     fitsColumn,
-    PATTERN_NUMBER,
     prefixColumn,
     PREFIX_LENGTH,
     recordTotals,
-    resolveRelativeDate,
     RUN_ID_LENGTH,
     runPrefix,
+    type PatternReference,
     type PlanNode,
     type Scenario,
 } from "../plan";
+import { settingValue } from "./setting";
 import { createFaker, generateValue, type GeneratedValue } from "./values";
 import { deriveSeed, integerIn, seededRandom } from "./random";
 
@@ -33,6 +33,8 @@ export function createRunId(seed: number): string {
 
 /** The text every record of the run for this seed starts with (TDG-<RunID>-). */
 export const runPrefixOf = (seed: number): string => runPrefix(createRunId(seed));
+
+const recordKey = (ref: RecordRef) => `${ref.nodeId}#${String(ref.number)}`;
 
 interface RecordRef {
     nodeId: string;
@@ -59,12 +61,6 @@ function columnsToFill(node: PlanNode, detail: TableDetail, prefix: string | nul
     return detail.columns.filter((c) => editableKind(c) && (c.logicalName in node.fields || isRequired(c) || c.logicalName === prefix));
 }
 
-/** A fixed value as it is written; a relative date ("today+14d") becomes the date it means at the time of the run. */
-function fixedValue(column: ColumnInfo, value: GeneratedValue, now: Date): GeneratedValue {
-    if (typeof value !== "string" || column.type !== "datetime") return value;
-    return resolveRelativeDate(value, now, column.dateOnly) ?? value;
-}
-
 function cardRecords(
     scenario: Scenario,
     node: PlanNode,
@@ -73,6 +69,8 @@ function cardRecords(
     totals: Map<string, number>,
     runId: string,
     options: PreviewOptions,
+    /** The records of the cards created before this one, by card id and record number: where a pattern finds its parent's values. */
+    made: ReadonlyMap<string, PreviewRecord>,
 ) {
     const random = seededRandom(deriveSeed(options.seed, node.id));
     const locale = scenario.locale ?? DEFAULT_LOCALE;
@@ -83,20 +81,6 @@ function cardRecords(
 
     return Array.from({ length: Math.min(total, options.maxPerCard ?? total) }, (_, index): PreviewRecord => {
         const number = index + 1;
-        const values: Record<string, GeneratedValue> = {};
-        for (const column of columns) {
-            const name = column.logicalName;
-            const setting = node.fields[name];
-            const room = name === prefix ? PREFIX_LENGTH : 0;
-            const value =
-                setting && setting.kind !== "generated" && fitsColumn(column, setting)
-                    ? setting.kind === "pattern"
-                        ? setting.pattern.replaceAll(PATTERN_NUMBER, String(number))
-                        : fixedValue(column, setting.value, options.now)
-                    : generateValue(column, random, faker, options.now, room, locale);
-            if (value === undefined) continue;
-            values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
-        }
         const links = Object.fromEntries(
             edges.map((e) => {
                 // Per parent: the first `count` records belong to parent 1, the next to parent 2, …
@@ -110,6 +94,24 @@ function cardRecords(
                 return [e.column, { nodeId: e.to, number: parent + 1 }];
             }),
         );
+        // The parent's value as designed: its run prefix is left off, because the record carries its own.
+        const reference = ({ lookup, column }: PatternReference) => {
+            const parent = links[lookup];
+            const value = String(parent ? (made.get(recordKey(parent))?.values[column] ?? "") : "");
+            return value.startsWith(runPrefix(runId)) ? value.slice(runPrefix(runId).length) : value;
+        };
+        const values: Record<string, GeneratedValue> = {};
+        for (const column of columns) {
+            const name = column.logicalName;
+            const setting = node.fields[name];
+            const room = name === prefix ? PREFIX_LENGTH : 0;
+            const value =
+                setting && setting.kind !== "generated" && fitsColumn(column, setting)
+                    ? settingValue(column, setting, { random, faker, now: options.now, locale, number, room, reference })
+                    : generateValue(column, random, faker, options.now, room, locale);
+            if (value === undefined) continue;
+            values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
+        }
         return { nodeId: node.id, number, values, links };
     });
 }
@@ -122,12 +124,15 @@ export function previewRun(
 ): { runId: string; records: PreviewRecord[] } {
     const runId = createRunId(options.seed);
     const totals = recordTotals(scenario);
+    const made = new Map<string, PreviewRecord>();
     const records = buildPlan(scenario)
         .flat()
         .flatMap((step) => {
             const node = scenario.nodes.find((n) => n.id === step.nodeId);
             const detail = tables[step.table];
-            return node && detail ? cardRecords(scenario, node, detail, step.total, totals, runId, options) : [];
+            const created = node && detail ? cardRecords(scenario, node, detail, step.total, totals, runId, options, made) : [];
+            for (const record of created) made.set(recordKey(record), record);
+            return created;
         });
     return { runId, records };
 }

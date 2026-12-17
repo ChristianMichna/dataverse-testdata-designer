@@ -3,7 +3,7 @@
  * status. The column metadata decides what fits; nothing here knows table names.
  */
 import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
-import type { FieldSetting, TargetStatus } from "./model";
+import { FAKER_CATEGORIES, type FieldSetting, type FixedValue, type TargetStatus } from "./model";
 import { isRelativeDate } from "./relativeDate";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
@@ -50,6 +50,30 @@ export const createsInvoice = (table: string, status: TargetStatus | null) => ta
 /** Marks where a pattern puts the record's number, e.g. "Müller {n}". */
 export const PATTERN_NUMBER = "{n}";
 
+/** A value of the parent record in a pattern: {lookup column.column of the parent}, e.g. "{new_kundeid.lastname}". */
+const PATTERN_REFERENCE = /\{([a-z0-9_]+)\.([a-z0-9_]+)\}/g;
+
+export interface PatternReference {
+    token: string;
+    /** The lookup column of the card that points to the parent. */
+    lookup: string;
+    /** The column of the parent whose value is used. */
+    column: string;
+}
+
+/** The parent values a pattern asks for. */
+export function patternReferences(pattern: string): PatternReference[] {
+    return [...pattern.matchAll(PATTERN_REFERENCE)].map(([token, lookup = "", column = ""]) => ({ token, lookup, column }));
+}
+
+/** Replaces each parent reference of a pattern with what `valueOf` says; the record number is not touched. */
+export function fillReferences(pattern: string, valueOf: (reference: PatternReference) => string): string {
+    return pattern.replace(PATTERN_REFERENCE, (token, lookup: string, column: string) => valueOf({ token, lookup, column }));
+}
+
+/** The most items a list setting holds; a list longer than that is a data file, not a setting. */
+const MAX_LIST_ITEMS = 500;
+
 /** A real calendar date and time: Date.parse alone accepts 30 February and rolls it over. */
 function isRealDate(value: string): boolean {
     const time = Date.parse(value.length === 10 ? `${value}T00:00Z` : `${value}Z`);
@@ -73,8 +97,39 @@ function fitsLength(column: ColumnInfo, text: string): boolean {
 export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
     const kind = editableKind(column);
     if (setting.kind === "generated") return kind !== null;
-    if (setting.kind === "pattern") return kind === "text" && fitsLength(column, setting.pattern.replaceAll(PATTERN_NUMBER, "1"));
-    const { value } = setting;
+    switch (setting.kind) {
+        case "pattern":
+            // A reference is as long as the parent's value, which is not known here; validation checks the reference itself.
+            return kind === "text" && fitsLength(column, fillReferences(setting.pattern, () => "").replaceAll(PATTERN_NUMBER, "1"));
+        case "list":
+            return fitsList(column, setting.items);
+        case "sequence":
+            return kind === "number" && Number.isFinite(setting.step) && fitsFixed(column, kind, setting.start) && fitsWhole(column, setting.step);
+        case "range":
+            return (kind === "number" || kind === "date") && fitsFixed(column, kind, setting.min) && fitsFixed(column, kind, setting.max);
+        case "faker":
+            return kind === "text" && FAKER_CATEGORIES.includes(setting.category);
+        case "fixed":
+            return fitsFixed(column, kind, setting.value);
+    }
+}
+
+function fitsList(column: ColumnInfo, items: readonly { value: FixedValue; weight: number }[]): boolean {
+    const kind = editableKind(column);
+    return (
+        kind !== null &&
+        items.length > 0 &&
+        items.length <= MAX_LIST_ITEMS &&
+        items.every((i) => Number.isFinite(i.weight) && i.weight > 0 && fitsFixed(column, kind, i.value))
+    );
+}
+
+/** A whole number where the column only holds whole numbers: a step of 0.5 would leave it. */
+function fitsWhole(column: ColumnInfo, value: number): boolean {
+    return (column.type !== "integer" && column.type !== "bigint") || Number.isInteger(value);
+}
+
+function fitsFixed(column: ColumnInfo, kind: EditableKind | null, value: FixedValue): boolean {
     switch (kind) {
         case "text":
             return typeof value === "string" && fitsLength(column, value);

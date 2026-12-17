@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { isRequired, type ColumnInfo } from "../../core/metadata";
-import { editableKind, isRelativeDate, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
+import { editableKind, formatSetting, isRelativeDate, parseSetting, type FieldSetting } from "../../core/plan";
+import { settingText } from "../fieldFormat";
 import type { Messages } from "../i18n";
 import { useMessages } from "../i18n/useMessages";
 import { DraftInput } from "./DraftInput";
@@ -15,6 +16,9 @@ interface FieldValueProps {
     /** Keeps a value that was typed but not yet confirmed when the row is scrolled out of a windowed list. */
     commitOnUnmount?: boolean;
 }
+
+/** The entry of a drop-down that stands for a list of values set elsewhere. */
+const SEVERAL = "several";
 
 /** The choices of a yes/no or choice column; empty for every other column. */
 function optionsOf(column: ColumnInfo): Array<{ value: string; label: string }> {
@@ -40,6 +44,8 @@ function noValueText(column: ColumnInfo, m: Messages["fieldValue"]): string {
 
 interface DateValueProps {
     dateOnly: boolean;
+    /** True once the value is a calendar date, which the browser's date picker can show. */
+    calendar: boolean;
     className: string;
     label: string;
     /** Says that a relative date such as today+14d is allowed. */
@@ -51,17 +57,17 @@ interface DateValueProps {
 }
 
 /**
- * A date input that says what empty means and takes relative dates. A native date input cannot show a
- * placeholder (it shows the browser's mask) and cannot hold text like "today+14d", so it is a text input
- * while it is empty or relative, and the browser's date picker once the value is a calendar date.
+ * A date input that says what empty means and takes relative dates and ranges. A native date input cannot show
+ * a placeholder (it shows the browser's mask) and cannot hold text like "today+14d", so it is a text input
+ * while it is empty or anything but a calendar date, and the browser's date picker once the value is one.
  */
-function DateValue({ dateOnly, className, label, hint, placeholder, value, onCommit, commitOnUnmount }: DateValueProps) {
+function DateValue({ dateOnly, calendar, className, label, hint, placeholder, value, onCommit, commitOnUnmount }: DateValueProps) {
     const hintId = useId();
     return (
         <>
             <DraftInput
                 commitOnUnmount={commitOnUnmount}
-                type={value !== "" && !isRelativeDate(value) ? (dateOnly ? "date" : "datetime-local") : "text"}
+                type={calendar ? (dateOnly ? "date" : "datetime-local") : "text"}
                 className={className}
                 aria-label={label}
                 aria-describedby={hintId}
@@ -79,69 +85,75 @@ function DateValue({ dateOnly, className, label, hint, placeholder, value, onCom
 
 /**
  * The value of one column for every record of a card. Empty means automatic for required
- * columns and empty otherwise. Text with {n} becomes a pattern, e.g. "Müller {n}".
+ * columns and empty otherwise. Text with {n} becomes a pattern, e.g. "Müller {n}"; a | b, seq(…),
+ * range(…) and faker(…) choose other ways to fill the column (see core/plan/fieldSyntax).
  */
 export function FieldValue({ column, setting, onChange, className = "field-input", commitOnUnmount }: FieldValueProps) {
-    const m = useMessages().fieldValue;
+    const messages = useMessages();
+    const m = messages.fieldValue;
     const kind = editableKind(column);
     const label = m.valueFor(column.displayName);
     const placeholder = isRequired(column) || setting?.kind === "generated" ? m.automatic : m.empty;
-    const current = setting === undefined || setting.kind === "generated" ? "" : setting.kind === "pattern" ? setting.pattern : String(setting.value);
+    const current = formatSetting(setting);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
+    const typed = (text: string) => onChange(parseSetting(column, text));
+    const hintId = useId();
 
     switch (kind) {
         case null:
             return <span className="field-none">{noValueText(column, m)}</span>;
         case "text":
-            return (
-                <DraftInput
-                    commitOnUnmount={commitOnUnmount}
-                    className={className}
-                    aria-label={label}
-                    placeholder={placeholder}
-                    value={current}
-                    onCommit={(text) => {
-                        if (text === "") onChange(null);
-                        else if (text.includes(PATTERN_NUMBER)) onChange({ kind: "pattern", pattern: text });
-                        else fixed(text);
-                    }}
-                />
-            );
         case "number":
             return (
-                <DraftInput
-                    commitOnUnmount={commitOnUnmount}
-                    type="number"
-                    className={className}
-                    aria-label={label}
-                    placeholder={placeholder}
-                    value={current}
-                    onCommit={(text) => (text === "" ? onChange(null) : fixed(Number(text)))}
-                />
+                <>
+                    <DraftInput
+                        commitOnUnmount={commitOnUnmount}
+                        // The browser's number input cannot hold seq(1, 2) or a list, so it only shows plain numbers.
+                        type={kind === "number" && setting?.kind === "fixed" ? "number" : "text"}
+                        className={className}
+                        aria-label={label}
+                        aria-describedby={hintId}
+                        title={kind === "number" ? m.numberHint : m.textHint}
+                        placeholder={placeholder}
+                        value={current}
+                        onCommit={typed}
+                    />
+                    <span id={hintId} className="visually-hidden">
+                        {kind === "number" ? m.numberHint : m.textHint}
+                    </span>
+                </>
             );
         case "date":
             return (
                 <DateValue
                     commitOnUnmount={commitOnUnmount}
                     dateOnly={column.type === "datetime" && column.dateOnly}
+                    calendar={setting?.kind === "fixed" && !isRelativeDate(current)}
                     className={className}
                     label={label}
                     hint={m.dateHint}
                     placeholder={placeholder}
                     value={current}
-                    onCommit={(text) => (text === "" ? onChange(null) : fixed(text))}
+                    onCommit={typed}
                 />
             );
         case "boolean":
         case "choice": {
             const options = optionsOf(column);
+            // A list of options (from a file or an AI) has no place in a drop-down: it is shown as one more entry.
+            const several = setting?.kind === "list";
             return (
                 <Select
                     className={className}
                     label={label}
-                    value={current}
-                    options={[{ value: "", label: placeholder }, ...options]}
+                    value={several ? SEVERAL : current}
+                    options={[
+                        { value: "", label: placeholder },
+                        ...(several ? [{ value: SEVERAL, label: m.several(settingText(column, setting, messages)) }] : []),
+                        ...options,
+                    ]}
                     onChange={(next) => {
+                        if (next === SEVERAL) return;
                         if (next === "") onChange(null);
                         else fixed(kind === "boolean" ? next === "true" : Number(next));
                     }}

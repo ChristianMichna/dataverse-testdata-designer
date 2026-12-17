@@ -5,7 +5,7 @@
  */
 import { base, de, en, fr, Faker } from "@faker-js/faker";
 import type { ColumnInfo } from "../metadata";
-import { DEFAULT_LOCALE, editableKind, maxLengthOf, type DataLocale } from "../plan";
+import { DEFAULT_LOCALE, editableKind, maxLengthOf, type DataLocale, type FakerCategory } from "../plan";
 import { integerIn, type Random } from "./random";
 
 export type GeneratedValue = string | number | boolean;
@@ -76,6 +76,39 @@ const TEXT_RULES: Array<{ match: RegExp; make: (faker: Faker) => string }> = [
     { match: /country|\bland\b/, make: (f) => f.location.country() },
 ];
 
+/** The kinds of fake text a "faker" setting can ask for. E-mail, phone and web addresses stay in the reserved ranges. */
+const FAKER_TEXT: Record<FakerCategory, (faker: Faker, locale: DataLocale) => string> = {
+    firstName: (f) => f.person.firstName(),
+    lastName: (f) => f.person.lastName(),
+    fullName: (f) => f.person.fullName(),
+    company: (f) => f.company.name(),
+    jobTitle: (f) => f.person.jobTitle(),
+    city: (f) => f.location.city(),
+    street: (f) => f.location.streetAddress(),
+    zipCode: (f) => f.location.zipCode(),
+    country: (f) => f.location.country(),
+    email: (f) => safeEmail(f),
+    phone: (f, locale) => FICTIONAL_PHONE[locale](f),
+    url: (f) => safeUrl(f),
+    word: (f) => f.lorem.word(),
+    sentence: (f) => f.lorem.sentence(),
+};
+
+const SAFE_CATEGORIES: readonly FakerCategory[] = ["email", "phone", "url"];
+
+/** A value of the chosen category for a text column, shortened to fit it (leaving `room`). */
+export function fakerValue(column: ColumnInfo, category: FakerCategory, faker: Faker, locale: DataLocale, room = 0): string | undefined {
+    return fitText(column, FAKER_TEXT[category](faker, locale), room, SAFE_CATEGORIES.includes(category));
+}
+
+/** The text cut to the column's length less `room`; an address that is cut would be a different address, so it is left out. */
+function fitText(column: ColumnInfo, text: string, room: number, safeAddress = false): string | undefined {
+    const max = maxLengthOf(column);
+    if (max === null) return text;
+    const limit = Math.max(0, max - room);
+    return safeAddress ? fitSafe(text, limit) : text.slice(0, limit).trimEnd();
+}
+
 function textValue(column: ColumnInfo, faker: Faker, locale: DataLocale): string {
     const format = column.type === "text" ? column.format : null;
     if (format === "Email") return safeEmail(faker);
@@ -122,15 +155,13 @@ export function generateValue(
     locale: DataLocale = DEFAULT_LOCALE,
 ): GeneratedValue | undefined {
     switch (editableKind(column)) {
-        case "text": {
-            const max = maxLengthOf(column);
-            const text = textValue(column, faker, locale);
-            if (max === null) return text;
-            const limit = Math.max(0, max - room);
-            return column.type === "text" && column.format !== null && SAFE_FORMATS.includes(column.format)
-                ? fitSafe(text, limit)
-                : text.slice(0, limit).trimEnd();
-        }
+        case "text":
+            return fitText(
+                column,
+                textValue(column, faker, locale),
+                room,
+                column.type === "text" && column.format !== null && SAFE_FORMATS.includes(column.format),
+            );
         case "number":
             return numberValue(column, random);
         case "boolean":
