@@ -376,7 +376,8 @@ const attributes: Record<string, Raw[]> = {
 };
 
 const rel = (r: RelSpec) => relationship(r);
-const customerRels = (table: string, set: string, column: string): Raw[] =>
+/** `suffix` is what follows the target in the navigation property: a task is `regardingobjectid_contact_task`, a note `objectid_contact`. */
+const customerRels = (table: string, set: string, column: string, suffix = ""): Raw[] =>
     ["account", "contact"].map((target) =>
         rel({
             schemaName: `${table}_${column}_${target}`,
@@ -384,7 +385,7 @@ const customerRels = (table: string, set: string, column: string): Raw[] =>
             referencingAttribute: column,
             referencedEntity: target,
             referencedAttribute: `${target}id`,
-            referencingNav: `${column}_${target}`,
+            referencingNav: `${column}_${target}${suffix}`,
             referencedNav: `${set}_${column}_${target}`,
         }),
     );
@@ -431,7 +432,7 @@ const relationships: Raw[] = [
     ...customerRels("contact", "contacts", "parentcustomerid"),
     ownerRel("contact", "contacts"),
     ...customerRels("annotation", "annotations", "objectid"),
-    ...customerRels("task", "tasks", "regardingobjectid"),
+    ...customerRels("task", "tasks", "regardingobjectid", "_task"),
     // Custom lookups: the navigation property follows the lookup's SchemaName, not its logical name.
     rel({
         schemaName: "new_contact_new_anfrage_kundeid",

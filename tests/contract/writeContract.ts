@@ -76,7 +76,7 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
                 documentbody: "VGVzdGRhdGE=",
                 "objectid_contact@odata.bind": `/contacts(${contact})`,
             });
-            const task = await create(target, "task", { subject: "TDG-CONTR-Aufgabe", "regardingobjectid_contact@odata.bind": `/contacts(${contact})` });
+            const task = await create(target, "task", { subject: "TDG-CONTR-Aufgabe", "regardingobjectid_contact_task@odata.bind": `/contacts(${contact})` });
             expect([note, task]).toEqual([expect.stringMatching(GUID), expect.stringMatching(GUID)]);
         });
 

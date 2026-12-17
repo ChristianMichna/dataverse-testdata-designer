@@ -2,8 +2,9 @@
  * Small sample files for the "file" setting: a picture for an image column, or the content of an attachment
  * (a note's document, an e-mail attachment). Every file is valid and has the same length for every record of its
  * format, so whether it fits a column does not depend on the record. Only the colour of a picture changes.
+ * Base64 and the checksums are written out here because core has no DOM and no host globals (no btoa, no Buffer).
  */
-import type { FileFormat } from "../plan";
+import type { FileFormat } from "./model";
 
 export interface SampleFile {
     /** The bytes of the file as base64, the way Dataverse takes a file in a column. */
@@ -120,7 +121,11 @@ export function sampleFile(format: FileFormat, variant: number): SampleFile {
     return { content: toBase64(make(variant)), mimeType, extension: format };
 }
 
+const lengths = new Map<FileFormat, number>();
+
 /** The length of the base64 text of every sample file of the format, which is what a text column has to hold. */
 export function sampleFileLength(format: FileFormat): number {
-    return sampleFile(format, 1).content.length;
+    let length = lengths.get(format);
+    if (length === undefined) lengths.set(format, (length = sampleFile(format, 1).content.length));
+    return length;
 }

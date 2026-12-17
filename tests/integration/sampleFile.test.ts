@@ -1,8 +1,7 @@
 /** The sample files a "file" setting writes: real, valid files of the format, small, and the same size for every record. */
 import { crc32, inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { sampleFile, sampleFileLength } from "../../src/core/generate";
-import { FILE_FORMATS, type FileFormat } from "../../src/core/plan";
+import { FILE_FORMATS, sampleFile, sampleFileLength, type FileFormat } from "../../src/core/plan";
 
 const bytesOf = (format: FileFormat, color = 1) => Buffer.from(sampleFile(format, color).content, "base64");
 

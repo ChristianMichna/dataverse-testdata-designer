@@ -120,7 +120,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         }
     }
 
-    /** An image column takes the picture as base64; text that is no picture is refused. */
+    /** An image column takes the picture as base64; text that is no picture is refused. The check (the first bytes of a png, jpeg or gif) approximates Dataverse's own. */
     function checkImage(column: string, value: unknown) {
         if (typeof value !== "string" || !/^(iVBORw0KGgo|\/9j\/|R0lGOD)[A-Za-z0-9+/]*={0,2}$/.test(value)) {
             throw new Error(`The value of the image column '${column}' is not a base64 picture (png, jpeg or gif).`);

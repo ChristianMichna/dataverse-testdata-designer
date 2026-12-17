@@ -10,13 +10,13 @@ import {
     maxLengthOf,
     PATTERN_NUMBER,
     resolveRelativeDate,
+    sampleFile,
     type DataLocale,
     type FieldSetting,
     type FixedValue,
     type PatternReference,
 } from "../plan";
 import { integerIn, type Random } from "./random";
-import { sampleFile } from "./sampleFile";
 import { fakerValue, type GeneratedValue } from "./values";
 
 const DAY_MS = 86_400_000;

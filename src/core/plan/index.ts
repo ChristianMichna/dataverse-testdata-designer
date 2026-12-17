@@ -46,6 +46,7 @@ export {
     statusPath,
     type PatternReference,
 } from "./fields";
+export { sampleFile, sampleFileLength } from "./sampleFile";
 export { formatSetting, optionLabels, parseSetting } from "./fieldSyntax";
 export { DATA_LOCALES, DEFAULT_LOCALE, FILE_FORMATS } from "./model";
 export type * from "./model";

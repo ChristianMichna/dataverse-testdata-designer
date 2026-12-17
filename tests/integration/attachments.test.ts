@@ -23,6 +23,9 @@ import {
     type CommandResult,
     type Scenario,
 } from "../../src/core/plan";
+import { createCollection, parseCollection, serializeCollection } from "../../src/core/plan";
+import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
+import { A } from "../../src/adapters/fake/fixtures/rawBuilders";
 import { executeRun } from "../../src/core/run";
 
 const tables: Record<string, TableDetail> = {};
@@ -144,7 +147,58 @@ describe("an activity", () => {
         const writer = createFakeDataverseWriter();
         expect(await executeRun(s, tables, writer, { seed: 1, now })).toMatchObject({ created: 2, failed: 0 });
         const task = writer.requests.find((r) => r.table === "task");
-        expect(String(task?.values["regardingobjectid_contact@odata.bind"])).toMatch(/^\/contacts\(/);
+        expect(String(task?.values["regardingobjectid_contact_task@odata.bind"])).toMatch(/^\/contacts\(/);
         expect(task?.values.scheduledend).toBe("2026-12-20T00:00:00Z");
+    });
+});
+
+describe("a file in a collection file and in validation", () => {
+    it("is kept when a plan is exported and imported again", () => {
+        const s = withFile(contactWith("annotation"), "annotation", "documentbody", "file(pdf)");
+        const collection = createCollection("Notizen", [s]);
+        expect(parseCollection(serializeCollection(collection))).toEqual({ ok: true, collection });
+    });
+
+    it("names a format that is none of the sample files", () => {
+        const s = withFile(contactWith("annotation"), "annotation", "documentbody", "file(pdf)");
+        const json = JSON.parse(serializeCollection(createCollection("Notizen", [s]))) as {
+            scenarios: Array<{ nodes: Array<{ fields: Record<string, unknown> }> }>;
+        };
+        json.scenarios[0]!.nodes[1]!.fields.documentbody = { kind: "file", format: "gif" };
+        const result = parseCollection(JSON.stringify(json));
+        expect(result).toMatchObject({ ok: false, error: "invalid-content" });
+        expect(!result.ok && result.detail).toContain("must be one of png, txt, csv, pdf");
+    });
+
+    it("is flagged when the column cannot hold it, instead of being replaced by a generated value", () => {
+        // The commands refuse such a setting, so it is put on the card the way an imported file could.
+        const base = contactWith("annotation");
+        const s = {
+            ...base,
+            nodes: base.nodes.map((n) => (n.id === "n2" ? { ...n, fields: { subject: { kind: "file" as const, format: "png" as const } } } : n)),
+        };
+        expect(validateScenario(s, tables, []).map((i) => `${i.code}:${String(i.column)}`)).toContain("invalid-value:subject");
+    });
+});
+
+describe("an attachment whose file name and type are required", () => {
+    it("still gets the name and type that match its content", async () => {
+        const required = createFakeDataverseClient({
+            ...demoEnvironment,
+            attributes: {
+                ...demoEnvironment.attributes,
+                annotation: (demoEnvironment.attributes.annotation ?? []).map((a) =>
+                    a.LogicalName === "filename"
+                        ? A.text("filename", "Dateiname", 255, { required: "ApplicationRequired" })
+                        : a.LogicalName === "mimetype"
+                          ? A.text("mimetype", "MIME-Typ", 256, { required: "ApplicationRequired" })
+                          : a,
+                ),
+            },
+        });
+        const detail = { ...tables, annotation: await loadTableDetail(required, "annotation") };
+        const s = withFile(contactWith("annotation"), "annotation", "documentbody", "file(csv)");
+        const [, note] = previewRun(s, detail, { seed: 1, now }).records;
+        expect(note?.values).toMatchObject({ filename: "testdata-1.csv", mimetype: "text/csv" });
     });
 });

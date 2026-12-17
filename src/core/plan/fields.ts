@@ -4,8 +4,8 @@
  */
 import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
 import { isFakerCategory, isFileFormat, type FieldSetting, type FixedValue, type TargetStatus } from "./model";
-import { sampleFileLength } from "../generate/sampleFile";
 import { isRelativeDate } from "./relativeDate";
+import { sampleFileLength } from "./sampleFile";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
 export type EditableKind = "text" | "number" | "boolean" | "choice" | "choices" | "date" | "image";
@@ -144,7 +144,8 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
 function fitsFile(column: ColumnInfo, kind: EditableKind | null, format: string): boolean {
     if (!isFileFormat(format)) return false;
     if (kind === "image") return format === "png";
-    return kind === "text" && fitsLength(column, "x".repeat(sampleFileLength(format)));
+    const max = maxLengthOf(column);
+    return kind === "text" && (max === null || sampleFileLength(format) <= max);
 }
 
 function fitsList(column: ColumnInfo, items: readonly { value: FixedValue; weight: number }[]): boolean {
