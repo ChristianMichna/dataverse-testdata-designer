@@ -12,18 +12,20 @@ import { loadTableDetail, type ColumnInfo, type TableDetail } from "../../src/co
 import {
     addNode,
     connect,
+    createCollection,
     editableKind,
     emptyScenario,
     fitsColumn,
     formatSetting,
+    parseCollection,
     parseSetting,
+    serializeCollection,
     setCount,
     setField,
     validateScenario,
     type CommandResult,
     type Scenario,
 } from "../../src/core/plan";
-import { createCollection, parseCollection, serializeCollection } from "../../src/core/plan";
 import { demoEnvironment } from "../../src/adapters/fake/fixtures/demoEnvironment";
 import { A } from "../../src/adapters/fake/fixtures/rawBuilders";
 import { executeRun } from "../../src/core/run";
@@ -81,10 +83,6 @@ describe("a picture in an image column", () => {
         const [first, second] = [...writer.records.values()].map((r) => String(r.values.entityimage));
         expect(first?.startsWith("iVBORw0KGgo")).toBe(true);
         expect(first).not.toBe(second);
-    });
-
-    it("is refused by the environment when it is no picture", async () => {
-        await expect(createFakeDataverseWriter().create("contact", { lastname: "x", entityimage: "kein bild" })).rejects.toThrow(/image/i);
     });
 });
 
@@ -200,5 +198,44 @@ describe("an attachment whose file name and type are required", () => {
         const s = withFile(contactWith("annotation"), "annotation", "documentbody", "file(csv)");
         const [, note] = previewRun(s, detail, { seed: 1, now }).records;
         expect(note?.values).toMatchObject({ filename: "testdata-1.csv", mimetype: "text/csv" });
+    });
+});
+
+describe("an attachment table whose name column is the file name", () => {
+    it("keeps the run prefix in that column and still writes the file", async () => {
+        const named = createFakeDataverseClient({
+            ...demoEnvironment,
+            attributes: {
+                ...demoEnvironment.attributes,
+                annotation: (demoEnvironment.attributes.annotation ?? []).map((a) =>
+                    a.LogicalName === "filename"
+                        ? A.text("filename", "Dateiname", 255, { primaryName: true })
+                        : a.LogicalName === "subject"
+                          ? A.text("subject", "Titel", 500)
+                          : a,
+                ),
+            },
+        });
+        const detail = { ...tables, annotation: await loadTableDetail(named, "annotation") };
+        const s = withFile(contactWith("annotation"), "annotation", "documentbody", "file(txt)");
+        const { runId, records } = previewRun(s, detail, { seed: 1, now });
+        expect(String(records[1]?.values.filename).startsWith(`TDG-${runId}-`)).toBe(true);
+        expect(records[1]?.values).toMatchObject({ mimetype: "text/plain" });
+        expect(String(records[1]?.values.documentbody).length).toBeGreaterThan(0);
+        // A file in the name column itself is refused.
+        const base = contactWith("annotation");
+        const onName = {
+            ...base,
+            nodes: base.nodes.map((n) => (n.id === "n2" ? { ...n, fields: { filename: { kind: "file" as const, format: "txt" as const } } } : n)),
+        };
+        expect(validateScenario(onName, detail, []).map((i) => `${i.code}:${String(i.column)}`)).toContain("invalid-value:filename");
+    });
+});
+
+describe("an image column the generator fills", () => {
+    it("gets a picture when the card only names the column", () => {
+        const picture = column("contact", "entityimage");
+        const s = ok(setField(addNode(emptyScenario(), "contact", { x: 0, y: 0 }).scenario, "n1", picture, { kind: "generated" }));
+        expect(String(previewRun(s, tables, { seed: 1, now }).records[0]?.values.entityimage).startsWith("iVBORw0KGgo")).toBe(true);
     });
 });

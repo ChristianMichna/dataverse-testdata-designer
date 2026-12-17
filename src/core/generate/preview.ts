@@ -104,7 +104,7 @@ function cardRecords(
             if (value === undefined) continue;
             values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
         }
-        for (const [name, value] of Object.entries(attachmentValues(node, detail, number))) values[name] = value;
+        for (const [name, value] of Object.entries(attachmentValues(node, detail, number, prefix))) values[name] = value;
         return { nodeId: node.id, number, values, links };
     });
 }

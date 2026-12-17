@@ -5,7 +5,7 @@
  */
 import { base, de, en, fr, Faker } from "@faker-js/faker";
 import type { ColumnInfo } from "../metadata";
-import { DEFAULT_LOCALE, editableKind, maxLengthOf, type DataLocale, type FakerCategory } from "../plan";
+import { DEFAULT_LOCALE, editableKind, maxLengthOf, sampleFile, type DataLocale, type FakerCategory } from "../plan";
 import { integerIn, type Random } from "./random";
 
 export type GeneratedValue = string | number | boolean;
@@ -183,6 +183,8 @@ export function generateValue(
             return column.type === "choices" ? someOptions(column.options, random) : undefined;
         case "date":
             return dateValue(column, random, now);
+        case "image":
+            return sampleFile("png", integerIn(random, 1, 360)).content;
         case null:
             return undefined;
     }

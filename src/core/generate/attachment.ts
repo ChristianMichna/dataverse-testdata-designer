@@ -13,7 +13,7 @@ import type { GeneratedValue } from "./values";
 const NAME = "filename";
 const TYPE = "mimetype";
 
-/** The format of the file the card writes into a text column that holds it, if there is one. */
+/** The format of the file the card writes into a text column that holds it, if there is one (the first, when it has several). */
 function attachedFormat(node: PlanNode, detail: TableDetail): FileFormat | undefined {
     for (const [name, setting] of Object.entries(node.fields)) {
         const column = detail.columns.find((c) => c.logicalName === name);
@@ -28,7 +28,7 @@ const textColumn = (detail: TableDetail, name: string): ColumnInfo | undefined =
 };
 
 /** The values of `filename` and `mimetype` for record `number`; nothing when the card has no file in a text column, or the table lacks either column. */
-export function attachmentValues(node: PlanNode, detail: TableDetail, number: number): Record<string, GeneratedValue> {
+export function attachmentValues(node: PlanNode, detail: TableDetail, number: number, prefix: string | null): Record<string, GeneratedValue> {
     const format = attachedFormat(node, detail);
     const named = textColumn(detail, NAME);
     const typed = textColumn(detail, TYPE);
@@ -36,7 +36,9 @@ export function attachmentValues(node: PlanNode, detail: TableDetail, number: nu
     const { mimeType, extension } = sampleFile(format, number);
     const fileName = `testdata-${String(number)}.${extension}`;
     const values: Record<string, GeneratedValue> = {};
-    if (!(NAME in node.fields) && fitsColumn(named, { kind: "fixed", value: fileName })) values[NAME] = fileName;
-    if (!(TYPE in node.fields) && fitsColumn(typed, { kind: "fixed", value: mimeType })) values[TYPE] = mimeType;
+    // The column that carries the run prefix is never touched, even when it is called filename.
+    const free = (name: string) => !(name in node.fields) && name !== prefix;
+    if (free(NAME) && fitsColumn(named, { kind: "fixed", value: fileName })) values[NAME] = fileName;
+    if (free(TYPE) && fitsColumn(typed, { kind: "fixed", value: mimeType })) values[TYPE] = mimeType;
     return values;
 }
