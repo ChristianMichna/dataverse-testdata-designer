@@ -1,5 +1,5 @@
 /**
- * The "Collections" tab: the collections the user saved, kept across restarts of the tool.
+ * The "Sammlungen" tab: the collections the user saved, kept across restarts of the tool.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -36,18 +36,18 @@ async function setup(preferences: Preferences = memoryPreferences().preferences,
         await within(canvas()).findByRole("group", { name: new RegExp(`^Karte ${name}`) });
     };
     const rename = async (name: string) => {
-        const input = screen.getByRole("textbox", { name: "Name der Collection" });
+        const input = screen.getByRole("textbox", { name: "Name der Sammlung" });
         await user.clear(input);
         await user.type(input, `${name}{Enter}`);
     };
-    const openTab = () => user.click(screen.getByRole("tab", { name: /^Collections/ }));
+    const openTab = () => user.click(screen.getByRole("tab", { name: /^Sammlungen/ }));
     const entries = () => {
-        const list = screen.getByRole("list", { name: "Gespeicherte Collections" });
+        const list = screen.getByRole("list", { name: "Gespeicherte Sammlungen" });
         return within(list)
             .getAllByRole("listitem")
             .filter((item) => item.parentElement === list);
     };
-    const entry = (name: string) => within(screen.getByRole("list", { name: "Gespeicherte Collections" })).getByRole("listitem", { name: name });
+    const entry = (name: string) => within(screen.getByRole("list", { name: "Gespeicherte Sammlungen" })).getByRole("listitem", { name: name });
     return { user, add, rename, openTab, entries, entry, canvas };
 }
 
@@ -55,8 +55,8 @@ describe("collections tab", () => {
     it("tells that nothing is saved yet and how to save", async () => {
         const { openTab } = await setup();
         await openTab();
-        expect(await screen.findByText("Noch keine Collection gespeichert.")).toBeTruthy();
-        expect(screen.queryByRole("list", { name: "Gespeicherte Collections" })).toBeNull();
+        expect(await screen.findByText("Noch keine Sammlung gespeichert.")).toBeTruthy();
+        expect(screen.queryByRole("list", { name: "Gespeicherte Sammlungen" })).toBeNull();
     });
 
     it("saves from the plan bar and shows the collection in the tab", async () => {
@@ -67,7 +67,7 @@ describe("collections tab", () => {
         await user.click(screen.getByRole("button", { name: "Speichern" }));
         await openTab();
 
-        expect(await screen.findByRole("tab", { name: /^Collections\s*1$/ })).toBeTruthy();
+        expect(await screen.findByRole("tab", { name: /^Sammlungen\s*1$/ })).toBeTruthy();
         expect(within(entry("Vertrieb")).getByText(/1 Karte/)).toBeTruthy();
         expect(screen.queryByText("Ungespeicherte Änderungen")).toBeNull();
     });
@@ -78,7 +78,7 @@ describe("collections tab", () => {
         await rename("Vertrieb");
         await user.keyboard("{Control>}s{/Control}");
         await openTab();
-        expect(await screen.findByRole("list", { name: "Gespeicherte Collections" })).toBeTruthy();
+        expect(await screen.findByRole("list", { name: "Gespeicherte Sammlungen" })).toBeTruthy();
         expect(entries()).toHaveLength(1);
     });
 
@@ -96,7 +96,7 @@ describe("collections tab", () => {
         await second.openTab();
         await second.user.click(await within(await screen.findByRole("listitem", { name: "Vertrieb" })).findByRole("button", { name: "Öffnen" }));
         expect(await within(second.canvas()).findByRole("group", { name: /^Karte Kontakt/ })).toBeTruthy();
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Vertrieb");
     });
 
     it("asks before opening another collection over unsaved changes", async () => {
@@ -105,19 +105,19 @@ describe("collections tab", () => {
         await rename("Vertrieb");
         await user.click(screen.getByRole("button", { name: "Speichern" }));
         await openTab();
-        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Neue Sammlung" }));
         await add("Firma");
         await rename("Support");
 
         await user.click(within(await screen.findByRole("listitem", { name: "Vertrieb" })).getByRole("button", { name: "Öffnen" }));
         expect(screen.getByText("Ungespeicherte Änderungen gehen verloren.")).toBeTruthy();
         await user.click(screen.getByRole("button", { name: "Abbrechen" }));
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Support");
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Support");
 
         await user.click(within(entry("Vertrieb")).getByRole("button", { name: "Öffnen" }));
         await user.click(screen.getByRole("button", { name: "Verwerfen und öffnen" }));
         expect(await within(canvas()).findByRole("group", { name: /^Karte Kontakt/ })).toBeTruthy();
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Vertrieb");
     });
 
     it("asks before starting a new collection over unsaved work and keeps the plan on cancel", async () => {
@@ -125,18 +125,18 @@ describe("collections tab", () => {
         await add("Kontakt");
         await rename("Vertrieb");
         await openTab();
-        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Neue Sammlung" }));
         expect(screen.getByText("Ungespeicherte Änderungen gehen verloren.")).toBeTruthy();
         // Focus went to the safe choice instead of falling back to the page.
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Abbrechen" }));
         await user.click(screen.getByRole("button", { name: "Abbrechen" }));
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Neue Collection" }));
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Neue Sammlung" }));
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Vertrieb");
 
-        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Neue Sammlung" }));
         await user.click(screen.getByRole("button", { name: "Verwerfen und neu beginnen" }));
         expect(within(canvas()).queryByRole("group", { name: /^Karte/ })).toBeNull();
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Neue Collection");
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Neue Sammlung");
     });
 
     it("offers to save first when starting a new collection over unsaved work", async () => {
@@ -144,11 +144,11 @@ describe("collections tab", () => {
         await add("Kontakt");
         await rename("Vertrieb");
         await openTab();
-        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Neue Sammlung" }));
         await user.click(screen.getByRole("button", { name: "Speichern und neu beginnen" }));
 
         expect(within(canvas()).queryByRole("group", { name: /^Karte/ })).toBeNull();
-        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Neue Collection");
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" }).value).toBe("Neue Sammlung");
         expect(entry("Vertrieb")).toBeTruthy();
     });
 
@@ -158,7 +158,7 @@ describe("collections tab", () => {
         await rename("Vertrieb");
         await user.click(screen.getByRole("button", { name: "Speichern" }));
         await openTab();
-        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Neue Sammlung" }));
         await add("Firma");
         await rename("Support");
 
@@ -172,7 +172,7 @@ describe("collections tab", () => {
     it("saves the name that is still being typed when Ctrl+S is pressed", async () => {
         const { user, add, openTab } = await setup();
         await add("Kontakt");
-        const input = screen.getByRole("textbox", { name: "Name der Collection" });
+        const input = screen.getByRole("textbox", { name: "Name der Sammlung" });
         await user.clear(input);
         await user.type(input, "Noch im Feld");
         await user.keyboard("{Control>}s{/Control}");
@@ -189,7 +189,7 @@ describe("collections tab", () => {
         await user.click(within(await screen.findByRole("listitem", { name: "Vertrieb" })).getByRole("button", { name: "Löschen" }));
         expect(document.activeElement).toBe(within(entry("Vertrieb")).getByRole("button", { name: "Abbrechen" }));
         await user.click(within(entry("Vertrieb")).getByRole("button", { name: "Endgültig löschen" }));
-        expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Collections durchsuchen" }));
+        expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Sammlungen durchsuchen" }));
     });
 
     it("duplicates, searches and deletes after a confirmation", async () => {
@@ -201,12 +201,12 @@ describe("collections tab", () => {
         await user.click(await within(await screen.findByRole("listitem", { name: "Vertrieb" })).findByRole("button", { name: "Duplizieren" }));
         expect(await screen.findByRole("listitem", { name: "Vertrieb (Kopie)" })).toBeTruthy();
 
-        await user.type(screen.getByRole("searchbox", { name: "Collections durchsuchen" }), "kopie");
+        await user.type(screen.getByRole("searchbox", { name: "Sammlungen durchsuchen" }), "kopie");
         expect(entries().map((e) => e.getAttribute("aria-label"))).toEqual(["Vertrieb (Kopie)"]);
-        await user.clear(screen.getByRole("searchbox", { name: "Collections durchsuchen" }));
-        await user.type(screen.getByRole("searchbox", { name: "Collections durchsuchen" }), "gibt es nicht");
-        expect(screen.getByText("Keine Collection passt zur Suche.")).toBeTruthy();
-        await user.clear(screen.getByRole("searchbox", { name: "Collections durchsuchen" }));
+        await user.clear(screen.getByRole("searchbox", { name: "Sammlungen durchsuchen" }));
+        await user.type(screen.getByRole("searchbox", { name: "Sammlungen durchsuchen" }), "gibt es nicht");
+        expect(screen.getByText("Keine Sammlung passt zur Suche.")).toBeTruthy();
+        await user.clear(screen.getByRole("searchbox", { name: "Sammlungen durchsuchen" }));
 
         await user.click(within(entry("Vertrieb (Kopie)")).getByRole("button", { name: "Löschen" }));
         expect(entries()).toHaveLength(2);
@@ -250,7 +250,7 @@ describe("collections tab", () => {
     it("asks before an import replaces unsaved work, and imports straight away when nothing is lost", async () => {
         const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
         const { user, add, rename } = await setup(memoryPreferences().preferences, memoryFiles(golden));
-        const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" });
+        const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" });
         await add("Kontakt");
         await rename("Mein Entwurf");
         await user.click(screen.getByRole("button", { name: "Importieren" }));
@@ -282,7 +282,7 @@ describe("saving first, when saving fails", () => {
             },
         };
     }
-    const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" });
+    const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Sammlung" });
 
     it("keeps the plan when 'Speichern und neu beginnen' cannot save", async () => {
         const { preferences, breakIt } = breakable();
@@ -291,7 +291,7 @@ describe("saving first, when saving fails", () => {
         await rename("Vertrieb");
         await openTab();
         breakIt();
-        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Neue Sammlung" }));
         await user.click(screen.getByRole("button", { name: "Speichern und neu beginnen" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/fehlgeschlagen/);
         expect(nameField().value).toBe("Vertrieb");
@@ -305,7 +305,7 @@ describe("saving first, when saving fails", () => {
         await rename("Vertrieb");
         await user.click(screen.getByRole("button", { name: "Speichern" }));
         await openTab();
-        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Neue Sammlung" }));
         await add("Firma");
         await rename("Support");
         breakIt();

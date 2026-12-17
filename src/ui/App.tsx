@@ -24,6 +24,7 @@ import { Settings } from "./components/Settings";
 import { RunButton } from "./components/RunButton";
 import { Splitter } from "./components/Splitter";
 import { dialogOpen } from "./dialogOpen";
+import { cycleArea } from "./focusAreas";
 import { TopBar } from "./components/TopBar";
 import { themeFor, type Appearance } from "./theme/themes";
 
@@ -87,10 +88,9 @@ export function App({
     const dockOpen = useStore(layout, (s) => s.dockOpen);
     const inspectorWidth = useStore(layout, (s) => s.inspectorWidth);
     const inspectorOpen = useStore(layout, (s) => s.inspectorOpen);
-    const [tab, setTab] = useState<DockTab>("fields");
+    const [tab, setTab] = useState<DockTab>("columns");
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
-    const collectionName = useStore(plan, (s) => s.name);
     const displayName = useCallback((table: string) => catalog.find((t) => t.logicalName === table)?.displayName ?? table, [catalog]);
 
     useEffect(() => {
@@ -103,6 +103,7 @@ export function App({
         const code = CATALOGS[locale].languageCode;
         if (details.languageCode === code) return;
         details.setLanguage(code);
+        plan.getState().setDefaults(CATALOGS[locale].defaults);
         // The explorer starts over first: it clears the shared cache, which the refresh then fills.
         void explorer.getState().load();
         void plan.getState().refreshTables();
@@ -142,6 +143,17 @@ export function App({
         return () => document.removeEventListener("keydown", onKeyDown);
     }, [layout]);
 
+    // F6 moves the keyboard focus to the next area (tables, canvas, inspector, bottom area), Shift+F6 to the previous one.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "F6" || event.ctrlKey || event.metaKey || event.altKey || dialogOpen()) return;
+            event.preventDefault();
+            cycleArea(event.shiftKey ? -1 : 1);
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+
     // Ctrl+S (Cmd+S on a Mac) saves the plan to the library.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -180,7 +192,7 @@ export function App({
     return (
         <MessagesProvider locale={locale}>
             <div className="app" data-theme={themeFor(appearance, hostMode)}>
-                <TopBar environment={environment} collectionName={collectionName}>
+                <TopBar environment={environment}>
                     <Settings
                         locale={locale}
                         onLocale={(next) => {
@@ -218,6 +230,7 @@ export function App({
                         {
                             "--explorer-width": explorerOpen ? `${explorerWidth}px` : "var(--rail-width)",
                             "--inspector-width": inspectorOpen ? `${inspectorWidth}px` : "var(--rail-width)",
+                            "--dock-height": dockOpen ? `${dockHeight}px` : "var(--dock-bar-height)",
                         } as CSSProperties
                     }
                 >
@@ -241,42 +254,12 @@ export function App({
                             onReset={() => layout.getState().resetExplorerWidth()}
                         />
                     )}
-                    <div className="main-column" style={{ "--dock-height": dockOpen ? `${dockHeight}px` : "var(--dock-bar-height)" } as CSSProperties}>
-                        <div>
-                            <AgentBanner session={agent} />
-                            <PlanBar store={plan} library={library} />
-                        </div>
-                        <Canvas store={plan} displayName={displayName} />
-                        {dockOpen && (
-                            <Splitter
-                                label={layoutLabels.dockEdge}
-                                orientation="horizontal"
-                                area="after"
-                                value={dockHeight}
-                                min={DOCK_HEIGHT.min}
-                                max={DOCK_HEIGHT.max}
-                                reserve={MAIN_COLUMN_RESERVE}
-                                onChange={(h) => layout.getState().setDockHeight(h)}
-                                onReset={() => layout.getState().resetDockHeight()}
-                            />
-                        )}
-                        <Dock
-                            store={explorer}
-                            plan={plan}
-                            run={run}
-                            log={log}
-                            library={library}
-                            clipboard={clipboard}
-                            issues={issues}
-                            tab={tab}
-                            onTab={(next) => {
-                                setTab(next);
-                                layout.getState().setDockOpen(true);
-                            }}
-                            open={dockOpen}
-                            onToggle={() => layout.getState().setDockOpen(!dockOpen)}
-                        />
+                    {/* The order here is the tab order: tables, canvas, inspector, then the bottom area. CSS places the areas (see .workspace). */}
+                    <div className="main-head">
+                        <AgentBanner session={agent} />
+                        <PlanBar store={plan} library={library} />
                     </div>
+                    <Canvas store={plan} displayName={displayName} />
                     {inspectorOpen && (
                         <Splitter
                             className="splitter-right"
@@ -297,6 +280,36 @@ export function App({
                         displayName={displayName}
                         open={inspectorOpen}
                         onToggle={() => layout.getState().setInspectorOpen(!inspectorOpen)}
+                    />
+                    {dockOpen && (
+                        <Splitter
+                            className="splitter-dock"
+                            label={layoutLabels.dockEdge}
+                            orientation="horizontal"
+                            area="after"
+                            value={dockHeight}
+                            min={DOCK_HEIGHT.min}
+                            max={DOCK_HEIGHT.max}
+                            reserve={MAIN_COLUMN_RESERVE}
+                            onChange={(h) => layout.getState().setDockHeight(h)}
+                            onReset={() => layout.getState().resetDockHeight()}
+                        />
+                    )}
+                    <Dock
+                        store={explorer}
+                        plan={plan}
+                        run={run}
+                        log={log}
+                        library={library}
+                        clipboard={clipboard}
+                        issues={issues}
+                        tab={tab}
+                        onTab={(next) => {
+                            setTab(next);
+                            layout.getState().setDockOpen(true);
+                        }}
+                        open={dockOpen}
+                        onToggle={() => layout.getState().setDockOpen(!dockOpen)}
                     />
                 </div>
             </div>

@@ -3,10 +3,9 @@ import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
-import type { EnvironmentInfo } from "../../core/ports";
 import { runPrefixOf } from "../../core/generate";
 import { recordTotals, totalRecords } from "../../core/plan";
-import type { Clipboard } from "../../core/ports";
+import type { Clipboard, EnvironmentInfo } from "../../core/ports";
 import { recordNames } from "../recordNames";
 import { runBlocker } from "../runBlocker";
 import { useMessages } from "../i18n/useMessages";
@@ -135,7 +134,7 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                                     )
                                 }
                             >
-                                {prefixCopy === "copied" ? m.run.prefixCopied : prefixCopy === "failed" ? m.cleanup.copyFailed : m.run.copyPrefix}
+                                {prefixCopy === "copied" ? m.run.prefixCopied : prefixCopy === "failed" ? m.run.prefixCopyFailed : m.run.copyPrefix}
                             </button>
                             <span className="confirm-hint">{m.run.prefixHint}</span>
                         </div>

@@ -9,6 +9,7 @@ import { useCollapseFocus } from "../useCollapseFocus";
 import { DraftInput } from "./DraftInput";
 import { FieldValue } from "./FieldValue";
 import { Icon } from "./Icon";
+import { RequiredMark } from "./RequiredMark";
 import { Select } from "./Select";
 
 const NONE: readonly string[] = [];
@@ -60,7 +61,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
 
     if (!open) {
         return (
-            <aside className="inspector-rail nokey" aria-label={t.label}>
+            <aside className="inspector-rail nokey" aria-label={t.label} data-area="inspector">
                 <button ref={rail} type="button" className="icon-btn" aria-label={layout.showInspector} title={layout.showInspector} onClick={onToggle}>
                     <Icon name="panelRight" size={16} />
                 </button>
@@ -70,7 +71,8 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
 
     const state = plan.getState();
     const model = node && cardModel(scenario, node, table, shown);
-    // The hint shows while the card still has the corrected value of what was typed; undo or another change clears it.
+    // The hint shows while the card still holds the value the tool corrected the typed one to. Once the count differs
+    // (undo or another change) it disappears, because the hint would then describe a number that is no longer on the card.
     const clamped =
         node && typed?.node === node.id && clampCount(Number(typed.text)) !== Number(typed.text) && clampCount(Number(typed.text)) === node.count
             ? { entered: typed.text, used: node.count }
@@ -81,7 +83,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
 
     // "nokey": React Flow ignores keys typed in inputs and selects; without it Backspace on a button in here would delete the selected card.
     return (
-        <aside ref={root} className="inspector nokey" aria-label={t.label}>
+        <aside ref={root} className="inspector nokey" aria-label={t.label} data-area="inspector">
             <div className="inspector-head">
                 <h2 className="label">{t.label}</h2>
                 <button ref={hide} type="button" className="icon-btn" aria-label={layout.hideInspector} title={layout.hideInspector} onClick={onToggle}>
@@ -104,11 +106,6 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                     </div>
                     {/* How the card behaves, not columns of the record: how many records, what the card is called, the status they end in. */}
                     <div className="inspector-controls">
-                        <label className="inspector-row inspector-existing" title={m.existingTitle}>
-                            <span>{m.existingToggle}</span>
-                            <input type="checkbox" checked={node.existing !== undefined} onChange={(e) => state.useExisting(id, e.target.checked)} />
-                        </label>
-                        {node.existing && <ExistingRecordFields plan={plan} nodeId={id} existing={node.existing} table={table} />}
                         {!node.existing && (
                             <>
                                 <label className="inspector-row" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
@@ -145,7 +142,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                 onCommit={(alias) => state.setAlias(id, alias)}
                             />
                         </label>
-                        {model.statuses.length > 0 && (
+                        {!node.existing && model.statuses.length > 0 && (
                             <div className="inspector-row" title={m.statusTitle}>
                                 <span>{m.status}</span>
                                 <Select
@@ -163,12 +160,19 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                 />
                             </div>
                         )}
+                        <label className="inspector-row inspector-existing" title={m.existingTitle}>
+                            <span>{m.existingToggle}</span>
+                            <input type="checkbox" checked={node.existing !== undefined} onChange={(e) => state.useExisting(id, e.target.checked)} />
+                        </label>
+                        {node.existing && <ExistingRecordFields plan={plan} nodeId={id} existing={node.existing} table={table} />}
                     </div>
 
                     {!node.existing && (
                         <>
                             <h3 className="inspector-section">{t.lookups}</h3>
                             {failed && <p className="inspector-note">{m.lookupsFailed}</p>}
+                            {/* Said only once the table is known: while its metadata loads, the list is empty for a moment. */}
+                            {table && model.rows.length === 0 && addable.lookups.length === 0 && <p className="inspector-note">{t.noLookups}</p>}
                             {model.rows.length > 0 && (
                                 <ul className="inspector-list" aria-label={m.lookupsLabel}>
                                     {model.rows.map((row) => {
@@ -178,10 +182,11 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                         return (
                                             <li key={row.column} data-lookup={row.column} className="inspector-item">
                                                 <span className="inspector-name" title={name}>
-                                                    {name}
+                                                    <span className="name-text">{name}</span>
+                                                    {row.required && <RequiredMark label={m.requiredTag} />}
                                                 </span>{" "}
                                                 {edge ? (
-                                                    <span className="inspector-value">
+                                                    <span className="inspector-value" title={`→ ${labels[edge.to] ?? ""}`}>
                                                         → {labels[edge.to]}
                                                         {edge.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
                                                     </span>

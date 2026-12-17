@@ -10,7 +10,7 @@ interface FieldValueProps {
     column: ColumnInfo;
     setting: FieldSetting | undefined;
     onChange: (setting: FieldSetting | null) => void;
-    /** Classes of the input; the places where it is used (fields tab, card) set its size. */
+    /** Classes of the input; the places where it is used (columns tab, card) set its size. */
     className?: string;
     /** Keeps a value that was typed but not yet confirmed when the row is scrolled out of a windowed list. */
     commitOnUnmount?: boolean;

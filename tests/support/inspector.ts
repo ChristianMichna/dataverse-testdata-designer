@@ -15,3 +15,9 @@ export async function editCard(user: UserEvent, name: string): Promise<HTMLEleme
     }
     return screen.findByRole("complementary", { name: "Inspector" });
 }
+
+/** Puts the keyboard focus back on the card on the canvas (Enter in `editCard` moves it on to the inspector). */
+export function focusCard(name: string): void {
+    const card = within(screen.getByRole("main", { name: "Plan" })).getByRole("group", { name: `Karte ${name}` });
+    card.closest<HTMLElement>("[tabindex]")?.focus();
+}

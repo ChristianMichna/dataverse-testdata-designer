@@ -68,15 +68,23 @@ export function useUndoShortcuts(store: PlanStore) {
     }, [store]);
 }
 
+/** True where Delete may remove a card: on the canvas (its pane or a card) or on the page itself, not on a tab, a list row or a button elsewhere. */
+function onCanvasOrPage(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return true;
+    return target === document.body || target === document.documentElement || target.closest(".react-flow") !== null;
+}
+
 /**
- * Delete and Backspace remove the selected cards. Not while typing (fields, menus), in the areas that opt out of keys
- * (`.nokey`, as React Flow's own delete key did) and not behind a dialog, where the keys belong to the dialog.
+ * Delete and Backspace remove the selected cards. Only when the focus is on the canvas or nowhere in particular (the
+ * page itself), so a key meant for a dock tab, a list row or an inspector button never removes a card. Not while typing
+ * (fields, menus), in the areas that opt out of keys (`.nokey`, as React Flow's own delete key did) and not behind a
+ * dialog, where the keys belong to the dialog.
  */
 export function useDeleteShortcut(store: PlanStore) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
             if ((e.key !== "Delete" && e.key !== "Backspace") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-            if (isTyping(e.target) || (e.target instanceof HTMLElement && e.target.closest(".nokey")) || dialogOpen()) return;
+            if (isTyping(e.target) || (e.target instanceof HTMLElement && e.target.closest(".nokey")) || !onCanvasOrPage(e.target) || dialogOpen()) return;
             const { selection } = store.getState();
             if (selection.length > 0) store.getState().removeNodes(selection);
         };
