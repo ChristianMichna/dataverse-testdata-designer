@@ -28,7 +28,20 @@ export {
     setScale,
     setStatus,
 } from "./commands";
-export { canFindBy, createsInvoice, editableKind, fitsColumn, INITIAL_STATE, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
+export {
+    canFindBy,
+    createsInvoice,
+    editableKind,
+    fillReferences,
+    fitsColumn,
+    INITIAL_STATE,
+    maxLengthOf,
+    PATTERN_NUMBER,
+    statusChoices,
+    statusPath,
+    type PatternReference,
+} from "./fields";
+export { formatSetting, parseSetting } from "./fieldSyntax";
 export { DATA_LOCALES, DEFAULT_LOCALE } from "./model";
 export type * from "./model";
 export { isRelativeDate, resolveRelativeDate } from "./relativeDate";

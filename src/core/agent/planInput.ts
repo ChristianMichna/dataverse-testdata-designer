@@ -26,8 +26,9 @@ const LOOKUP_ROW_HEIGHT = 40;
 const FIELD_ROW_HEIGHT = 32;
 const CARD_GAP = 40;
 
-/** A plain value means a fixed value, `{ pattern }` a pattern; the full form `{ kind, … }` stays as it is. */
+/** A plain value means a fixed value, a list one of several values (`[{ value, weight }]` or plain values), `{ pattern }` a pattern; the full form `{ kind, … }` stays as it is. */
 function completeField(value: unknown): unknown {
+    if (Array.isArray(value)) return { kind: "list", items: value.map((item: unknown) => (isObject(item) ? item : { value: item })) };
     if (isObject(value)) return "kind" in value || typeof value.pattern !== "string" ? value : { kind: "pattern", pattern: value.pattern };
     return { kind: "fixed", value };
 }

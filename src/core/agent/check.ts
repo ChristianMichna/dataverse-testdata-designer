@@ -56,6 +56,8 @@ const PROBLEM_TEXT: Record<IssueCode, (table: string, column: string) => string>
     "unknown-lookup": (t, c) => `Lookup "${c}" does not exist on "${t}". Describe the table to see its lookups.`,
     "lookup-target": (t, c) => `Lookup "${c}" on "${t}" cannot point to that table.`,
     "required-lookup": (t, c) => `Lookup "${c}" on "${t}" is required: add an edge for it.`,
+    "bad-reference": (t, c) =>
+        `The pattern for "${c}" on "${t}" uses {lookup.column}, but that lookup is not bound on this card, or the parent card does not fill that column. Name a lookup that has an edge and a column the parent card sets or requires.`,
     "no-prefix-column": (t) => `"${t}" has no writable text column for the run prefix.`,
     "prefix-too-long": (_t, c) => `The value for "${c}" is too long to leave room for the run prefix ${runPrefix("X".repeat(RUN_ID_LENGTH))}.`,
     "existing-incomplete": (t) => `The card of "${t}" stands for an existing record but names no column and value to find it.`,

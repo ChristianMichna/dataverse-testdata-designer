@@ -223,7 +223,12 @@ export const de: Messages = {
         onCard: "an der Karte",
         valueFor: (column) => `Wert für ${column}`,
         dateHint:
-            "Datum als JJJJ-MM-TT oder relativ zum Lauf in UTC: today, today+14d, today-3m, today+1y, now+2h. Ein Datumsfeld erscheint, sobald der Wert ein Kalenderdatum ist.",
+            "Datum als JJJJ-MM-TT oder relativ zum Lauf in UTC: today, today+14d, today-3m, today+1y, now+2h. range(today-30d, today) wählt ein zufälliges Datum zwischen zwei Daten, a | b eines von mehreren. Ein Datumsfeld erscheint, sobald der Wert ein Kalenderdatum ist.",
+        textHint:
+            "{n} ist die Nummer des Datensatzes, {verweis.spalte} ein Wert des übergeordneten Datensatzes (z. B. {customerid.name}). a | b*3 | c wählt eines von mehreren, ein Wert mit *3 dreimal so oft. faker(city) wählt eine Art Fake-Text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence.",
+        numberHint:
+            "Eine Zahl mit Dezimalpunkt. seq(100, 5) zählt 100, 105, 110 …, range(10, 99) wählt eine zufällige Zahl, 5 | 10*4 eines von mehreren, ein Wert mit *4 viermal so oft.",
+        several: (list) => `Eines von: ${list}`,
         automatic: "automatisch",
         empty: "leer",
     },
@@ -276,6 +281,8 @@ export const de: Messages = {
             "no-prefix-column": () => "Die Tabelle hat keine beschreibbare Textspalte für das Lauf-Präfix.",
             "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix ${RUN_PREFIX_START}…- aufzunehmen.`,
             "existing-incomplete": () => "Wähle Spalte und Wert, mit denen der vorhandene Datensatz gefunden wird.",
+            "bad-reference": (c) =>
+                `„${c}“ nutzt einen Wert eines übergeordneten Datensatzes, den es nicht gibt: Der Verweis muss an dieser Karte gebunden sein und der übergeordnete Datensatz muss diese Spalte füllen.`,
             "too-many-records": () =>
                 `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl oder den Faktor: Anzahlen multiplizieren sich entlang der Lookups.`,
         },
