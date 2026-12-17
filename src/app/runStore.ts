@@ -24,7 +24,7 @@ import type { PlanStore } from "./planStore";
 /** Created records listed in the log; failures and skipped records are always kept. */
 const RECENT_LIMIT = 50;
 /**
- * Events of a run come in bursts (a batch of 100 records answers at once) and by the thousand. They are applied to the
+ * Events of a run come in bursts (a batch of 100 records answers at once on a host with createMultiple) and by the thousand. They are applied to the
  * state together at most this often: one update per record would copy the growing record list every time.
  */
 const EVENT_INTERVAL_MS = 100;
@@ -48,7 +48,7 @@ export interface RunState {
     failures: FailureEvent[];
     /** The most recently created records, newest last. */
     recent: CreatedEvent[];
-    /** Every created record, for the answer to an AI. */
+    /** Every created record: the answer to an AI, the run log and the cleanup read it once the run is finished. */
     records: CreatedEvent[];
     result: RunResult | null;
     /** Set when the run stopped on an unexpected error rather than a failed record. */

@@ -35,9 +35,10 @@ describe("run progress", () => {
         expect(updates).toBeLessThan(50);
     });
 
-    it("shows the records created so far while the rest is still on its way", async () => {
+    /** A writer whose first batch goes through at once; every later batch waits until `release()`. */
+    function writerHoldingLaterBatches() {
         const fake = createFakeDataverseWriter();
-        let holdBack = false;
+        let firstBatchSent = false;
         let release: () => void = () => undefined;
         const gate = new Promise<void>((resolve) => (release = resolve));
         const writer: DataverseWriter = {
@@ -47,29 +48,38 @@ describe("run progress", () => {
             execute: fake.execute.bind(fake),
             associate: fake.associate.bind(fake),
             createMany: async (table, records, headers) => {
-                if (holdBack) await gate;
-                holdBack = true; // the first batch goes through at once, the next ones wait
+                const isFirst = !firstBatchSent;
+                firstBatchSent = true;
+                if (!isFirst) await gate;
                 return fake.createMany(table, records, headers);
             },
         };
+        return { writer, release };
+    }
+
+    it("shows the records created so far while the rest is still on its way", async () => {
+        const { writer, release } = writerHoldingLaterBatches();
         const run = createRunStore(writer, await planWithContacts(1, 250));
         const running = run.getState().start();
-        await wait(250);
+        await wait(400); // well past the interval in which progress is applied
         expect(run.getState()).toMatchObject({ status: "running", created: 100 });
         release();
         await running;
         expect(run.getState()).toMatchObject({ status: "finished", created: 250 });
     });
 
-    it("keeps the progress of an aborted run", async () => {
-        const run = createRunStore(createFakeDataverseWriter(), await planWithContacts(5, 1000));
+    it("keeps the progress of a run that is aborted while later batches are on their way", async () => {
+        const { writer, release } = writerHoldingLaterBatches();
+        const run = createRunStore(writer, await planWithContacts(1, 1000));
         const running = run.getState().start();
-        await wait(0);
+        await wait(50); // four batches are sent (the first one goes through, three are held); the first is created, but it is not yet applied to the state
         run.getState().abort();
+        release();
         await running;
         const state = run.getState();
         expect(state.status).toBe("finished");
+        expect(state.created).toBeGreaterThanOrEqual(100);
+        expect(state.created).toBeLessThan(1000);
         expect(state.records).toHaveLength(state.created);
-        expect(state.created + state.failures.length).toBeLessThanOrEqual(5000);
     });
 });
