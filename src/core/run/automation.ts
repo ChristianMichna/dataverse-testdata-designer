@@ -38,7 +38,8 @@ export const cloudFlowsUrl = () => `workflows?$select=name,clientdata&$filter=ca
 
 type Rows = { value?: Array<Record<string, unknown>> };
 const rowsOf = (answer: unknown) => (answer as Rows).value ?? [];
-const nameOf = (row: Record<string, unknown>) => (typeof row.name === "string" ? row.name : "?");
+const UNNAMED = "?";
+const nameOf = (row: Record<string, unknown>) => (typeof row.name === "string" ? row.name : UNNAMED);
 const unique = (names: string[]) => [...new Set(names)];
 
 /** Plug-in steps of the platform are hidden; the others, on a write message, are the project's own. */
@@ -55,6 +56,7 @@ function customWriteSteps(rows: Array<Record<string, unknown>>): string[] {
 const FLOW_TABLE = /"subscriptionRequest\/entityname"\s*:\s*"(\w+)"/g;
 
 export async function findAutomation(client: DataverseClient, tables: readonly string[]): Promise<AutomationReport> {
+    if (tables.length === 0) return { tables: [], incomplete: false };
     let incomplete = false;
     const read = async (url: string) => {
         try {
@@ -65,6 +67,8 @@ export async function findAutomation(client: DataverseClient, tables: readonly s
         }
     };
     const flowRows = await read(cloudFlowsUrl());
+    // More flows than the query reads: the ones left out may start on these tables.
+    if (flowRows.length >= CLOUD_FLOW_LIMIT) incomplete = true;
     const flowsByTable = new Map<string, string[]>();
     for (const row of flowRows) {
         if (typeof row.clientdata !== "string") continue;

@@ -9,6 +9,11 @@ import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
 import { addNode, emptyScenario } from "../../src/core/plan";
 import { BYPASS_PLUGINS_HEADERS, executeRun, findAutomation } from "../../src/core/run";
 import type { DataverseClient } from "../../src/core/ports";
+import { createPlanStore } from "../../src/app/planStore";
+import { createRunStore } from "../../src/app/runStore";
+import { createTableDetails } from "../../src/app/tableDetails";
+import { en } from "../../src/ui/i18n/en";
+import { memoryFiles } from "../support/memoryFiles";
 
 const client = createFakeDataverseClient();
 
@@ -40,6 +45,22 @@ describe("automation on the tables of a plan", () => {
     });
 });
 
+describe("limits of the check", () => {
+    it("asks for nothing when the plan writes to no table, and says so when it could not read all cloud flows", async () => {
+        const asked: string[] = [];
+        const spy: DataverseClient = { getEnvironment: () => client.getEnvironment(), getJson: (url) => (asked.push(url), client.getJson(url)) };
+        expect(await findAutomation(spy, [])).toEqual({ tables: [], incomplete: false });
+        expect(asked).toEqual([]);
+
+        const full = { value: Array.from({ length: 500 }, (_, i) => ({ name: `Flow ${String(i)}`, clientdata: "{}" })) };
+        const many: DataverseClient = {
+            getEnvironment: () => client.getEnvironment(),
+            getJson: (url) => (url.includes("category eq 5") ? Promise.resolve(full) : client.getJson(url)),
+        };
+        expect((await findAutomation(many, ["account"])).incomplete).toBe(true);
+    });
+});
+
 describe("skipping custom plug-ins", () => {
     it("sends the bypass header with every request of the run, and none without it", async () => {
         const detail: TableDetail = await loadTableDetail(client, "account");
@@ -52,5 +73,32 @@ describe("skipping custom plug-ins", () => {
         await executeRun(scenario, { account: detail }, bypassing, { seed: 1, now, headers: BYPASS_PLUGINS_HEADERS });
         expect(bypassing.requests.length).toBeGreaterThan(0);
         expect(bypassing.requests.every((r) => r.headers?.["MSCRM.BypassCustomPluginExecution"] === "true")).toBe(true);
+    });
+});
+
+describe("the check in the run store", () => {
+    it("keeps the answer of the latest check when an older one answers later", async () => {
+        const fake = createFakeDataverseClient();
+        const held: Array<() => void> = [];
+        const slowFirst: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: async (url) => {
+                // The first check (contact) waits until the test lets it go; the second one is quick.
+                if (url.includes("'contact'") && held.length === 0) await new Promise<void>((resolve) => held.push(resolve));
+                return fake.getJson(url);
+            },
+        };
+        const plan = createPlanStore(createTableDetails(fake), memoryFiles().files, en.defaults);
+        const run = createRunStore(createFakeDataverseWriter(), plan, undefined, slowFirst);
+        await plan.getState().addTable("contact");
+        const first = run.getState().checkAutomation();
+        await expect.poll(() => held.length).toBe(1);
+        plan.getState().removeNodes(["n1"]);
+        await plan.getState().addTable("account");
+        await run.getState().checkAutomation();
+        expect(run.getState().automation).toEqual({ tables: [], incomplete: false });
+        held[0]?.();
+        await first;
+        expect(run.getState().automation).toEqual({ tables: [], incomplete: false });
     });
 });

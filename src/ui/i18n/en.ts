@@ -362,7 +362,7 @@ export const en = {
         confirmBody: (total: number): [before: string, after: string] => [`${total} ${recordNoun(total)} will be created in `, "."],
         manyRecords: (records: number, limit: number) =>
             `This run creates ${records.toLocaleString("en-US")} records, more than ${limit.toLocaleString("en-US")}.`,
-        automationWarning: "These tables have automation that reacts to new records. It may change, slow down or refuse them:",
+        automationWarning: "These tables have automation that reacts when records are created or changed. It may change, slow down or refuse them:",
         automationLine: (plugins: number, workflows: number, flows: number) =>
             [
                 plugins > 0 ? `${plugins} ${plural(plugins, "plug-in step", "plug-in steps")}` : "",
@@ -371,6 +371,7 @@ export const en = {
             ]
                 .filter(Boolean)
                 .join(", "),
+        automationChecking: "Checking for plug-ins, workflows and flows …",
         automationIncomplete: "The check could not read everything, so this list may be incomplete.",
         skipPlugins: "Skip custom plug-ins for this run",
         skipPluginsHint: "Needs the privilege “Bypass Custom Business Logic”; the run fails without it. Workflows and cloud flows still run.",

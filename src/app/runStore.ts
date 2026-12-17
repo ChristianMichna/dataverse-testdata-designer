@@ -47,6 +47,8 @@ export type RunStore = ReturnType<typeof createRunStore>;
 /** `client` looks up the records that cards for existing records stand for. */
 export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: () => Date = () => new Date(), client?: DataverseClient) {
     let controller: AbortController | null = null;
+    /** Counts the automation checks, so the answer of an older one never replaces a newer one. */
+    let checks = 0;
 
     return createStore<RunState>()((set, get) => ({
         status: "idle",
@@ -62,12 +64,13 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
         error: null,
         automation: null,
         async checkAutomation() {
+            const check = ++checks;
             set({ automation: null });
             const { scenario } = plan.getState();
             // Cards for existing records are only read, so what reacts to writes on their tables does not matter.
             const written = scenario.nodes.filter((n) => !n.existing).map((n) => n.table);
             const report = client ? await findAutomation(client, written) : { tables: [], incomplete: false };
-            set({ automation: report });
+            if (check === checks) set({ automation: report });
         },
         async start(options) {
             if (get().status === "running") return;

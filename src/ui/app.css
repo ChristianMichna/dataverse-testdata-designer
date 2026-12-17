@@ -1915,12 +1915,11 @@
 
     .confirm-skip {
         display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 2px 6px;
+        gap: 2px;
         margin-top: 4px;
 
         & .confirm-hint {
-            grid-column: 2;
+            padding-left: 22px;
         }
     }
 

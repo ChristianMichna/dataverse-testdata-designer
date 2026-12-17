@@ -63,6 +63,7 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
     const reasonId = useId();
     const automation = useStore(run, (s) => s.automation);
     const [skipPlugins, setSkipPlugins] = useState(false);
+    const skipHint = useId();
     const [prefixCopy, setPrefixCopy] = useState<"idle" | "copied" | "failed">("idle");
     const prefix = runPrefixOf(seed);
     // Why the button does nothing, in the order the user can fix it.
@@ -136,21 +137,32 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                                     <p>{m.run.automationWarning}</p>
                                     <ul>
                                         {automation.tables.map((t) => (
-                                            <li key={t.table} title={[...t.plugins, ...t.workflows, ...t.flows].join(", ")}>
+                                            <li key={t.table}>
                                                 {displayName(t.table)}: {m.run.automationLine(t.plugins.length, t.workflows.length, t.flows.length)}
+                                                <span className="confirm-hint"> ({[...t.plugins, ...t.workflows, ...t.flows].join(", ")})</span>
                                             </li>
                                         ))}
                                     </ul>
                                     {automation.tables.some((t) => t.plugins.length > 0) && (
-                                        <label className="confirm-skip">
-                                            <input type="checkbox" checked={skipPlugins} onChange={(e) => setSkipPlugins(e.target.checked)} />
-                                            <span>{m.run.skipPlugins}</span>
-                                            <span className="confirm-hint">{m.run.skipPluginsHint}</span>
-                                        </label>
+                                        <div className="confirm-skip">
+                                            <label>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={skipPlugins}
+                                                    aria-describedby={skipHint}
+                                                    onChange={(e) => setSkipPlugins(e.target.checked)}
+                                                />
+                                                {m.run.skipPlugins}
+                                            </label>
+                                            <span id={skipHint} className="confirm-hint">
+                                                {m.run.skipPluginsHint}
+                                            </span>
+                                        </div>
                                     )}
                                 </div>
                             </div>
                         )}
+                        {automation === null && <p className="confirm-hint">{m.run.automationChecking}</p>}
                         {automation?.incomplete && <p className="confirm-hint">{m.run.automationIncomplete}</p>}
                         <p className="confirm-env">
                             {environment?.stage && <span className="env-stage">{environment.stage}</span>}
@@ -212,7 +224,8 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                             <button ref={cancel} type="button" className="btn" onClick={() => dialog.current?.close("")}>
                                 {m.run.cancel}
                             </button>
-                            <button type="button" className="btn primary" onClick={() => dialog.current?.close("run")}>
+                            {/* Until the check has answered the warning and the plug-in choice are not there yet, so the run waits for it. */}
+                            <button type="button" className="btn primary" disabled={automation === null} onClick={() => dialog.current?.close("run")}>
                                 {m.run.create}
                             </button>
                         </div>

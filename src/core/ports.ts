@@ -35,7 +35,7 @@ export interface DataverseClient {
  * has no executeBatch, so this works on every host.
  */
 export interface DataverseWriter {
-    /** Creates a record and returns its id. `headers` are extra HTTP headers of the request (see RunHeaders). */
+    /** Creates a record and returns its id. `headers` are extra HTTP headers of the request (see RequestHeaders). */
     create(table: string, record: Record<string, unknown>, headers?: RequestHeaders): Promise<string>;
     update(table: string, id: string, record: Record<string, unknown>, headers?: RequestHeaders): Promise<void>;
     /** Links two records through a many-to-many relationship (named by its schema name); rejects like Dataverse does, e.g. when the link exists. */

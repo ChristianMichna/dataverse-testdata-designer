@@ -2,7 +2,7 @@
  * The confirmation before a run warns about plug-ins, workflows and flows on the tables the run writes to,
  * and can skip the custom plug-ins for the run.
  */
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
@@ -38,7 +38,7 @@ describe("automation warning in the run confirmation", () => {
     it("names the automation on the table and sends the bypass header only when asked to", async () => {
         const { user, writer, dialog } = await setup("Kontakt");
         expect(await within(dialog).findByText("Kontakt: 1 Plug-in-Schritt, 1 Cloud-Flow")).toBeTruthy();
-        await user.click(within(dialog).getByRole("checkbox", { name: /Eigene Plug-ins für diesen Lauf überspringen/ }));
+        await user.click(within(dialog).getByRole("checkbox", { name: "Eigene Plug-ins für diesen Lauf überspringen" }));
         await user.click(within(dialog).getByRole("button", { name: "Anlegen" }));
         await screen.findByText(/^\d+ von \d+ angelegt$/);
         expect(writer.requests.length).toBeGreaterThan(0);
@@ -55,9 +55,8 @@ describe("automation warning in the run confirmation", () => {
 
     it("shows no warning for a table without automation", async () => {
         const { dialog } = await setup("Firma");
-        await within(dialog).findByText("Firma");
-        // The check runs while the dialog is open; give it time to answer before saying there is nothing.
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // The run waits for the check: once "Anlegen" can be pressed, the check has answered.
+        await waitFor(() => expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "Anlegen" }).disabled).toBe(false));
         expect(within(dialog).queryByText(/Automatisierung/)).toBeNull();
         expect(within(dialog).queryByRole("checkbox")).toBeNull();
     });
