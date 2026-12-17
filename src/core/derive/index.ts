@@ -1,1 +1,1 @@
-export { derivePlanFromRecord, type DeriveRequest } from "./deriveFromRecord";
+export { derivePlanFromRecord, parseSearchValue, type DeriveFailure, type DeriveRequest } from "./deriveFromRecord";

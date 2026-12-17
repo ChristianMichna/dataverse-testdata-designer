@@ -468,6 +468,14 @@ export const en = {
         pickTable: "Pick a table",
         column: "Find the record by",
         value: "Value",
+        pickValue: "Pick a value",
+        invalidValue: "This value does not fit the column.",
+        failures: {
+            column: (column: string) => `The column “${column}” cannot be used to find a record.`,
+            notFound: (table: string, column: string, value: string) => `No ${table} record has ${column} = ${value}.`,
+            ambiguous: (table: string, column: string, value: string) =>
+                `More than one ${table} record has ${column} = ${value}. Use a value that only one record has.`,
+        },
         copyParents: "Copy the records the lookups point to (otherwise the plan points at them)",
         derive: "Derive plan",
         running: "Reading …",

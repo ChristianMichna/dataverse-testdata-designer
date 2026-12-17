@@ -266,6 +266,16 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(await collection(client, none)).toEqual([]);
             });
 
+            it("reads the lookup of a record as `_<column>_value`: the id of the record it points to, or null", async () => {
+                const client = await createClient();
+                const rows = await collection(client, "contacts?$select=contactid,_parentcustomerid_value&$top=2");
+                for (const row of rows) {
+                    expect(row).toHaveProperty("_parentcustomerid_value");
+                    const value = row._parentcustomerid_value;
+                    expect(value === null || (typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value))).toBe(true);
+                }
+            });
+
             it("reads the plug-in steps, workflows and cloud flows the run warns about", async () => {
                 const client = await createClient();
                 for (const row of await collection(client, pluginStepsUrl("account"))) {

@@ -48,7 +48,24 @@ describe("derive a plan from a record", () => {
         const { user, dialog } = await openDialog();
         await user.type(within(dialog).getByRole("textbox", { name: "Wert" }), "Gibt es nicht");
         await user.click(within(dialog).getByRole("button", { name: "Plan ableiten" }));
-        expect(await within(dialog).findByText(/No new_anfrage record with new_name = Gibt es nicht/)).toBeTruthy();
+        expect(await within(dialog).findByText("Kein Datensatz in new_anfrage hat new_name = Gibt es nicht.")).toBeTruthy();
         expect(within(screen.getByRole("main", { name: "Plan" })).queryByRole("group", { name: "Karte Anfrage" })).toBeNull();
+    });
+
+    it("lets a choice column be picked from its options instead of typed", async () => {
+        const { user, dialog } = await openDialog();
+        await pick(user, within(dialog).getByRole("combobox", { name: "Datensatz finden über" }), "Kanal (new_kanal)");
+        expect(within(dialog).queryByRole("textbox", { name: "Wert" })).toBeNull();
+        await pick(user, within(dialog).getByRole("combobox", { name: "Wert" }), "Messe");
+        await user.click(within(dialog).getByRole("button", { name: "Plan ableiten" }));
+        expect(await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Karte Anfrage" })).toBeTruthy();
+    });
+
+    it("says a typed value does not fit the column and does not read until it does", async () => {
+        const { user, dialog } = await openDialog();
+        await pick(user, within(dialog).getByRole("combobox", { name: "Datensatz finden über" }), "Wahrscheinlichkeit (new_wahrscheinlichkeit)");
+        await user.type(within(dialog).getByRole("textbox", { name: "Wert" }), "viel");
+        expect(within(dialog).getByText("Dieser Wert passt nicht zur Spalte.")).toBeTruthy();
+        expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "Plan ableiten" }).getAttribute("aria-disabled")).toBe("true");
     });
 });

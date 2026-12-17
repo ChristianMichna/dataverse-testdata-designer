@@ -450,6 +450,13 @@ export const de: Messages = {
         pickTable: "Tabelle wählen",
         column: "Datensatz finden über",
         value: "Wert",
+        pickValue: "Wert wählen",
+        invalidValue: "Dieser Wert passt nicht zur Spalte.",
+        failures: {
+            column: (column) => `Über die Spalte „${column}“ lässt sich kein Datensatz finden.`,
+            notFound: (table, column, value) => `Kein Datensatz in ${table} hat ${column} = ${value}.`,
+            ambiguous: (table, column, value) => `Mehr als ein Datensatz in ${table} hat ${column} = ${value}. Nimm einen Wert, den nur ein Datensatz hat.`,
+        },
         copyParents: "Die Datensätze, auf die die Verweise zeigen, mitkopieren (sonst zeigt der Plan auf sie)",
         derive: "Plan ableiten",
         running: "Lese …",

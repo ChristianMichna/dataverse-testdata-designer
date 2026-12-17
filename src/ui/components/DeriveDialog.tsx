@@ -1,11 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
-import { findableColumns, type DeriveStore } from "../../app/deriveStore";
+import type { DeriveStore } from "../../app/deriveStore";
 import type { TableDetails } from "../../app/tableDetails";
+import { parseSearchValue, type DeriveFailure } from "../../core/derive";
 import type { ColumnInfo, TableSummary } from "../../core/metadata";
+import { canFindBy } from "../../core/plan";
+import type { Messages } from "../i18n/en";
 import { useMessages } from "../i18n/useMessages";
 import { Select } from "./Select";
+
+function failureText(failure: DeriveFailure, m: Messages["derive"]): string {
+    switch (failure.kind) {
+        case "column":
+            return m.failures.column(failure.column);
+        case "notFound":
+            return m.failures.notFound(failure.table, failure.column, failure.value);
+        case "ambiguous":
+            return m.failures.ambiguous(failure.table, failure.column, failure.value);
+    }
+}
+
+/** The values a choice or yes/no column can have, to pick from; null for a column whose value is typed. */
+function fixedValuesOf(column: ColumnInfo): Array<{ value: string; label: string }> | null {
+    if (column.type === "choice") return column.options.map((o) => ({ value: String(o.value), label: o.label }));
+    if (column.type === "boolean")
+        return [
+            { value: "true", label: column.trueOption.label },
+            { value: "false", label: column.falseOption.label },
+        ];
+    return null;
+}
 
 interface DeriveDialogProps {
     derive: DeriveStore;
@@ -22,7 +47,7 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
     const cancel = useRef<HTMLButtonElement>(null);
     const [open, setOpen] = useState(false);
     const [table, setTable] = useState("");
-    const [columns, setColumns] = useState<ColumnInfo[]>([]);
+    const [loaded, setLoaded] = useState<{ table: string; columns: ColumnInfo[] }>({ table: "", columns: [] });
     const [column, setColumn] = useState("");
     const [value, setValue] = useState("");
     const [copyParents, setCopyParents] = useState(false);
@@ -32,11 +57,12 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
     useEffect(() => {
         if (!table) return;
         let current = true;
-        void findableColumns(details, table).then((found) => {
+        void details.get(table).then((detail) => {
             if (!current) return;
-            setColumns(found);
-            const primary = found.find((c) => c.isPrimaryName) ?? found[0];
-            setColumn(primary?.logicalName ?? "");
+            const found = detail.columns.filter(canFindBy);
+            setLoaded({ table, columns: found });
+            setColumn((found.find((c) => c.isPrimaryName) ?? found[0])?.logicalName ?? "");
+            setValue("");
         });
         return () => {
             current = false;
@@ -53,15 +79,13 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
         dialog.current?.showModal();
         cancel.current?.focus();
     };
+    // A table not picked (or picked again) has no columns; the list of the last table is not shown for it.
+    const columns = table !== "" && loaded.table === table ? loaded.columns : [];
     const picked = columns.find((c) => c.logicalName === column);
-    /** A number column takes a number, yes/no takes the words, everything else the text as typed. */
-    const typed =
-        picked?.type === "boolean"
-            ? value.trim().toLowerCase() === "true"
-            : picked && ["integer", "bigint", "decimal", "double", "money"].includes(picked.type)
-              ? Number(value)
-              : value;
-    const ready = table !== "" && column !== "" && value.trim() !== "" && status !== "running";
+    const searchValue = picked ? parseSearchValue(picked, value) : null;
+    const ready = searchValue !== null && status !== "running";
+    const invalid = picked !== undefined && value.trim() !== "" && searchValue === null;
+    const fixedValues = picked && fixedValuesOf(picked);
 
     return (
         <>
@@ -90,23 +114,29 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
                                 options={columns.map((c) => ({ value: c.logicalName, label: `${c.displayName} (${c.logicalName})` }))}
                                 onChange={setColumn}
                             />
-                            <label>
-                                <span className="label">{m.value}</span>
-                                <input
-                                    type="text"
-                                    className="field-input"
-                                    autoComplete="off"
-                                    spellCheck={false}
-                                    value={value}
-                                    onChange={(e) => setValue(e.target.value)}
-                                />
-                            </label>
+                            {fixedValues ? (
+                                <Select label={m.value} value={value} options={[{ value: "", label: m.pickValue }, ...fixedValues]} onChange={setValue} />
+                            ) : (
+                                <label>
+                                    <span className="label">{m.value}</span>
+                                    <input
+                                        type="text"
+                                        className="field-input"
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        aria-invalid={invalid}
+                                        value={value}
+                                        onChange={(e) => setValue(e.target.value)}
+                                    />
+                                    {invalid && <span className="derive-hint">{m.invalidValue}</span>}
+                                </label>
+                            )}
                             <label className="derive-copy">
                                 <input type="checkbox" checked={copyParents} onChange={(e) => setCopyParents(e.target.checked)} />
                                 {m.copyParents}
                             </label>
                         </div>
-                        {status === "failed" && error && <p role="alert">{error}</p>}
+                        {status === "failed" && error && <p role="alert">{error.kind === "message" ? error.text : failureText(error.failure, m)}</p>}
                         <div className="confirm-actions">
                             <button ref={cancel} type="button" className="btn" onClick={() => dialog.current?.close()}>
                                 {m.cancel}
@@ -115,7 +145,11 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
                                 type="button"
                                 className="btn primary"
                                 aria-disabled={!ready}
-                                onClick={() => ready && void derive.getState().derive({ table, column, value: typed, copyParents })}
+                                onClick={() =>
+                                    searchValue !== null &&
+                                    status !== "running" &&
+                                    void derive.getState().derive({ table, column, value: searchValue, copyParents })
+                                }
                             >
                                 {status === "running" ? m.running : m.derive}
                             </button>

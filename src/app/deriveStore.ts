@@ -4,16 +4,15 @@
  */
 import { createStore } from "zustand/vanilla";
 import { readAgentPlan } from "../core/agent";
-import { derivePlanFromRecord, type DeriveRequest } from "../core/derive";
-import type { ColumnInfo } from "../core/metadata";
-import { canFindBy } from "../core/plan";
+import { derivePlanFromRecord, type DeriveFailure, type DeriveRequest } from "../core/derive";
 import type { DataverseClient } from "../core/ports";
 import type { PlanStore } from "./planStore";
 import type { TableDetails } from "./tableDetails";
 
 export interface DeriveState {
     status: "idle" | "running" | "failed" | "done";
-    error: string | null;
+    /** Why no plan was made: a reason the interface words, or the text of the error that came from the environment or the plan reader. */
+    error: { kind: "derive"; failure: DeriveFailure } | { kind: "message"; text: string } | null;
     /** Reads the plan from the record and puts it on the canvas; "done" once it is there. */
     derive(request: DeriveRequest): Promise<void>;
     /** Back to idle, for a dialog that opens again. */
@@ -31,22 +30,17 @@ export function createDeriveStore(client: DataverseClient, details: TableDetails
             set({ status: "running", error: null });
             try {
                 const derived = await derivePlanFromRecord(client, (table) => details.get(table), request);
-                if (!derived.ok) return set({ status: "failed", error: derived.error });
+                if (!derived.ok) return set({ status: "failed", error: { kind: "derive", failure: derived.failure } });
                 const read = readAgentPlan(derived.plan);
-                if (!read.ok) return set({ status: "failed", error: read.error });
+                if (!read.ok) return set({ status: "failed", error: { kind: "message", text: read.error } });
                 await plan.getState().loadPlan(derived.name, read.scenario);
                 set({ status: "done" });
             } catch (error) {
-                set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
+                set({ status: "failed", error: { kind: "message", text: error instanceof Error ? error.message : String(error) } });
             }
         },
         reset() {
             set({ status: "idle", error: null });
         },
     }));
-}
-
-/** The columns of a table a record can be found by. */
-export async function findableColumns(details: TableDetails, table: string): Promise<ColumnInfo[]> {
-    return (await details.get(table)).columns.filter(canFindBy);
 }

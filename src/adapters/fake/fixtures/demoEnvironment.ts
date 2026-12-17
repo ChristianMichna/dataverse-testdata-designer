@@ -565,10 +565,12 @@ export const demoEnvironment: RawEnvironment = {
                 firstname: "Erika",
                 lastname: "Beispiel",
                 emailaddress1: "erika@example.invalid",
+                _parentcustomerid_value: "00000000-0000-4000-8000-0000000000f3",
                 statecode: 0,
                 statuscode: 1,
             },
         ],
+        account: [{ accountid: "00000000-0000-4000-8000-0000000000f3", name: "Beispiel GmbH", statecode: 0, statuscode: 1 }],
         new_anfrage: [
             {
                 new_anfrageid: "00000000-0000-4000-8000-0000000000f2",
