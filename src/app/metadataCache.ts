@@ -9,7 +9,7 @@ import type { Preferences } from "../core/ports";
 
 /** Bump when TableSummary or TableDetail change shape: an older copy is then ignored. */
 const FORMAT = 1;
-/** Opening a table adds up to a few hundred columns; this keeps the saved copy of one environment in the low megabytes. */
+/** A table with a few hundred columns is about 100 KB, so this keeps one environment around 4 MB at most (estimate, not measured in PPTB). */
 export const MAX_STORED_TABLES = 40;
 const SAVE_DELAY_MS = 1000;
 
@@ -41,18 +41,29 @@ interface Entry {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isText = (value: unknown, key: string) => typeof (value as Record<string, unknown>)[key] === "string";
+const isFlag = (value: unknown, key: string) => typeof (value as Record<string, unknown>)[key] === "boolean";
+const isList = (value: unknown, key: string) => Array.isArray((value as Record<string, unknown>)[key]);
+
+/** The parts of a table the explorer reads without checking; a copy that lacks one would crash the window. */
+const isTableSummary = (value: unknown): value is TableSummary =>
+    isObject(value) &&
+    ["logicalName", "displayName", "entitySetName", "primaryIdColumn", "metadataId"].every((key) => isText(value, key)) &&
+    ["isCustom", "isActivity", "isIntersect"].every((key) => isFlag(value, key));
+
+const isTableDetail = (value: unknown): value is TableDetail =>
+    isObject(value) && isTableSummary(value.table) && ["columns", "lookups", "referencedBy", "manyToMany"].every((key) => isList(value, key));
+
 /** Anything that does not look like what this tool wrote counts as "nothing saved". */
 function parse(value: unknown): Entry | undefined {
     if (!isObject(value) || value.version !== FORMAT || !isObject(value.tables)) return undefined;
     const catalog = value.catalog;
-    if (catalog !== undefined && !(Array.isArray(catalog) && catalog.every((t) => isObject(t) && typeof t.logicalName === "string"))) return undefined;
+    if (catalog !== undefined && !(Array.isArray(catalog) && catalog.every(isTableSummary))) return undefined;
     const tables: Entry["tables"] = {};
     for (const [name, saved] of Object.entries(value.tables)) {
-        if (!isObject(saved) || typeof saved.usedAt !== "number" || !isObject(saved.detail)) continue;
-        if (isObject(saved.detail.table) && Array.isArray(saved.detail.columns))
-            tables[name] = { usedAt: saved.usedAt, detail: saved.detail as unknown as TableDetail };
+        if (isObject(saved) && typeof saved.usedAt === "number" && isTableDetail(saved.detail)) tables[name] = { usedAt: saved.usedAt, detail: saved.detail };
     }
-    return { version: FORMAT, catalog: catalog as TableSummary[] | undefined, tables };
+    return { version: FORMAT, catalog, tables };
 }
 
 const keyOf = ({ environmentUrl, languageCode }: CacheScope) =>
@@ -73,14 +84,20 @@ export function createMetadataCache(preferences: Preferences, options: { saveDel
             .then(action)
             .catch(() => undefined);
 
-    const write = async () => {
+    // One write after the other, so a flush waits for a save that is already on its way.
+    let writing: Promise<void> = Promise.resolve();
+    const write = () => {
         timer = undefined;
         const keys = [...unsaved];
         unsaved.clear();
-        for (const key of keys) {
-            const entry = open.get(key);
-            if (entry) await attempt(() => preferences.set(key, entry));
-        }
+        writing = writing.then(async () => {
+            for (const key of keys) {
+                const entry = open.get(key);
+                // A snapshot: the entry keeps changing while the host holds on to what it was given.
+                if (entry) await attempt(() => preferences.set(key, structuredClone(entry)));
+            }
+        });
+        return writing;
     };
     const schedule = (key: string) => {
         unsaved.add(key);

@@ -122,6 +122,40 @@ describe("saved metadata", () => {
         expect(second.explorer.getState()).toMatchObject({ status: "ready", catalog: before.explorer.getState().catalog });
     });
 
+    it("keeps showing a saved table when its refresh fails", async () => {
+        const { preferences } = memoryPreferences();
+        const before = await firstVisit(preferences, "contact");
+        const fake = createFakeDataverseClient();
+        const flaky: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: (url) => (url.includes("(LogicalName=") ? Promise.reject(new Error("offline")) : fake.getJson(url)),
+        };
+        const second = windowOn(flaky, preferences);
+        await second.explorer.getState().load();
+        await second.explorer.getState().select("contact");
+        expect(second.explorer.getState().detail).toMatchObject({ status: "ready", table: "contact", data: before.details.peek("contact") });
+    });
+
+    it("lets a flush wait for a save that is already on its way", async () => {
+        let finish: () => void = () => undefined;
+        const writes: unknown[] = [];
+        const slowWrite: Preferences = {
+            get: () => Promise.resolve(undefined),
+            set: (_key, value) => new Promise<void>((resolve) => (finish = () => (writes.push(value), resolve()))),
+        };
+        const cache = createMetadataCache(slowWrite, { saveDelayMs: 0 });
+        const session = await cache.open({ environmentUrl: "https://contoso-dev.crm4.dynamics.com", languageCode: undefined });
+        session.putCatalog([]);
+        await flush(); // the timer has fired and the host has the write
+        let flushed = false;
+        const flushing = cache.flush().then(() => (flushed = true));
+        await flush();
+        expect(flushed).toBe(false);
+        finish();
+        await flushing;
+        expect(writes).toHaveLength(1);
+    });
+
     it("still reports an unreachable Dataverse when there is no saved copy", async () => {
         const fake = createFakeDataverseClient();
         const offline: DataverseClient = { getEnvironment: () => fake.getEnvironment(), getJson: () => Promise.reject(new Error("offline")) };
@@ -146,6 +180,23 @@ describe("saved metadata", () => {
         await slow.release();
         await loading;
         expect(second.explorer.getState().status).toBe("ready");
+    });
+
+    it("does not show a saved table that lacks what the explorer reads", async () => {
+        const { preferences, saved } = memoryPreferences();
+        await firstVisit(preferences, "contact");
+        const key = [...saved.keys()][0] ?? "";
+        saved.set(key, { version: 1, tables: { contact: { usedAt: 1, detail: { table: {}, columns: [] } } } });
+        const slow = slowClient();
+        const second = windowOn(slow.client, preferences);
+        const loading = second.explorer.getState().load();
+        await slow.release();
+        await loading;
+        const picking = second.explorer.getState().select("contact");
+        await flush();
+        expect(second.explorer.getState().detail.status).toBe("loading");
+        await slow.release();
+        await picking;
     });
 
     it("works when the host cannot read or write settings", async () => {

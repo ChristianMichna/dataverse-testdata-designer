@@ -163,14 +163,14 @@ export function createExplorerStore(client: DataverseClient, details: TableDetai
                 set({ ...fresh, detail: { status: "ready", table, data: cached } });
                 return;
             }
-            // The saved copy of the last visit is shown while the fresh one loads, and replaced only if it differs.
+            // The saved copy of the last visit is shown while the fresh one loads; if that fails it stays.
             const stored = details.stored(table);
             set({ ...fresh, detail: stored ? { status: "ready", table, data: stored } : { status: "loading", table } });
             try {
                 const data = await details.get(table);
-                if (isCurrent() && !(stored && JSON.stringify(stored) === JSON.stringify(data))) set({ detail: { status: "ready", table, data } });
+                if (isCurrent()) set({ detail: { status: "ready", table, data } });
             } catch (error) {
-                if (isCurrent()) set({ detail: { status: "error", table, error: messageOf(error) } });
+                if (isCurrent() && !stored) set({ detail: { status: "error", table, error: messageOf(error) } });
             }
         },
         setColumnQuery(columnQuery) {
