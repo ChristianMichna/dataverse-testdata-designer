@@ -8,12 +8,19 @@ import type { TableDetails } from "../../app/tableDetails";
 import type { TableSummary } from "../../core/metadata";
 import type { PlanStore } from "../../app/planStore";
 import { useMessages } from "../i18n/useMessages";
+import { planBarTier } from "../../app/responsive";
+import { useElementSize } from "../useElementSize";
 import { useUnsavedChanges } from "../useUnsavedChanges";
 import { DeriveDialog } from "./DeriveDialog";
 import { DraftInput } from "./DraftInput";
+import { MenuButton } from "./MenuButton";
 import { Select } from "./Select";
 
-/** The row under the header: collection name, plan size, import and export. */
+/**
+ * The row under the header: collection name, plan size, save, import, derive and export. It adapts to the room it has (its
+ * own width, not the window's): with less room the numbers become icons and import, derive and export move into the File
+ * menu; with very little the Save button is an icon too. The name, the numbers and Save never get cut off or hidden.
+ */
 export function PlanBar({
     store,
     library,
@@ -40,6 +47,10 @@ export function PlanBar({
     const actions = store.getState();
     const dialog = useRef<HTMLDialogElement>(null);
     const cancel = useRef<HTMLButtonElement>(null);
+    const bar = useRef<HTMLDivElement>(null);
+    const tier = planBarTier(useElementSize(bar)?.width ?? null);
+    const sizeText = m.planBar.size(cards, links, records);
+    const showDerive = useRef<(() => void) | null>(null);
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
     const startImport = () => {
@@ -52,7 +63,7 @@ export function PlanBar({
     };
 
     return (
-        <div className="planbar">
+        <div ref={bar} className="planbar" data-tier={tier}>
             <DraftInput className="planbar-name" aria-label={m.planBar.nameLabel} value={name} onCommit={(text) => actions.rename(text)} />
             <Select
                 className="planbar-locale"
@@ -83,7 +94,19 @@ export function PlanBar({
                         <span className="visually-hidden">{m.planBar.warning}: </span>
                     </>
                 )}
-                {m.planBar.size(cards, links, records)}
+                {tier === "full" ? (
+                    sizeText
+                ) : (
+                    <>
+                        {/* The sentence stays for screen readers; sighted users get icons, each with its words as tooltip. */}
+                        <span className="visually-hidden">{sizeText}</span>
+                        <span className="planbar-counts" aria-hidden="true">
+                            {tier === "compact" && <Count icon="cards" value={cards} title={m.planBar.cardCount(cards)} />}
+                            {tier === "compact" && <Count icon="link" value={links} title={m.planBar.linkCount(links)} />}
+                            <Count icon="records" value={records} title={m.planBar.recordCount(records)} />
+                        </span>
+                    </>
+                )}
             </span>
             {/* A dot keeps the numbers beside it readable at any width; the words stay for screen readers and the tooltip. */}
             {unsaved && (
@@ -104,17 +127,55 @@ export function PlanBar({
                 </p>
             )}
             <div className="planbar-actions">
-                <button type="button" className="btn" onClick={() => void library.getState().saveCurrent()}>
-                    {m.planBar.save}
+                <button
+                    type="button"
+                    className="btn"
+                    aria-label={tier === "minimal" ? m.planBar.save : undefined}
+                    title={tier === "minimal" ? m.planBar.save : undefined}
+                    onClick={() => void library.getState().saveCurrent()}
+                >
+                    {tier !== "full" && <Icon name="save" size={14} />}
+                    {tier !== "minimal" && m.planBar.save}
                 </button>
-                <button type="button" className="btn" onClick={startImport}>
-                    {m.planBar.import}
-                </button>
-                <DeriveDialog derive={derive} details={details} catalog={catalog} unsaved={unsaved} />
-                <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
-                    {m.planBar.export}
-                </button>
+                {tier === "full" ? (
+                    <>
+                        <button type="button" className="btn" onClick={startImport}>
+                            {m.planBar.import}
+                        </button>
+                        <button type="button" className="btn" onClick={() => showDerive.current?.()}>
+                            {m.derive.open}
+                        </button>
+                        <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
+                            {m.planBar.export}
+                        </button>
+                    </>
+                ) : (
+                    <MenuButton
+                        label={m.planBar.file}
+                        className="btn planbar-file"
+                        align="end"
+                        items={[
+                            { id: "import", label: m.planBar.import, onSelect: startImport },
+                            { id: "derive", label: m.derive.open, onSelect: () => showDerive.current?.() },
+                            { id: "export", label: m.planBar.export, onSelect: () => void actions.exportCollection() },
+                            { id: "size", label: sizeText, note: true, separated: true },
+                        ]}
+                    >
+                        {tier === "compact" ? (
+                            <>
+                                <Icon name="file" size={14} />
+                                {m.planBar.file}
+                                <span className="menu-chevron">
+                                    <Icon name="chevron" size={12} />
+                                </span>
+                            </>
+                        ) : (
+                            <Icon name="more" size={16} />
+                        )}
+                    </MenuButton>
+                )}
             </div>
+            <DeriveDialog derive={derive} details={details} catalog={catalog} unsaved={unsaved} showRef={showDerive} />
             <dialog
                 ref={dialog}
                 className="confirm"
@@ -148,5 +209,15 @@ export function PlanBar({
                 </div>
             </dialog>
         </div>
+    );
+}
+
+/** One plan number as an icon and the value; the icon's words are the tooltip. */
+function Count({ icon, value, title }: { icon: "cards" | "link" | "records"; value: number; title: string }) {
+    return (
+        <span className="planbar-count" title={title}>
+            <Icon name={icon} size={14} />
+            {value}
+        </span>
     );
 }

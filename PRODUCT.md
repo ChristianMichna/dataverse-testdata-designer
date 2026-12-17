@@ -32,7 +32,8 @@ standard entities. Plans are portable collection files, like Postman collections
 ## Operating Context
 
 Runs as a PPTB tool inside the PPTB desktop app and the PPTB VS Code extension, next to the code editor and the D365
-web client. Uses the host's Dataverse connection; developers switch between DEV, TEST and UAT connections often.
+web client. In the extension the window can be as small as 960 × 640, so the tool stays fully usable down to about 700px of width: the side areas turn
+into rails that open over the canvas, the plan bar and the dock tabs compact (see `DESIGN.md`, "Narrow windows"). Uses the host's Dataverse connection; developers switch between DEV, TEST and UAT connections often.
 Cleanup happens later through D365 system bulk-delete jobs that match the run prefix. From the cleanup tab the tool can also create such a job, or delete the records of the last run, but only after a confirmation that names the environment.
 
 ## Capabilities and Constraints
@@ -69,4 +70,4 @@ may be used. The demo environment in `src/adapters/fake/fixtures/` is the only s
 ## Accessibility & Inclusion
 
 WCAG 2.2 AA for text contrast in every theme (checked by tests, placeholders included), full keyboard operation including the canvas (one tab stop per list or tab bar with arrow keys, F6 between the areas, Enter on a card opens it in the inspector),
-visible focus, respects reduced motion and the host's light or dark mode.
+visible focus, respects reduced motion and the host's light or dark mode. Narrow windows lose no function: rails and drawers keep their names, `aria-expanded`, shortcuts and focus return, and a layout saved in a wide window is never overwritten by a narrow one.

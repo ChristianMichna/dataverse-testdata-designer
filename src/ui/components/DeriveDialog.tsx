@@ -38,10 +38,12 @@ interface DeriveDialogProps {
     catalog: readonly TableSummary[];
     /** The plan on the canvas has changes that are not saved; the plan from the record replaces it. */
     unsaved: boolean;
+    /** Filled with the function that opens the dialog, so the plan bar can put the button wherever it has room (or in a menu). */
+    showRef: { current: (() => void) | null };
 }
 
-/** The button "From a record" and its dialog: which table, which column and value find the record, and whether to copy its parents. */
-export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialogProps) {
+/** The dialog behind "From a record" (the button belongs to the plan bar): which table, which column and value find the record, and whether to copy its parents. */
+export function DeriveDialog({ derive, details, catalog, unsaved, showRef }: DeriveDialogProps) {
     const m = useMessages().derive;
     const dialog = useRef<HTMLDialogElement>(null);
     const cancel = useRef<HTMLButtonElement>(null);
@@ -86,6 +88,12 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
         dialog.current?.showModal();
         cancel.current?.focus();
     };
+    useEffect(() => {
+        showRef.current = show;
+        return () => {
+            showRef.current = null;
+        };
+    });
     // A table not picked (or picked again) has no columns; the list of the last table is not shown for it.
     const columns = table !== "" && loaded.table === table ? loaded.columns : [];
     const picked = columns.find((c) => c.logicalName === column);
@@ -96,9 +104,6 @@ export function DeriveDialog({ derive, details, catalog, unsaved }: DeriveDialog
 
     return (
         <>
-            <button type="button" className="btn" onClick={show}>
-                {m.open}
-            </button>
             <dialog ref={dialog} className="confirm derive" aria-labelledby="derive-title" onClose={() => setOpen(false)}>
                 {open && (
                     <>

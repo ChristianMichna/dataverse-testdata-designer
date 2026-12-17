@@ -69,8 +69,8 @@
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: 56px minmax(0, 1fr);
 
-        /* Below this width the plan bar would be cut off; only then the shell scrolls, never because of wide content. */
-        min-width: 820px;
+        /* Below this width the header would be cut off; only then the shell scrolls, never because of wide content. */
+        min-width: 640px;
         overflow: auto;
         background: var(--bg);
         color: var(--ink);
@@ -240,6 +240,42 @@
         padding-top: 10px;
         background: var(--surface);
         border-right: 1px solid var(--line);
+    }
+
+    /*
+     * A narrow window: the explorer opens as a flyout beside its rail and over the canvas, plan bar and dock (the rail stays).
+     * Hard edge towards the canvas and the card's hard shadow, like the cards; the one place besides the cards and dialogs.
+     * While a table is dragged out of it, it steps aside (invisible, not hit) so the canvas under it takes the drop.
+     */
+    .explorer.flyout {
+        grid-column: 1 / 4;
+        grid-row: 1 / -1;
+        justify-self: start;
+        z-index: 20;
+        width: min(var(--explorer-flyout-width, 240px), calc(100% - var(--rail-width) - 80px));
+        margin-left: var(--rail-width);
+        border-right: 1px solid var(--ink);
+        box-shadow: 3px 0 0 var(--line);
+        animation: overlay-in-left 120ms ease-out;
+
+        &.dragging {
+            opacity: 0;
+            pointer-events: none;
+        }
+    }
+
+    @keyframes overlay-in-left {
+        from {
+            transform: translateX(-12px);
+            opacity: 0;
+        }
+    }
+
+    @keyframes overlay-in-right {
+        from {
+            transform: translateX(12px);
+            opacity: 0;
+        }
     }
 
     .explorer-title {
@@ -640,6 +676,59 @@
         font-weight: 600;
     }
 
+    .planbar-counts {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .planbar-count {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+    }
+
+    /* Less room: one row that never wraps. The name gives way first (down to a readable width); numbers, Save and File keep their size. */
+    .planbar[data-tier="compact"],
+    .planbar[data-tier="minimal"] {
+        flex-wrap: nowrap;
+        gap: 4px 6px;
+        padding-inline: 8px;
+
+        & .planbar-name {
+            flex: 1 1 120px;
+            min-width: 88px;
+        }
+
+        & .planbar-scale input {
+            width: 52px;
+        }
+
+        & .planbar-actions {
+            gap: 4px;
+        }
+
+        & .btn {
+            padding: 0 8px;
+            gap: 6px;
+        }
+    }
+
+    /* The dot sat close to the words of the sentence; with icons it needs no overlap. */
+    .planbar:not([data-tier="full"]) .planbar-unsaved {
+        margin-left: 0;
+    }
+
+    .planbar[data-tier="minimal"] .planbar-actions .btn {
+        padding: 0 6px;
+    }
+
+    .planbar-file .menu-chevron {
+        display: inline-grid;
+        transform: rotate(90deg);
+    }
+
     .planbar-message {
         overflow: hidden;
         color: var(--accent-text);
@@ -826,6 +915,73 @@
             background: var(--accent-tint);
             color: var(--accent-text);
         }
+    }
+
+    /* A button's menu of commands (File, more tabs): drawn like the dropdown, with the card's hard shadow. */
+    .menu {
+        position: fixed;
+        z-index: 100;
+        overflow-y: auto;
+        width: max-content;
+        min-width: 160px;
+        max-width: min(360px, calc(100vw - 16px));
+        margin: 0;
+        padding: 2px 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: var(--shadow-card);
+        font-size: 12px;
+        list-style: none;
+    }
+
+    .menu-row.separated {
+        margin-top: 2px;
+        padding-top: 2px;
+        border-top: 1px solid var(--line-2);
+    }
+
+    .menu-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        width: 100%;
+        min-height: 28px;
+        padding: 5px 12px;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        box-shadow: inset 2px 0 0 transparent;
+
+        &:hover,
+        &:focus-visible {
+            background: var(--accent-tint);
+            color: var(--accent-text);
+            box-shadow: inset 2px 0 0 var(--accent);
+            outline: none;
+        }
+
+        &[aria-disabled="true"] {
+            color: var(--muted);
+            font-family: var(--font-mono);
+            cursor: default;
+            box-shadow: none;
+
+            &:hover {
+                background: transparent;
+                color: var(--muted);
+            }
+        }
+    }
+
+    .menu-detail {
+        color: var(--muted);
+        font-family: var(--font-mono);
     }
 
     /* The compact input of the inspector and the columns tab; each use only sets its width. */
@@ -1040,8 +1196,50 @@
 
     .inspector-rail {
         display: flex;
-        justify-content: center;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
         padding-top: 10px;
+        overflow: hidden;
+    }
+
+    /* The rail of a narrow window names the card the drawer shows, turned on its side. */
+    .rail-title {
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow: hidden;
+        writing-mode: vertical-rl;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+
+        & b {
+            color: var(--ink);
+            font-weight: 600;
+            text-transform: none;
+            letter-spacing: 0;
+        }
+    }
+
+    /* The button of an open flyout or drawer is lit, so the rail says what is open. */
+    .explorer-rail .icon-btn[aria-expanded="true"],
+    .inspector-rail .icon-btn[aria-expanded="true"] {
+        background: var(--accent-tint);
+        color: var(--accent-text);
+    }
+
+    /*
+     * A narrow window: the inspector opens as a drawer over the right edge of the canvas only, so the plan bar and the dock
+     * stay usable. Hard edge towards the canvas and the card's hard shadow (see DESIGN.md, Elevation).
+     */
+    .inspector.drawer {
+        grid-column: 3;
+        grid-row: 2;
+        justify-self: end;
+        z-index: 20;
+        width: min(var(--drawer-width, 316px), 100%);
+        border-left: 1px solid var(--ink);
+        box-shadow: -3px 0 0 var(--line);
+        animation: overlay-in-right 120ms ease-out;
     }
 
     .inspector-head {
@@ -1372,13 +1570,55 @@
         min-width: 0;
         padding: 0 8px;
         border-bottom: 1px solid var(--line);
+    }
 
-        /* Seven tabs are wider than a narrow main column: they scroll sideways and leave the toggle in view. */
+    /* The tabs and, when some do not fit, the "more" menu; the selected tab always stays in the row (see fitTabs). */
+    .dock-tabs {
+        position: relative;
+        display: flex;
+
+        /*
+         * It asks for the width all tabs need (set from the measured copy), the context name beside it shrinks first (its factor
+         * is 1000). The shrink factor must be a real 1: with a near-zero one the row never gives way, so the measured room stays
+         * the full natural width, every tab counts as fitting and the "more" menu never appears. jsdom has no layout and cannot
+         * see this; checked in headless Chromium at 960 to 640px, English and German, with and without a selected card.
+         */
+        flex: 1 1 var(--dock-tabs-natural, 0px);
+        min-width: 0;
+
         & [role="tablist"] {
             display: flex;
+            flex: 0 1 auto;
             min-width: 0;
-            overflow-x: auto;
-            scrollbar-width: none;
+            overflow: hidden;
+        }
+    }
+
+    /* An invisible copy of the row in natural widths, measured to decide what fits. */
+    .dock-sizer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        display: flex;
+        width: max-content;
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .dock-more {
+        gap: 4px;
+
+        & .count {
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+
+        &.alert,
+        &.alert .count {
+            color: var(--accent-text);
+            font-weight: 600;
         }
     }
 
@@ -1421,13 +1661,16 @@
     }
 
     .dock-context {
+        /* Gives way to the tabs: a shrink factor far above the tabs' one makes it shrink first, down to a few letters. */
+        flex: 0 1000 auto;
+        max-width: 140px;
+        min-width: 40px;
         margin-left: auto;
         align-self: center;
         padding: 0 8px;
         font-size: 12px;
         font-weight: 600;
         white-space: nowrap;
-        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
     }

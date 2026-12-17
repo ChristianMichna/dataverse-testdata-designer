@@ -19,6 +19,26 @@ const TARGETS: Record<FocusArea, readonly string[]> = {
     dock: ['[role="tab"][tabindex="0"]', "button"],
 };
 
+/**
+ * What an area can do when focus is asked for or leaves it. In a narrow window the explorer and the inspector live behind
+ * a rail and open over the canvas: reaching them opens them, and moving on closes them again.
+ */
+interface AreaHooks {
+    open?: () => void;
+    close?: () => void;
+}
+// Module-level on purpose: the areas are found in the document (`data-area`), which belongs to one window, so only one App
+// instance per document is supported. A second one would take the hooks of the first (and remove them again when it unmounts).
+const hooks = new Map<FocusArea, AreaHooks>();
+
+/** Registers what to do for an area; the returned function removes it again. */
+export function registerArea(area: FocusArea, areaHooks: AreaHooks): () => void {
+    hooks.set(area, areaHooks);
+    return () => {
+        if (hooks.get(area) === areaHooks) hooks.delete(area);
+    };
+}
+
 function rootOf(area: FocusArea): HTMLElement | null {
     return [...document.querySelectorAll<HTMLElement>(`[data-area="${area}"]`)].find((el) => !el.hidden) ?? null;
 }
@@ -36,6 +56,7 @@ function targetOf(area: FocusArea): HTMLElement | null {
 
 /** Moves the keyboard focus into an area; false when it has nothing to focus (for example a hidden one). */
 export function focusArea(area: FocusArea): boolean {
+    hooks.get(area)?.open?.();
     const target = targetOf(area);
     if (!target) return false;
     target.focus();
@@ -55,6 +76,9 @@ export function cycleArea(direction: 1 | -1) {
     const from = current === null ? (direction === 1 ? -1 : ORDER.length) : ORDER.indexOf(current);
     for (let step = 1; step <= ORDER.length; step++) {
         const area = ORDER[(((from + direction * step) % ORDER.length) + ORDER.length) % ORDER.length];
-        if (area && focusArea(area)) return;
+        if (!area || !focusArea(area)) continue;
+        // A drawer or flyout the focus just left has done its job.
+        if (current !== null && current !== area) hooks.get(current)?.close?.();
+        return;
     }
 }
