@@ -1,6 +1,7 @@
 /**
  * How many requests the tool sends and how many are in flight at once, against the fake environment
- * through the governor. These numbers are the budget: a change that raises them has to say why.
+ * through the governor. These numbers are a budget, not a specification: a change that raises them has to say why,
+ * and one that lowers them updates them.
  */
 import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";

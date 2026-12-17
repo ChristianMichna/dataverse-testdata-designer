@@ -14,18 +14,11 @@
  */
 import type { DataverseClient, DataverseWriter } from "./ports";
 
-export interface GovernorOptions {
-    maxReads?: number;
-    maxWrites?: number;
-    /** Attempts per request, the first one included. */
-    maxAttempts?: number;
-    /** The first back-off; it doubles with every attempt. */
-    baseDelayMs?: number;
-    maxDelayMs?: number;
-    now?: () => number;
-    sleep?: (ms: number) => Promise<void>;
-    /** Back-offs are between half and the full time; 1 always gives the full time. */
-    random?: () => number;
+/** What the governor needs from the outside world, so tests run on a virtual clock. `random()` is in [0, 1). */
+export interface GovernorClock {
+    now: () => number;
+    sleep: (ms: number) => Promise<void>;
+    random: () => number;
 }
 
 export interface Governor {
@@ -33,6 +26,12 @@ export interface Governor {
     writer(writer: DataverseWriter): DataverseWriter;
 }
 
+const MAX_READS = 8;
+const MAX_WRITES = 4;
+/** Attempts per request, the first one included. */
+const MAX_ATTEMPTS = 6;
+/** The first back-off; it doubles with every attempt, so the longest one is 16 s. */
+const BASE_DELAY_MS = 1000;
 /** Retry-After above this is capped: Dataverse's windows are five minutes long. */
 const MAX_RETRY_AFTER_MS = 5 * 60_000;
 /** Answers without a throttle that allow one more write at a time. */
@@ -46,9 +45,11 @@ const UNAVAILABLE_MESSAGE = /\b50[234]\b|service unavailable/i;
 
 type Fault = "throttle" | "unavailable" | "other";
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
 function statusOf(error: unknown): number | undefined {
-    const e = error as { status?: unknown; statusCode?: unknown; response?: { status?: unknown } } | null;
-    const status = e?.status ?? e?.statusCode ?? e?.response?.status;
+    if (!isRecord(error)) return undefined;
+    const status = error.status ?? error.statusCode ?? (isRecord(error.response) ? error.response.status : undefined);
     return typeof status === "number" ? status : undefined;
 }
 
@@ -60,19 +61,21 @@ function classify(error: unknown): Fault {
     return status === 502 || status === 503 || status === 504 ? "unavailable" : "other";
 }
 
-/** The Retry-After header in milliseconds, wherever the host puts it; undefined when the answer has none. */
+/** A header of a `Headers` object or of a plain object, whatever the case of its name. */
+function header(headers: unknown, name: string): unknown {
+    if (headers instanceof Headers) return headers.get(name);
+    if (!isRecord(headers)) return undefined;
+    const key = Object.keys(headers).find((candidate) => candidate.toLowerCase() === name);
+    return key === undefined ? undefined : headers[key];
+}
+
+/** The Retry-After header in milliseconds, where the host puts it (`retryAfter` or `headers`, also under `response`); undefined when absent or 0. */
 function retryAfterMs(error: unknown): number | undefined {
-    const e = error as { retryAfter?: unknown; headers?: unknown; response?: { headers?: unknown } } | null;
-    const headers = e?.headers ?? e?.response?.headers;
-    let raw: unknown = e?.retryAfter;
-    if (raw === undefined && headers && typeof (headers as { get?: unknown }).get === "function")
-        raw = (headers as { get(name: string): unknown }).get("retry-after");
-    else if (raw === undefined && headers && typeof headers === "object") {
-        const key = Object.keys(headers).find((name) => name.toLowerCase() === "retry-after");
-        raw = key && (headers as Record<string, unknown>)[key];
-    }
+    if (!isRecord(error)) return undefined;
+    const headers = error.headers ?? (isRecord(error.response) ? error.response.headers : undefined);
+    const raw = error.retryAfter ?? header(headers, "retry-after");
     const seconds = typeof raw === "number" ? raw : typeof raw === "string" ? Number.parseFloat(raw) : Number.NaN;
-    return Number.isFinite(seconds) && seconds >= 0 ? Math.min(MAX_RETRY_AFTER_MS, seconds * 1000) : undefined;
+    return seconds > 0 ? Math.min(MAX_RETRY_AFTER_MS, seconds * 1000) : undefined;
 }
 
 /** Lets a limited number of requests run at once; the limit can change while requests wait. */
@@ -119,19 +122,9 @@ class Gate {
     }
 }
 
-export function createGovernor(options: GovernorOptions = {}): Governor {
-    const {
-        maxReads = 8,
-        maxWrites = 4,
-        maxAttempts = 6,
-        baseDelayMs = 1000,
-        maxDelayMs = 60_000,
-        now = Date.now,
-        sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-        random = Math.random,
-    } = options;
-    const reads = new Gate(maxReads);
-    const writes = new Gate(maxWrites);
+export function createGovernor({ now, sleep, random }: GovernorClock): Governor {
+    const reads = new Gate(MAX_READS);
+    const writes = new Gate(MAX_WRITES);
     let pausedUntil = 0;
     /** Counts the waves of throttling, so a wave of simultaneous 429s halves the limits once. */
     let wave = 0;
@@ -152,10 +145,9 @@ export function createGovernor(options: GovernorOptions = {}): Governor {
                 return answer;
             } catch (error) {
                 const fault = classify(error);
-                if (!retryable.has(fault) || attempt >= maxAttempts) throw error;
-                const nominal = Math.min(maxDelayMs, baseDelayMs * 2 ** (attempt - 1));
-                const delay = retryAfterMs(error) ?? nominal * (0.5 + 0.5 * random());
-                pausedUntil = Math.max(pausedUntil, now() + delay);
+                if (!retryable.has(fault) || attempt >= MAX_ATTEMPTS) throw error;
+                const backOff = BASE_DELAY_MS * 2 ** (attempt - 1) * (0.5 + 0.5 * random());
+                pausedUntil = Math.max(pausedUntil, now() + (retryAfterMs(error) ?? backOff));
                 if (fault === "throttle" && startedInWave === wave) {
                     wave++;
                     reads.halve();
@@ -176,6 +168,7 @@ export function createGovernor(options: GovernorOptions = {}): Governor {
             const inFlight = new Map<string, Promise<unknown>>();
             return {
                 getEnvironment: () => client.getEnvironment(),
+                // A caller that asks while an equal request is in flight gets that answer: not for a read that must see a write made after it started.
                 getJson(url) {
                     const known = inFlight.get(url);
                     if (known) return known;

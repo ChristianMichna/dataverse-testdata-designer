@@ -7,9 +7,32 @@ import { createGovernor } from "../../src/core/governor";
 import { httpError, simulatedClient, simulatedWriter, virtualClock } from "../support/simulatedHost";
 
 /** A governor on the virtual clock; with random() = 1 the back-off is exactly its nominal length. */
-function governor(options: Parameters<typeof createGovernor>[0] = {}) {
+function governor() {
     const clock = virtualClock();
-    return { clock, governor: createGovernor({ now: clock.now, sleep: clock.sleep, random: () => 1, baseDelayMs: 1000, ...options }) };
+    return { clock, governor: createGovernor({ now: clock.now, sleep: clock.sleep, random: () => 1 }) };
+}
+
+/**
+ * A governor whose waits last until the test ends them, so requests asked for during a wait can be seen
+ * to wait. Ending a wait moves the clock to the end of the longest wait that has started.
+ */
+function heldGovernor() {
+    let time = 0;
+    const waiting: Array<() => void> = [];
+    const governor = createGovernor({
+        now: () => time,
+        random: () => 1,
+        sleep: (ms) => {
+            const until = time + ms;
+            return new Promise<void>((resolve) =>
+                waiting.push(() => {
+                    time = Math.max(time, until);
+                    resolve();
+                }),
+            );
+        },
+    });
+    return { governor, waiting, endWaits: () => waiting.splice(0).forEach((end) => end()) };
 }
 
 const urls = (count: number) => Array.from({ length: count }, (_, i) => `contacts?$top=${String(i)}`);
@@ -44,6 +67,17 @@ describe("reads", () => {
     });
 });
 
+describe("a failed read", () => {
+    it("is asked for again by a later caller", async () => {
+        const { clock, governor: g } = governor();
+        const { client, stats } = simulatedClient(clock, (call) => (call === 1 ? httpError(404) : undefined));
+        const governed = g.client(client);
+        await expect(governed.getJson("missing")).rejects.toThrow();
+        await expect(governed.getJson("missing")).resolves.toBeDefined();
+        expect(stats.calls).toBe(2);
+    });
+});
+
 describe("throttling", () => {
     const throttled = (retryAfter?: number) => httpError(429, { retryAfter });
 
@@ -55,11 +89,19 @@ describe("throttling", () => {
         expect(clock.sleeps).toEqual([1000, 2000, 4000]);
     });
 
-    it("waits as long as Retry-After says", async () => {
+    it.each([
+        ["a retryAfter property in seconds", Object.assign(httpError(429), { retryAfter: 7 }), 7000],
+        ["a header of a plain object, in any case", Object.assign(httpError(429), { headers: { "Retry-After": "7" } }), 7000],
+        ["a Headers object", Object.assign(httpError(429), { headers: new Headers({ "Retry-After": "7" }) }), 7000],
+        ["the headers of a response object", Object.assign(httpError(429), { response: { headers: { "retry-after": "7" } } }), 7000],
+        ["a Retry-After over five minutes, which is capped", httpError(429, { retryAfter: 3600 }), 300_000],
+        ["a Retry-After of 0, which falls back to the back-off", httpError(429, { retryAfter: 0 }), 1000],
+        ["a header that is not a number", Object.assign(httpError(429), { headers: { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" } }), 1000],
+    ])("waits as told by %s", async (_name, error, expected) => {
         const { clock, governor: g } = governor();
-        const { client } = simulatedClient(clock, (call) => (call === 1 ? throttled(7) : undefined));
+        const { client } = simulatedClient(clock, (call) => (call === 1 ? error : undefined));
         await g.client(client).getJson("accounts");
-        expect(clock.sleeps).toEqual([7000]);
+        expect(clock.sleeps).toEqual([expected]);
     });
 
     it.each([
@@ -101,43 +143,38 @@ describe("throttling", () => {
         expect(stats.arrivals.filter((t) => t > 0).every((t) => t >= 5000)).toBe(true);
     });
 
-    it("holds back a read that is asked for while a throttled write waits", async () => {
-        // A clock that stands still until the test lets the waiting requests go on.
-        let time = 0;
-        const waiting: Array<() => void> = [];
-        const g = createGovernor({
-            now: () => time,
-            random: () => 1,
-            sleep: (ms) => {
-                const until = time + ms;
-                return new Promise<void>((resolve) =>
-                    waiting.push(() => {
-                        time = Math.max(time, until);
-                        resolve();
-                    }),
-                );
-            },
-        });
+    it.each([
+        ["a throttled write holds back a read", "write"],
+        ["a throttled read holds back a write", "read"],
+    ] as const)("%s", async (_name, throttledKind) => {
+        const { governor: g, waiting, endWaits } = heldGovernor();
         const clock = virtualClock();
-        const { writer } = simulatedWriter(clock, (call) => (call === 1 ? httpError(429, { retryAfter: 5 }) : undefined));
-        const { client, stats } = simulatedClient(clock);
-        const write = g.writer(writer).create("contact", {});
+        const throttleFirst = (call: number) => (call === 1 ? httpError(429, { retryAfter: 5 }) : undefined);
+        const reads = simulatedClient(clock, throttledKind === "read" ? throttleFirst : undefined);
+        const writes = simulatedWriter(clock, throttledKind === "write" ? throttleFirst : undefined);
+        const first = throttledKind === "write" ? g.writer(writes.writer).create("contact", {}) : g.client(reads.client).getJson("accounts");
         await vi.waitFor(() => expect(waiting).toHaveLength(1));
-        const read = g.client(client).getJson("accounts");
+        const second = throttledKind === "write" ? g.client(reads.client).getJson("accounts") : g.writer(writes.writer).create("contact", {});
         await vi.waitFor(() => expect(waiting).toHaveLength(2));
-        expect(stats.calls).toBe(0);
-        while (waiting.length > 0) waiting.shift()?.();
-        await Promise.all([write, read]);
-        expect(stats.calls).toBe(1);
+        const secondStats = throttledKind === "write" ? reads.stats : writes.stats;
+        expect(secondStats.calls).toBe(0);
+        endWaits();
+        await Promise.all([first, second]);
+        expect(secondStats.calls).toBe(1);
     });
 
-    it("sends a read again after a 503, a write not", async () => {
+    it.each([
+        ["a 502", httpError(502)],
+        ["a 503", httpError(503)],
+        ["a 504", httpError(504)],
+        ["a message without a status", new Error("Service Unavailable")],
+    ])("sends a read again after %s, a write not", async (_name, error) => {
         const { clock, governor: g } = governor();
-        const read = simulatedClient(clock, (call) => (call === 1 ? httpError(503) : undefined));
+        const read = simulatedClient(clock, (call) => (call === 1 ? error : undefined));
         await g.client(read.client).getJson("accounts");
         expect(read.stats.calls).toBe(2);
-        const write = simulatedWriter(clock, () => httpError(503));
-        await expect(g.writer(write.writer).create("contact", {})).rejects.toThrow("503");
+        const write = simulatedWriter(clock, () => error);
+        await expect(g.writer(write.writer).create("contact", {})).rejects.toThrow();
         expect(write.stats.calls).toBe(1);
     });
 });
@@ -178,6 +215,19 @@ describe("writes", () => {
         stats.maxInFlight = 0;
         await Promise.all(Array.from({ length: 200 }, () => governed.create("contact", {})));
         expect(stats.maxInFlight).toBe(4);
+    });
+
+    it("halves the reads in flight after a throttle and gives them back", async () => {
+        const { clock, governor: g } = governor();
+        const { client, stats } = simulatedClient(clock, (call) => (call <= 8 ? httpError(429, { retryAfter: 1 }) : undefined));
+        const governed = g.client(client);
+        await Promise.all(urls(8).map((url) => governed.getJson(url)));
+        stats.maxInFlight = 0;
+        await Promise.all(urls(10).map((url) => governed.getJson(`later-${url}`)));
+        expect(stats.maxInFlight).toBe(4);
+        stats.maxInFlight = 0;
+        await Promise.all(urls(200).map((url) => governed.getJson(`last-${url}`)));
+        expect(stats.maxInFlight).toBe(8);
     });
 
     it("also governs updates and actions", async () => {
