@@ -57,14 +57,17 @@ function classify(error: unknown): Fault {
     const status = statusOf(error);
     const message = error instanceof Error ? error.message : String(error);
     if (status === 429 || SERVICE_PROTECTION_CODE.test(message)) return "throttle";
-    if (status === undefined) return THROTTLE_MESSAGE.test(message) ? "throttle" : UNAVAILABLE_MESSAGE.test(message) ? "unavailable" : "other";
+    if (status === undefined) {
+        if (THROTTLE_MESSAGE.test(message)) return "throttle";
+        return UNAVAILABLE_MESSAGE.test(message) ? "unavailable" : "other";
+    }
     return status === 502 || status === 503 || status === 504 ? "unavailable" : "other";
 }
 
-/** A header of a `Headers` object or of a plain object, whatever the case of its name. */
+/** A header of a `Headers`-like object (with `get`) or of a plain object, whatever the case of its name. */
 function header(headers: unknown, name: string): unknown {
-    if (headers instanceof Headers) return headers.get(name);
     if (!isRecord(headers)) return undefined;
+    if (typeof headers.get === "function") return (headers.get as (name: string) => unknown)(name);
     const key = Object.keys(headers).find((candidate) => candidate.toLowerCase() === name);
     return key === undefined ? undefined : headers[key];
 }
@@ -145,7 +148,8 @@ export function createGovernor({ now, sleep, random }: GovernorClock): Governor 
                 return answer;
             } catch (error) {
                 const fault = classify(error);
-                if (!retryable.has(fault) || attempt >= MAX_ATTEMPTS) throw error;
+                if (!retryable.has(fault)) throw error;
+                // Even a request that gives up slows the others down.
                 const backOff = BASE_DELAY_MS * 2 ** (attempt - 1) * (0.5 + 0.5 * random());
                 pausedUntil = Math.max(pausedUntil, now() + (retryAfterMs(error) ?? backOff));
                 if (fault === "throttle" && startedInWave === wave) {
@@ -153,6 +157,7 @@ export function createGovernor({ now, sleep, random }: GovernorClock): Governor 
                     reads.halve();
                     writes.halve();
                 }
+                if (attempt >= MAX_ATTEMPTS) throw error;
             } finally {
                 gate.release();
             }
