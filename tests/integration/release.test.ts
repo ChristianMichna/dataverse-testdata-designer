@@ -66,6 +66,13 @@ describe("Packaging the tool for a private marketplace", () => {
         expect(files.some((file) => file.includes("secret") || file.includes(".env") || file.includes("src/"))).toBe(false);
     });
 
+    it("refuses to package a project without the ToolBox config, which would silently drop the AI contract", () => {
+        const root = fakeBuiltTool("0.2.0");
+        rmSync(join(root, "pptb.config.json"));
+
+        expect(() => createPackage({ root, outDir: join(root, "release") })).toThrow(/pptb\.config\.json/);
+    });
+
     it("refuses to package a tool that was not built", () => {
         const root = fakeBuiltTool("0.2.0");
         rmSync(join(root, "dist"), { recursive: true });

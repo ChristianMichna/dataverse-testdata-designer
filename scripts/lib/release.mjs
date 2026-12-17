@@ -18,7 +18,8 @@ import { join } from "node:path";
  */
 
 /** What the ToolBox needs in the archive root. Everything else of the project stays out. */
-const PACKAGED = ["package.json", "pptb.config.json", "dist", "LICENSE", "README.md"];
+const REQUIRED = ["package.json", "pptb.config.json", "dist"];
+const OPTIONAL = ["LICENSE", "README.md"];
 
 /**
  * @param {string} root
@@ -74,11 +75,14 @@ export function registryFor(manifest) {
  */
 export function createPackage({ root, outDir }) {
     if (!existsSync(join(root, "dist", "index.html"))) throw new Error("dist/index.html is missing. Run `npm run build` first.");
+    for (const entry of REQUIRED) {
+        if (!existsSync(join(root, entry))) throw new Error(`${entry} is missing; the package would not work in the ToolBox.`);
+    }
     const manifest = readManifest(root);
 
     const staging = mkdtempSync(join(tmpdir(), "tdg-package-"));
     try {
-        for (const entry of PACKAGED) {
+        for (const entry of [...REQUIRED, ...OPTIONAL]) {
             if (existsSync(join(root, entry))) cpSync(join(root, entry), join(staging, entry), { recursive: true });
         }
         mkdirSync(outDir, { recursive: true });

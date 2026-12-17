@@ -65,7 +65,8 @@ marketplace and without a review by the ToolBox team. Releases of this repositor
    Tools Marketplace; updates appear as an update badge.
 
 The VS Code extension of the ToolBox only knows the public marketplace; the private source works in the desktop app.
-The files are readable by anyone who knows the URLs, because the ToolBox cannot sign in to a private source in v1.
+The repository must be public: the ToolBox cannot sign in to a private source in v1, so the files are readable by anyone who knows the URLs.
+Before the first release exists, `registry.json` on `main` already lists a download that is not there yet; add the source only after the release is out.
 
 To publish a new version: raise `version` in `package.json`, run `npm run package` (builds, writes the archive to
 `release/` and updates `registry.json`), commit and merge both, then push the tag `v<version>`. The release workflow
