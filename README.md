@@ -54,7 +54,7 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 
 - **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
   solution, changes no schema and writes no configuration.
-- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas and whether the table list and the bottom area are collapsed, the collections you saved with Save or Ctrl+S (up to 200; the whole plan, including fixed field values and patterns you typed, never metadata or tokens) and the log of your last 20 runs
+- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas and whether the table list and the bottom area are collapsed, the collections you saved with Save or Ctrl+S (up to 200; the whole plan, including fixed field values and patterns you typed, never metadata or tokens) and the log of your last 20 runs, and a copy of the table list and of the up to 40 tables you opened last (names, types and options per environment and language, no records), which shows at once next time and is replaced by what Dataverse answers
   (run id, time, environment, the ids and names of the records each run created and error messages, which can quote values; never other column values or tokens).
   The tab "Recent runs" shows it.
 - **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
