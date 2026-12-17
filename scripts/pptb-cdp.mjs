@@ -5,7 +5,7 @@
 //   node scripts/pptb-cdp.mjs targets     list the windows and tool frames PPTB exposes
 //   node scripts/pptb-cdp.mjs snapshot [locator]  accessibility tree of the tool (roles and visible text); a Playwright
 //                                         locator such as "role=banner" or "role=region[name=Dock]" narrows it
-//   node scripts/pptb-cdp.mjs shot [file] screenshot the window that shows the tool (default pptb-shot.png)
+//   node scripts/pptb-cdp.mjs shot [file] screenshot the window that shows the tool (default reports/pptb-shot.png)
 //
 // Scripts import { connectPptb, findToolFrame } from here. See "Checking in the real ToolBox" in README.md.
 import { spawn } from "node:child_process";
@@ -13,10 +13,14 @@ import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
 const port = Number(process.env.PPTB_CDP_PORT ?? 9222);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PPTB_CDP_PORT must be a port number.");
 const toolTitle = "Dataverse Testdata Designer";
 const defaultExe = process.env.LOCALAPPDATA ? `${process.env.LOCALAPPDATA}\\Programs\\powerplatform-toolbox\\Power Platform Toolbox.exe` : undefined;
 
-/** Attaches to the PPTB that was started with the debug port. Never focuses or raises a window. */
+/**
+ * Attaches to the PPTB that was started with the debug port. Never focuses or raises a window.
+ * @returns {Promise<import("playwright-core").Browser>}
+ */
 export function connectPptb() {
     return chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 });
 }
@@ -37,14 +41,19 @@ export async function findToolFrame(browser, title = toolTitle) {
     return undefined;
 }
 
-function launch() {
+async function launch() {
     const exe = process.env.PPTB_EXE ?? defaultExe;
     if (!exe) throw new Error("Set PPTB_EXE to the Power Platform Toolbox executable.");
-    // Chromium only listens on the loopback address, so the port is reachable from this machine only.
-    spawn(exe, [`--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"], {
+    // Chromium listens on the loopback address by default, so the port is reachable from this machine only.
+    const child = spawn(exe, [`--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"], {
         detached: true,
         stdio: "ignore",
-    }).unref();
+    });
+    await new Promise((resolve, reject) => {
+        child.once("error", reject);
+        child.once("spawn", resolve);
+    });
+    child.unref();
     console.log(`Started PPTB with debug port ${port}. Anything on this machine can drive it until you close it.`);
 }
 
@@ -55,15 +64,18 @@ function shorten(/** @type {string} */ text) {
 
 async function targets() {
     const browser = await connectPptb();
-    for (const context of browser.contexts()) {
-        for (const page of context.pages()) {
-            console.log(`page  ${JSON.stringify(shorten(await page.title()))}  ${shorten(page.url())}`);
-            for (const frame of page.frames().slice(1)) {
-                console.log(`  frame  ${JSON.stringify(shorten(await frame.title().catch(() => "")))}  ${shorten(frame.url())}`);
+    try {
+        for (const context of browser.contexts()) {
+            for (const page of context.pages()) {
+                console.log(`page  ${JSON.stringify(shorten(await page.title()))}  ${shorten(page.url())}`);
+                for (const frame of page.frames().slice(1)) {
+                    console.log(`  frame  ${JSON.stringify(shorten(await frame.title().catch(() => "")))}  ${shorten(frame.url())}`);
+                }
             }
         }
+    } finally {
+        await browser.close();
     }
-    await browser.close();
 }
 
 async function withTool(/** @type {(frame: import("playwright-core").Frame) => Promise<void>} */ use) {
@@ -78,10 +90,7 @@ async function withTool(/** @type {(frame: import("playwright-core").Frame) => P
 }
 
 const commands = {
-    launch: () => {
-        launch();
-        return Promise.resolve();
-    },
+    launch,
     targets,
     snapshot: () =>
         withTool(async (frame) => {
@@ -89,7 +98,7 @@ const commands = {
         }),
     shot: () =>
         withTool(async (frame) => {
-            const path = process.argv[3] ?? "pptb-shot.png";
+            const path = process.argv[3] ?? "reports/pptb-shot.png";
             await frame.page().screenshot({ path });
             console.log(`Saved ${path}`);
         }),
@@ -103,7 +112,7 @@ function fail(error) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const name = process.argv[2] ?? "";
-    if (!(name in commands)) {
+    if (!Object.hasOwn(commands, name)) {
         console.error(`Usage: node scripts/pptb-cdp.mjs <${Object.keys(commands).join("|")}>`);
         process.exit(2);
     }
