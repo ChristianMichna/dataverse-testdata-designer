@@ -18,7 +18,9 @@ interface FakeRecord {
 }
 
 interface FakeRequest {
-    method: "create" | "update" | "delete" | "execute" | "associate";
+    method: "create" | "update" | "delete" | "execute" | "associate" | "createMany" | "updateMany";
+    /** For createMany and updateMany: how many records the request holds. */
+    size?: number;
     /** For actions the message name, e.g. WinOpportunity. */
     name?: string;
     table: string;
@@ -28,6 +30,8 @@ interface FakeRequest {
 }
 
 export interface FakeDataverseWriter extends DataverseWriter {
+    createMany(table: string, records: Json[], headers?: RequestHeaders): Promise<string[]>;
+    updateMany(table: string, records: Json[], headers?: RequestHeaders): Promise<void>;
     /** The links made so far, in order; a rejected one is not in the list. */
     readonly associations: AssociationRequest[];
     /** The bulk-delete jobs created so far (the fake does not run them): the name and, per table, what the name must begin with. */
@@ -36,7 +40,11 @@ export interface FakeDataverseWriter extends DataverseWriter {
     readonly records: Map<string, FakeRecord>;
     /** Every request in the order it arrived, rejected ones included. */
     readonly requests: FakeRequest[];
-    /** Rejects the next request of this kind on the table with the message, like a plug-in or a lock would. */
+    /**
+     * Rejects the next request of this kind on the table with the message, like a plug-in or a lock would. A planted
+     * failure of kind "create" also hits a createMany: that batch is rejected as a whole and the failure is repeated
+     * once for the first record of it when that is sent alone. "createMany" and "updateMany" reject only the batch.
+     */
     failNext(table: string, message: string, method?: FakeRequest["method"]): void;
     /** Keeps every create waiting until the returned release function is called, like a slow environment. */
     hold(): () => void;
@@ -151,6 +159,10 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             throw new Error(`${String(reason)} is not a valid status code for state code ${String(state)} on ${table}.`);
     }
 
+    /** Records Dataverse rejects once when sent alone, by body: what a planted failure of a batch turns into, so sending the records one by one finds the bad one. */
+    // Keyed by the body, so only that exact record fails; the entry goes when it has failed once. Meant for one planted failure per test.
+    const rejected = new Map<string, string>();
+
     function takeFailure(method: FakeRequest["method"], table: string) {
         const failure = failures.findIndex((f) => f.table === table && f.method === method);
         if (failure >= 0) throw new Error(failures.splice(failure, 1)[0]?.message);
@@ -167,6 +179,34 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         checkCaller(headers);
         takeFailure(method, table);
         checkValues(table, values);
+    }
+
+    /** Checks the values of a record to create and returns its state. */
+    function checkNew(table: string, values: Json): number {
+        checkValues(table, values);
+        const state = typeof values.statecode === "number" ? values.statecode : INITIAL_STATE;
+        checkStatus(table, state, values.statuscode);
+        return state;
+    }
+
+    function insert(table: string, values: Json): string {
+        const state = checkNew(table, values);
+        const id = `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
+        records.set(id, { table, values, state, reason: typeof values.statuscode === "number" ? values.statuscode : defaultReason(table, state) });
+        return id;
+    }
+
+    /** The record after an update, or an error when Dataverse would reject it. Nothing is stored. */
+    function changed(table: string, id: string, values: Json): FakeRecord {
+        const record = existing(table, id);
+        const state = typeof values.statecode === "number" ? values.statecode : record.state;
+        if (state !== record.state && MESSAGE_ONLY_STATES[table]?.includes(state))
+            throw new Error(`The state ${String(state)} of ${table} can only be set by its message.`);
+        checkStatus(table, state, values.statuscode);
+        // A new state without a reason gets the state's default reason, as in Dataverse.
+        const reason = typeof values.statuscode === "number" ? values.statuscode : state === record.state ? record.reason : defaultReason(table, state);
+        checkTransition(table, record.reason, reason);
+        return { ...record, values: { ...record.values, ...values }, state, reason };
     }
 
     function existing(table: string, id: unknown) {
@@ -248,11 +288,27 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         async create(table, values, headers) {
             await held;
             receive("create", table, values, headers);
-            const state = typeof values.statecode === "number" ? values.statecode : INITIAL_STATE;
-            checkStatus(table, state, values.statuscode);
-            const id = `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
-            records.set(id, { table, values, state, reason: typeof values.statuscode === "number" ? values.statuscode : defaultReason(table, state) });
-            return id;
+            const message = rejected.get(JSON.stringify(values));
+            if (message !== undefined) {
+                rejected.delete(JSON.stringify(values));
+                throw new Error(message);
+            }
+            return insert(table, values);
+        },
+        async createMany(table, bodies, headers) {
+            await held;
+            requests.push({ method: "createMany", table, values: {}, size: bodies.length, ...(headers ? { headers } : {}) });
+            try {
+                takeFailure("createMany", table);
+                // A failure planted for creates hits one record of the batch: the first.
+                takeFailure("create", table);
+            } catch (error) {
+                rejected.set(JSON.stringify(bodies[0]), (error as Error).message);
+                throw error;
+            }
+            // One transaction: every record is checked before any is created.
+            for (const values of bodies) checkNew(table, values);
+            return bodies.map((values) => insert(table, values));
         },
         async associate(link) {
             await Promise.resolve();
@@ -299,15 +355,19 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         async update(table, id, values, headers) {
             await Promise.resolve();
             receive("update", table, values, headers);
-            const record = existing(table, id);
-            const state = typeof values.statecode === "number" ? values.statecode : record.state;
-            if (state !== record.state && MESSAGE_ONLY_STATES[table]?.includes(state))
-                throw new Error(`The state ${String(state)} of ${table} can only be set by its message.`);
-            checkStatus(table, state, values.statuscode);
-            // A new state without a reason gets the state's default reason, as in Dataverse.
-            const reason = typeof values.statuscode === "number" ? values.statuscode : state === record.state ? record.reason : defaultReason(table, state);
-            checkTransition(table, record.reason, reason);
-            records.set(id, { ...record, values: { ...record.values, ...values }, state, reason });
+            records.set(id, changed(table, id, values));
+        },
+        async updateMany(table, bodies, headers) {
+            await Promise.resolve();
+            requests.push({ method: "updateMany", table, values: {}, size: bodies.length, ...(headers ? { headers } : {}) });
+            takeFailure("updateMany", table);
+            const idColumn = env.entityDefinitions.find((t) => t.LogicalName === table)?.PrimaryIdAttribute;
+            if (typeof idColumn !== "string") throw new Error(`Could not find an entity with LogicalName '${table}'.`);
+            const updates = bodies.map(({ [idColumn]: id, ...values }) => {
+                checkValues(table, values);
+                return [String(id), changed(table, String(id), values)] as const;
+            });
+            for (const [id, record] of updates) records.set(id, record);
         },
     };
 }

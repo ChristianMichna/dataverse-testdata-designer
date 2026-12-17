@@ -254,7 +254,8 @@ describe("run", () => {
 
     it("aborts a running run: the requests in flight finish, no new ones start", async () => {
         const { user, writer, startButton, addContacts } = await setup();
-        await addContacts(8);
+        // 1000 records go in ten requests, four at a time: the four in flight finish, the other six never start.
+        await addContacts(1000);
         const release = writer.hold();
         await user.click(startButton());
         await user.click(screen.getByRole("button", { name: "Anlegen" }));
@@ -262,8 +263,7 @@ describe("run", () => {
         release();
 
         expect(await screen.findByText("Abgebrochen")).toBeTruthy();
-        expect(writer.records.size).toBeGreaterThan(0);
-        expect(writer.records.size).toBeLessThan(8);
-        expect(screen.getByRole("status").textContent).toBe(`${String(writer.records.size)} von 8 angelegt`);
+        expect(writer.records.size).toBe(400);
+        expect(screen.getByRole("status").textContent).toBe("400 von 1000 angelegt");
     });
 });

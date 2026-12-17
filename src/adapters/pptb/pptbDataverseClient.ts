@@ -4,7 +4,7 @@
  * which is exactly what the core builds. Works in the PPTB desktop app and the PPTB
  * VS Code extension alike.
  */
-import type { DataverseClient, DataverseWriter, EnvironmentInfo } from "../../core/ports";
+import type { DataverseClient, DataverseWriter, EnvironmentInfo, RequestHeaders } from "../../core/ports";
 
 type DataverseHost = Pick<DataverseAPI.API, "queryData">;
 type ToolboxHost = { connections: Pick<ToolBoxAPI.ConnectionsAPI, "getActiveConnection"> };
@@ -22,8 +22,20 @@ export function createPptbDataverseClient(dataverse: DataverseHost, toolbox: Too
     };
 }
 
-/** DataverseWriter on the host's create, update, associate and execute. */
-export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "create" | "update" | "delete" | "execute" | "associate">): DataverseWriter {
+type WriterHost = Pick<DataverseAPI.API, "create" | "update" | "delete" | "execute" | "associate"> &
+    Partial<Pick<DataverseAPI.API, "createMultiple" | "updateMultiple">>;
+
+/**
+ * DataverseWriter on the host's create, update, delete, associate and execute, which both PPTB hosts offer. A host that also has
+ * createMultiple and updateMultiple gets the writer's createMany and updateMany; without them a run sends single requests.
+ */
+export function createPptbDataverseWriter(dataverse: WriterHost): DataverseWriter {
+    // The host wants the type of each record named; the table's logical name is the type's name.
+    const typed = (table: string, records: Array<Record<string, unknown>>) =>
+        records.map((record) => ({ "@odata.type": `Microsoft.Dynamics.CRM.${table}`, ...record }));
+    // Bound, because a host object may rely on `this`.
+    const createMultiple = dataverse.createMultiple?.bind(dataverse);
+    const updateMultiple = dataverse.updateMultiple?.bind(dataverse);
     return {
         async create(table, record, headers) {
             return (await (headers ? dataverse.create(table, record, undefined, { ...headers }) : dataverse.create(table, record))).id;
@@ -43,6 +55,14 @@ export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "cre
             const request = { operationName: name, operationType: "action", entityName: bound?.table, entityId: bound?.id, parameters } as const;
             await (headers ? dataverse.execute(request, undefined, { ...headers }) : dataverse.execute(request));
         },
+        ...(createMultiple && {
+            createMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                headers ? createMultiple(table, typed(table, records), undefined, { ...headers }) : createMultiple(table, typed(table, records)),
+        }),
+        ...(updateMultiple && {
+            updateMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                headers ? updateMultiple(table, typed(table, records), undefined, { ...headers }) : updateMultiple(table, typed(table, records)),
+        }),
     };
 }
 

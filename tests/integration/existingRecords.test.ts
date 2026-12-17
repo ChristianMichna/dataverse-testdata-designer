@@ -154,8 +154,9 @@ describe("running a plan with an existing record", () => {
     it("binds the new records to the record it finds and creates only the other cards", async () => {
         const { result, writer } = await run(quotes());
         expect(result).toMatchObject({ created: 3, failed: 0, skipped: 0 });
-        expect([...writer.requests].map((r) => r.table)).toEqual(["quote", "quote", "quote"]);
-        const bound = writer.requests.map((r) => r.values["pricelevelid@odata.bind"]);
+        // Only the quotes are created, all in one request.
+        expect(writer.requests.map((r) => [r.method, r.table, r.size])).toEqual([["createMany", "quote", 3]]);
+        const bound = [...writer.records.values()].map((r) => r.values["pricelevelid@odata.bind"]);
         expect(new Set(bound).size).toBe(1);
         expect(String(bound[0])).toMatch(/^\/pricelevels\(00000000-0000-4000-8000-0000000000a1\)$/);
     });

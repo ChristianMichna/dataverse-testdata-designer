@@ -1,15 +1,22 @@
 /**
  * Runs a plan against Dataverse. The records come from previewRun, so a run creates exactly
  * what the data preview shows. Records are created level by level, parents first; within a
- * level a few requests run side by side. A record whose parent failed is skipped, and an
- * abort stops new requests while the ones in flight finish.
+ * level the records of one table go together, up to 100 to a request on a host that can (see
+ * batching), a few requests side by side. A record whose parent failed is skipped. Events come
+ * per group, once the group and its status steps are done, so progress advances in steps of up to 100.
+ *
+ * An abort stops new requests while the ones in flight finish. A group that was started is reported
+ * completely: its records that were not sent are failed with a message saying so. Groups that were
+ * never started report nothing, so after an abort created + failed + skipped is less than the plan's total.
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
 import { associationPairs, buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanAssociation, type PlanNode, type Scenario } from "../plan";
+import { messageOf } from "../errors";
 import type { DataverseClient, DataverseWriter, RequestHeaders } from "../ports";
+import { BATCH_SIZE, batchOrSingles, inGroups, inParallel, PARALLEL_REQUESTS, type GivenUp, type Outcome } from "./batching";
+import { moveToStatus } from "./moveToStatus";
 import { resolveExistingRecords } from "./existing";
-import { statusSteps } from "./statusSteps";
 
 interface RecordRef {
     nodeId: string;
@@ -58,9 +65,6 @@ export interface RunOptions {
     onEvent?: (event: RunEvent) => void;
 }
 
-/** Requests in flight at once: fast enough for test data, gentle on the service protection limits. The governor lowers it while Dataverse throttles. */
-const PARALLEL_REQUESTS = 4;
-
 /** Failed links after which the rest of an association is not tried: a host that cannot link at all would otherwise fail every pair. */
 const MAX_LINK_FAILURES = 10;
 
@@ -68,15 +72,6 @@ const MAX_LINK_FAILURES = 10;
 const SUBJECT_LENGTH = 200;
 
 const keyOf = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
-
-/** Runs `work` for the items with at most `limit` running at once, and starts none once the signal is aborted. */
-async function inParallel<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>, signal?: AbortSignal) {
-    let next = 0;
-    const worker = async () => {
-        while (next < items.length && !signal?.aborted) await work(items[next++] as T);
-    };
-    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-}
 
 /**
  * A value as the Web API expects it. Columns with the DateOnly behaviour are Edm.Date ("2026-12-16");
@@ -99,8 +94,6 @@ function webApiValues(values: PreviewRecord["values"], detail: TableDetail): Rec
         ]),
     );
 }
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export async function executeRun(
     scenario: Scenario,
@@ -138,31 +131,80 @@ export async function executeRun(
         return out;
     }
 
-    async function createRecord(record: PreviewRecord): Promise<RunEvent> {
+    const givenUp: GivenUp = new Set();
+    const { createMany } = writer;
+
+    /** A record ready to be sent: the body of its create request, and the status steps to run after it. */
+    interface Item {
+        record: PreviewRecord;
+        node: PlanNode;
+        detail: TableDetail;
+        ref: RecordRef;
+        body: Record<string, unknown>;
+    }
+
+    /** The item for a record, or the event that ends it before anything is sent (a parent failed, or no way to bind it). */
+    function prepare(record: PreviewRecord): { item: Item } | { event: RunEvent } {
         // previewRun only returns records of cards whose node and metadata exist.
         const node = nodes.get(record.nodeId) as PlanNode;
         const detail = tables[node.table] as TableDetail;
         const prefix = prefixColumn(detail);
         const ref = { nodeId: record.nodeId, number: record.number, name: prefix ? String(record.values[prefix]) : null };
-        let id: string | undefined;
         try {
             const links = bindings(node, record);
-            if (!links) return { ...ref, outcome: "skipped" };
+            if (!links) return { event: { ...ref, outcome: "skipped" } };
             const status = node.status;
             const statusOnCreate = status?.state === INITIAL_STATE ? { statuscode: status.reason } : {};
-            id = await writer.create(node.table, { ...webApiValues(record.values, detail), ...links, ...statusOnCreate }, options.headers);
-            ids.set(keyOf(ref), id);
-            if (status && status.state !== INITIAL_STATE) {
-                const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
-                for (const step of statusSteps({ detail, id, status, subject })) {
-                    if (step.kind === "update") await writer.update(node.table, id, step.values, options.headers);
-                    else await writer.execute(step.action, options.headers);
-                }
-            }
-            return { ...ref, outcome: "created", id };
+            return { item: { record, node, detail, ref, body: { ...webApiValues(record.values, detail), ...links, ...statusOnCreate } } };
         } catch (error) {
-            return { ...ref, outcome: "failed", id, message: messageOf(error) };
+            return { event: { ...ref, outcome: "failed", message: messageOf(error) } };
         }
+    }
+
+    /** Creates records of one table together, moves them to their status, and tells what happened to each, in the order of `records`. */
+    async function createGroup(table: string, records: PreviewRecord[]): Promise<RunEvent[]> {
+        const prepared = records.map(prepare);
+        const items = prepared.flatMap((p) => ("item" in p ? [p.item] : []));
+        const outcomes = await batchOrSingles(items, {
+            key: `create:${table}`,
+            givenUp,
+            signal: options.signal,
+            batch:
+                createMany &&
+                ((group) =>
+                    createMany(
+                        table,
+                        group.map((i) => i.body),
+                        options.headers,
+                    )),
+            single: (item) => writer.create(table, item.body, options.headers),
+        });
+        const created: Array<{ item: Item; id: string }> = [];
+        const outcomeOf = new Map<Item, Outcome<string>>();
+        items.forEach((item, i) => {
+            const outcome = outcomes[i] as Outcome<string>;
+            outcomeOf.set(item, outcome);
+            if (!outcome.ok) return;
+            ids.set(keyOf(item.ref), outcome.value);
+            created.push({ item, id: outcome.value });
+        });
+        const statusTargets = created.flatMap(({ item, id }) => {
+            const { detail, node, record } = item;
+            if (!node.status || node.status.state === INITIAL_STATE) return [];
+            const prefix = prefixColumn(detail);
+            const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
+            return [{ detail, id, status: node.status, subject }];
+        });
+        const statusFailures = await moveToStatus(writer, givenUp, statusTargets, { signal: options.signal, headers: options.headers });
+        return prepared.map((p): RunEvent => {
+            if ("event" in p) return p.event;
+            const outcome = outcomeOf.get(p.item) as Outcome<string>;
+            if (!outcome.ok) return { ...p.item.ref, outcome: "failed", message: outcome.message };
+            const message = statusFailures.get(outcome.value);
+            return message === undefined
+                ? { ...p.item.ref, outcome: "created", id: outcome.value }
+                : { ...p.item.ref, outcome: "failed", id: outcome.value, message };
+        });
     }
 
     const levelOf = new Map(buildPlan(scenario).flatMap((level, index) => level.map((step) => [step.nodeId, index] as const)));
@@ -170,13 +212,23 @@ export async function executeRun(
     for (const record of records) (levels[levelOf.get(record.nodeId) ?? 0] ??= []).push(record);
 
     for (const level of levels) {
+        // Records of one table go together, at most BATCH_SIZE to a request (one to a request on a host without batches).
+        const byTable = new Map<string, PreviewRecord[]>();
+        for (const record of level) {
+            const table = (nodes.get(record.nodeId) as PlanNode).table;
+            const group = byTable.get(table) ?? [];
+            group.push(record);
+            byTable.set(table, group);
+        }
+        const groups = [...byTable].flatMap(([table, group]) => inGroups(group, createMany ? BATCH_SIZE : 1).map((records) => ({ table, records })));
         await inParallel(
-            level,
+            groups,
             PARALLEL_REQUESTS,
-            async (record) => {
-                const event = await createRecord(record);
-                result[event.outcome]++;
-                options.onEvent?.(event);
+            async ({ table, records }) => {
+                for (const event of await createGroup(table, records)) {
+                    result[event.outcome]++;
+                    options.onEvent?.(event);
+                }
             },
             options.signal,
         );
