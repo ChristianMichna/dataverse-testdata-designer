@@ -52,6 +52,25 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 - **Network and data:** all requests go through the ToolBox host's Dataverse connection. The tool has no backend,
   sends no telemetry, calls no external endpoints and never reads or stores access tokens. Fonts are bundled.
 
+## Share it with your team (private marketplace)
+
+The ToolBox desktop app can read a private marketplace source, so a team installs the tool without the public
+marketplace and without a review by the ToolBox team. Releases of this repository work as that source:
+
+1. Each release is a GitHub release with the archive `dataverse-testdata-designer-<version>.tar.gz`. Versions below 1.0.0
+   are marked as pre-release.
+2. [`registry.json`](registry.json) in this repository lists the current version and links the archive.
+3. Everyone in the team adds the source once in the ToolBox: Settings, Marketplace, Add private source, URL
+   `https://raw.githubusercontent.com/ChristianMichna/dataverse-testdata-designer/main/registry.json`. Then the tool shows up in the
+   Tools Marketplace; updates appear as an update badge.
+
+The VS Code extension of the ToolBox only knows the public marketplace; the private source works in the desktop app.
+The files are readable by anyone who knows the URLs, because the ToolBox cannot sign in to a private source in v1.
+
+To publish a new version: raise `version` in `package.json`, run `npm run package` (builds, writes the archive to
+`release/` and updates `registry.json`), commit and merge both, then push the tag `v<version>`. The release workflow
+checks everything again, creates the GitHub release and attaches the archive.
+
 ## Development
 
 Requirements: Node.js 22.12 or newer.
