@@ -36,12 +36,55 @@ export interface ExistingRecord {
     value: string | number | boolean | null;
 }
 
+/** What a "faker" setting can produce; the generator maps each to a kind of fake text. */
+export const FAKER_CATEGORIES = [
+    "firstName",
+    "lastName",
+    "fullName",
+    "company",
+    "jobTitle",
+    "city",
+    "street",
+    "zipCode",
+    "country",
+    "email",
+    "phone",
+    "url",
+    "word",
+    "sentence",
+] as const;
+export type FakerCategory = (typeof FAKER_CATEGORIES)[number];
+export const isFakerCategory = (value: unknown): value is FakerCategory => FAKER_CATEGORIES.includes(value as FakerCategory);
+
+/** A value a column can be given directly. */
+export type FixedValue = string | number | boolean;
+
+/** One entry of a "list" setting; an entry with weight 3 is picked three times as often as one with weight 1. */
+export interface ListItem {
+    value: FixedValue;
+    weight: number;
+}
+
 /**
- * A fixed value, a text pattern where {n} becomes the record's number within the card, or "generated":
- * the column is on the card and the generator picks the value. Only columns with a setting (and the
+ * How the values of one column are made for the records of a card. Only columns with a setting (and the
  * required ones) are written to a record.
+ *  - fixed: the same value for every record.
+ *  - pattern: text where {n} becomes the record's number within the card and {lookup.column} the value
+ *    of that column on the parent record the lookup points to, e.g. "Anfrage {n} von {kunde.lastname}".
+ *  - list: one of several values, by weight.
+ *  - sequence: start, start + step, start + 2 * step, … (number columns).
+ *  - range: a random number or date between two ends, both included (number and date columns).
+ *  - faker: a kind of fake text (text columns).
+ *  - generated: the column is on the card and the generator picks the value.
  */
-export type FieldSetting = { kind: "fixed"; value: string | number | boolean } | { kind: "pattern"; pattern: string } | { kind: "generated" };
+export type FieldSetting =
+    | { kind: "fixed"; value: FixedValue }
+    | { kind: "pattern"; pattern: string }
+    | { kind: "list"; items: ListItem[] }
+    | { kind: "sequence"; start: number; step: number }
+    | { kind: "range"; min: string | number; max: string | number }
+    | { kind: "faker"; category: FakerCategory }
+    | { kind: "generated" };
 
 /** statecode and statuscode; the reason must belong to the state. */
 export interface TargetStatus {

@@ -80,6 +80,16 @@ describe("existing record on a card", () => {
         expect((await exported())[0]).toMatchObject({ count: 1, existing: { column: "name", value: "Standardpreisliste" } });
     });
 
+    it("searches for the text as typed, even when it looks like a list or a function", async () => {
+        const { user, add, exported } = await setup();
+        await add("Price List");
+        const inspector = await editCard(user, "Price List");
+        await user.click(within(inspector).getByRole("checkbox", { name: "Vorhandenen Datensatz verwenden" }));
+        await pick(user, within(inspector).getByRole("combobox", { name: "Suchen nach" }), "Name (name)");
+        await user.type(within(inspector).getByLabelText("Wert für Name"), "Standard | Euro{Enter}");
+        expect((await exported())[0]).toMatchObject({ existing: { column: "name", value: "Standard | Euro" } });
+    });
+
     it("says what is missing while the card does not name a record yet", async () => {
         const { user, add } = await setup();
         await add("Price List");

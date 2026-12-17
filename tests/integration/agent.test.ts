@@ -34,6 +34,51 @@ const requestPlan = {
     ],
 };
 
+describe("other ways to fill a column in a plan from an AI", () => {
+    const inquiries = (fields: unknown) => ({
+        nodes: [
+            { table: "contact", count: 2, fields: { lastname: "Meier" } },
+            { table: "new_anfrage", count: 4, fields },
+        ],
+        edges: [{ from: "n2", column: "new_kundeid", to: "n1", mode: "assign" }],
+    });
+
+    it("reads a list of values as a pick by chance, and previews values from the list", async () => {
+        const plan = planOf(inquiries({ new_kanal: [{ value: 100000001, weight: 3 }, 100000003] }));
+        expect(plan.nodes[1]?.fields.new_kanal).toEqual({
+            kind: "list",
+            items: [
+                { value: 100000001, weight: 3 },
+                { value: 100000003, weight: 1 },
+            ],
+        });
+        const check = await checkPlan(client, plan, { seed: 1, now });
+        expect(check.problems).toEqual([]);
+        expect(check.preview.filter((p) => p.node === "n2").every((p) => [100000001, 100000003].includes(p.values.new_kanal as number))).toBe(true);
+    });
+
+    it("reads the full form of a sequence, a range and fake data, and a value of the parent in a pattern", async () => {
+        const plan = planOf(
+            inquiries({
+                new_name: { pattern: "{new_kundeid.lastname}-{n}" },
+                new_volumen: { kind: "sequence", start: 1000, step: 500 },
+                new_wahrscheinlichkeit: { kind: "range", min: 10, max: 20 },
+                new_eingang: { kind: "range", min: "today-7d", max: "today" },
+            }),
+        );
+        const check = await checkPlan(client, plan, { seed: 1, now, previewPerCard: 4 });
+        expect(check.problems).toEqual([]);
+        const inquiryRows = check.preview.filter((p) => p.node === "n2");
+        expect(inquiryRows.map((p) => p.values.new_volumen)).toEqual([1000, 1500, 2000, 2500]);
+        expect(inquiryRows.map((p) => String(p.values.new_name).replace(/^TDG-[A-Z0-9]+-/, ""))).toEqual(["Meier-1", "Meier-2", "Meier-3", "Meier-4"]);
+    });
+
+    it("says which setting is wrong in words an AI can act on", async () => {
+        const check = await checkPlan(client, planOf(inquiries({ new_name: { pattern: "{new_vermittlerid.lastname}" } })), { seed: 1, now });
+        expect(check.problems.map((p) => p.message)).toEqual([containing("not bound on this card")]);
+    });
+});
+
 describe("existing records in a plan from an AI", () => {
     const quotes = (name: string) => ({
         nodes: [
