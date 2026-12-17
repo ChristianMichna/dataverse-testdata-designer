@@ -104,6 +104,15 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         }
     }
 
+    /** A multi-select column is Edm.String: the values of its options, separated by commas, each at most once. */
+    function checkMultiSelect(attribute: Json, value: unknown) {
+        const options = (attribute.OptionSet as { Options: Array<{ Value: number }> }).Options.map((o) => String(o.Value));
+        const parts = typeof value === "string" ? value.split(",") : [];
+        if (parts.length === 0 || new Set(parts).size !== parts.length || !parts.every((p) => options.includes(p))) {
+            throw new Error(`The value '${String(value)}' is not valid for the multi-select column '${String(attribute.LogicalName)}'.`);
+        }
+    }
+
     function checkValues(table: string, values: Json) {
         const known = new Map(attributes(table).map((a) => [a.LogicalName, a]));
         for (const [key, value] of Object.entries(values)) {
@@ -114,6 +123,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             const attribute = known.get(key);
             if (!attribute) throw new Error(`Invalid property '${key}' was found in entity 'Microsoft.Dynamics.CRM.${table}'.`);
             if (attribute.AttributeType === "DateTime") checkDate(attribute, value);
+            if (String(attribute["@odata.type"]).endsWith(".MultiSelectPicklistAttributeMetadata")) checkMultiSelect(attribute, value);
         }
     }
 

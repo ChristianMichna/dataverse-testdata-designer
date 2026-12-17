@@ -43,6 +43,7 @@ export function editableKind(column: ColumnInfo): EditableKind | null {
 /**
  * True for the columns an existing record can be found by: text, number, yes/no and choice columns (no dates, long text,
  * lookups or multi-select). The column need not take a value on create: a user is found by the full name, which cannot be written.
+ * The metadata does not say whether a read-only column can be filtered; if it cannot, the run reports the failed lookup.
  */
 export function canFindBy(column: ColumnInfo): boolean {
     const kind = valueKind(column);
@@ -169,9 +170,14 @@ function fitsFixed(column: ColumnInfo, kind: EditableKind | null, value: FixedVa
     }
 }
 
-/** Each value once, each one of the column's options: "100000000,100000002", or one option as a number. */
+/** The option values a multi-select value lists: "100000000,100000002", or one option given as a number. */
+export function splitOptionValues(value: FixedValue): string[] {
+    return typeof value === "number" ? [String(value)] : typeof value === "string" ? value.split(",") : [];
+}
+
+/** Each value once, each one of the column's options. */
 function fitsOptionSet(options: readonly { value: number }[], value: FixedValue): boolean {
-    const parts = typeof value === "number" ? [String(value)] : typeof value === "string" ? value.split(",") : [];
+    const parts = splitOptionValues(value);
     return parts.length > 0 && new Set(parts).size === parts.length && parts.every((p) => options.some((o) => String(o.value) === p));
 }
 

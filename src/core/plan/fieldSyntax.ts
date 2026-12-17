@@ -15,7 +15,7 @@
  * commits when its text changed, so showing such a value and leaving the box does not rewrite it.
  */
 import type { ChoiceOption, ColumnInfo } from "../metadata";
-import { editableKind, patternReferences, PATTERN_NUMBER } from "./fields";
+import { editableKind, patternReferences, PATTERN_NUMBER, splitOptionValues } from "./fields";
 import { isFakerCategory, type FieldSetting, type FixedValue } from "./model";
 
 const FUNCTION = /^(seq|range|faker)\((.*)\)$/s;
@@ -81,8 +81,9 @@ export function parseSetting(column: ColumnInfo, text: string): FieldSetting | n
 
 /** The labels of the options a value lists, joined with "; "; a value that is no option is shown as it is. */
 export function optionLabels(options: readonly ChoiceOption[], value: FixedValue): string {
-    const parts = String(value).split(",");
-    return parts.map((p) => options.find((o) => String(o.value) === p)?.label ?? p).join("; ");
+    return splitOptionValues(value)
+        .map((p) => options.find((o) => String(o.value) === p)?.label ?? p)
+        .join("; ");
 }
 
 /** The text that shows a setting in the value box; `parseSetting` reads it back for everything the box can type. */

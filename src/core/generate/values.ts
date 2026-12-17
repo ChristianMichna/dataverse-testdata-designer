@@ -135,12 +135,15 @@ function numberValue(column: ColumnInfo, random: Random): number | undefined {
     return Math.min(Math.max(value, min), max);
 }
 
-/** A non-empty set of the options, each one with the chance of a coin toss, as the comma-separated values Dataverse takes. */
+/** The chance that a generated multi-select value contains a given option. */
+const OPTION_CHANCE = 0.5;
+
+/** A non-empty set of the options as the comma-separated values Dataverse takes; undefined when the column has no options. */
 function someOptions(options: readonly { value: number }[], random: Random): string | undefined {
-    if (options.length === 0) return undefined;
-    const picked = options.filter(() => random.next() < 0.5);
-    const chosen = picked.length > 0 ? picked : [options[integerIn(random, 0, options.length - 1)]];
-    return chosen.map((o) => o?.value).join(",");
+    const picked = options.filter(() => random.next() < OPTION_CHANCE);
+    const fallback = options[integerIn(random, 0, options.length - 1)];
+    const chosen = picked.length > 0 || !fallback ? picked : [fallback];
+    return chosen.length > 0 ? chosen.map((o) => o.value).join(",") : undefined;
 }
 
 function dateValue(column: ColumnInfo, random: Random, now: Date): string | undefined {

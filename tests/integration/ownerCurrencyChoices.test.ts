@@ -75,6 +75,17 @@ describe("a multi-select column", () => {
         expect(fits("")).toBe(false);
     });
 
+    it("takes one option as a number from a file or an AI and writes it as the text Dataverse expects", async () => {
+        expect(fitsColumn(interessen, { kind: "fixed", value: 100000001 })).toBe(true);
+        let s = addNode(emptyScenario(), "new_anfrage", { x: 0, y: 0 }).scenario;
+        s = ok(setField(s, "n1", interessen, { kind: "fixed", value: 100000001 }));
+        expect(valuesOf(s, "new_interessen")).toEqual(["100000001"]);
+        const list = ok(setField(s, "n1", interessen, { kind: "list", items: [{ value: 100000002, weight: 1 }] }));
+        expect(valuesOf(list, "new_interessen")).toEqual(["100000002"]);
+        // The environment refuses a number, so what is written must be the text.
+        await expect(createFakeDataverseWriter().create("new_anfrage", { new_name: "x", new_interessen: 100000001 })).rejects.toThrow(/multi-select/);
+    });
+
     it("is generated as a non-empty set of options, the same for the same seed", () => {
         let s = setCount(addNode(emptyScenario(), "new_anfrage", { x: 0, y: 0 }).scenario, "n1", 40);
         s = ok(setField(s, "n1", interessen, { kind: "generated" }));
@@ -134,6 +145,17 @@ describe("the owner and the currency of a record", () => {
         const { result, writer } = await run(accountWith("transactioncurrency", "isocurrencycode", "EUR", "transactioncurrencyid"));
         expect(result).toMatchObject({ created: 1, failed: 0 });
         expect(writer.requests[0]?.values["transactioncurrencyid@odata.bind"]).toBe("/transactioncurrencies(00000000-0000-4000-8000-0000000000d1)");
+    });
+
+    it("is refused by the environment when the owner is not a user or a team, or a currency is not a currency", async () => {
+        const writer = createFakeDataverseWriter();
+        await expect(writer.create("account", { name: "x", "ownerid@odata.bind": "/accounts(00000000-0000-4000-8000-0000000000b1)" })).rejects.toThrow(
+            /user|systemuser/,
+        );
+        await expect(
+            writer.create("account", { name: "x", "transactioncurrencyid@odata.bind": "/systemusers(00000000-0000-4000-8000-0000000000b1)" }),
+        ).rejects.toThrow(/transactioncurrency/);
+        await expect(writer.create("account", { name: "x", "ownerid@odata.bind": "/systemusers(00000000-0000-4000-8000-0000000000b1)" })).resolves.toBeTruthy();
     });
 
     it("refuses a user that does not exist before it creates anything", async () => {

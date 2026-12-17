@@ -45,6 +45,24 @@ function noValueText(column: ColumnInfo, m: Messages["fieldValue"]): string {
     return "–";
 }
 
+/** What the value box of a column can take, said in words; kinds that only take plain values have none. */
+function hintFor(kind: ReturnType<typeof editableKind>, column: ColumnInfo, m: Messages["fieldValue"]): string | undefined {
+    switch (kind) {
+        case "number":
+            return m.numberHint;
+        case "choices":
+            return m.choicesHint(
+                optionsOf(column)
+                    .map((o) => o.label)
+                    .join("; "),
+            );
+        case "text":
+            return m.textHint;
+        default:
+            return undefined;
+    }
+}
+
 interface DateValueProps {
     dateOnly: boolean;
     /** True once the value is a calendar date, which the browser's date picker can show. */
@@ -104,17 +122,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
         else if (text === "") onChange(null);
         else fixed(kind === "number" && text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text);
     };
-    const hint = plain
-        ? undefined
-        : kind === "number"
-          ? m.numberHint
-          : kind === "choices"
-            ? m.choicesHint(
-                  optionsOf(column)
-                      .map((o) => o.label)
-                      .join("; "),
-              )
-            : m.textHint;
+    const hint = plain ? undefined : hintFor(kind, column, m);
     const hintId = useId();
 
     switch (kind) {
