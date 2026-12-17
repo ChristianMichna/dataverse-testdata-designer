@@ -7,7 +7,7 @@
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
 import { associationPairs, buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanAssociation, type PlanNode, type Scenario } from "../plan";
-import type { DataverseClient, DataverseWriter } from "../ports";
+import type { DataverseClient, DataverseWriter, RequestHeaders } from "../ports";
 import { resolveExistingRecords } from "./existing";
 import { statusSteps } from "./statusSteps";
 
@@ -50,6 +50,8 @@ export interface RunResult {
 export interface RunOptions {
     /** Looks up the records that cards for existing records stand for; without it such a plan cannot run. */
     client?: DataverseClient;
+    /** Sent with every create, update and action request of the run. */
+    headers?: RequestHeaders;
     seed: number;
     now: Date;
     signal?: AbortSignal;
@@ -148,13 +150,13 @@ export async function executeRun(
             if (!links) return { ...ref, outcome: "skipped" };
             const status = node.status;
             const statusOnCreate = status?.state === INITIAL_STATE ? { statuscode: status.reason } : {};
-            id = await writer.create(node.table, { ...webApiValues(record.values, detail), ...links, ...statusOnCreate });
+            id = await writer.create(node.table, { ...webApiValues(record.values, detail), ...links, ...statusOnCreate }, options.headers);
             ids.set(keyOf(ref), id);
             if (status && status.state !== INITIAL_STATE) {
                 const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
                 for (const step of statusSteps({ detail, id, status, subject })) {
-                    if (step.kind === "update") await writer.update(node.table, id, step.values);
-                    else await writer.execute(step.action);
+                    if (step.kind === "update") await writer.update(node.table, id, step.values, options.headers);
+                    else await writer.execute(step.action, options.headers);
                 }
             }
             return { ...ref, outcome: "created", id };

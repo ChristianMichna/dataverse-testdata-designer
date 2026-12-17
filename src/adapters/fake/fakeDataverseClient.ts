@@ -96,6 +96,10 @@ const OPTION_SET_PROPERTIES = new Set(["Name", "IsGlobal", "OptionSetType", "Opt
 const SOLUTION_PROPERTIES = new Set(["solutionid", "uniquename", "friendlyname", "ismanaged", "isvisible"]);
 const SOLUTION_COMPONENT_PROPERTIES = new Set(["solutioncomponentid", "objectid", "componenttype", "_solutionid_value"]);
 
+/** Plug-in steps and workflows, which the run's pre-flight reads to warn about automation on the tables it writes to. */
+const PLUGIN_STEP_PROPERTIES = new Set(["name", "stage", "mode", "ishidden", "statecode"]);
+const WORKFLOW_PROPERTIES = new Set(["name", "category", "statecode", "primaryentity", "clientdata"]);
+
 interface ParsedQuery {
     select: string[] | null;
     expand: Map<string, string[] | null>;
@@ -157,7 +161,7 @@ function splitTopLevel(value: string): string[] {
 }
 
 /** One condition: a column `eq` a boolean, a number, a GUID or a quoted text (quotes doubled inside), then `and` or the end. */
-const CONDITION_SOURCE = String.raw`(\w+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|'(?:[^']|'')*')(?: and |$)`;
+const CONDITION_SOURCE = String.raw`([\w/]+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|'(?:[^']|'')*')(?: and |$)`;
 
 /** Understands what the core sends: conditions on one column each, joined by `and` (read one by one, because a quoted text may contain " and ").  Text compares without regard to case, as Dataverse does. */
 function matchesFilter(row: Json, filter: string | null): boolean {
@@ -179,15 +183,25 @@ function matchesFilter(row: Json, filter: string | null): boolean {
 }
 
 /** An ordinary table: only $select and a simple $filter, rows returned with just the selected columns. */
-function ordinaryTable(rows: readonly Json[], allowed: ReadonlySet<string>, query: ParsedQuery): unknown {
-    if (query.expand.size) throw new FakeDataverseError(400, "Fake does not support $expand here.");
+function ordinaryTable(rows: readonly Json[], allowed: ReadonlySet<string>, query: ParsedQuery, expandable: ReadonlySet<string> = new Set()): unknown {
+    const unexpandable = [...query.expand.keys()].find((name) => !expandable.has(name));
+    if (unexpandable) throw new FakeDataverseError(400, `Fake does not support $expand=${unexpandable} here.`);
     const unknown = query.select?.find((k) => !allowed.has(k));
     if (unknown) throw new FakeDataverseError(400, `Could not find a property named '${unknown}'.`);
     return {
         value: rows
             .filter((row) => matchesFilter(row, query.filter))
             .slice(0, query.top ?? undefined)
-            .map((row) => Object.fromEntries((query.select ?? [...allowed]).filter((k) => k in row).map((k) => [k, row[k]]))),
+            .map((row) => ({
+                ...Object.fromEntries((query.select ?? [...allowed]).filter((k) => k in row).map((k) => [k, row[k]])),
+                // A single-valued navigation property: the related row, reduced to the selected columns.
+                ...Object.fromEntries(
+                    [...query.expand].map(([name, columns]) => [
+                        name,
+                        Object.fromEntries(Object.entries(row[name] as Json).filter(([k]) => !columns || columns.includes(k))),
+                    ]),
+                ),
+            })),
     };
 }
 
@@ -262,6 +276,8 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
         const query = parseQuery(queryString);
 
         if (path === "solutions") return ordinaryTable(env.solutions ?? [], SOLUTION_PROPERTIES, query);
+        if (path === "sdkmessageprocessingsteps") return ordinaryTable(env.pluginSteps ?? [], PLUGIN_STEP_PROPERTIES, query, new Set(["sdkmessageid"]));
+        if (path === "workflows") return ordinaryTable(env.workflows ?? [], WORKFLOW_PROPERTIES, query);
         if (path === "solutioncomponents") return ordinaryTable(env.solutionComponents ?? [], SOLUTION_COMPONENT_PROPERTIES, query);
         const existing = tables.find((t) => t.EntitySetName === path);
         if (existing) return recordsOf(String(existing.LogicalName), query);

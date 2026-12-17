@@ -350,6 +350,20 @@ export const de: Messages = {
         prefixCopyFailed: "Kopieren fehlgeschlagen",
         confirmTitle: "Datensätze anlegen?",
         confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${recordNoun(total)} angelegt.`],
+        automationWarning:
+            "An diesen Tabellen reagiert Automatisierung, wenn Datensätze angelegt oder geändert werden. Sie kann sie ändern, verlangsamen oder ablehnen:",
+        automationLine: (plugins, workflows, flows) =>
+            [
+                plugins > 0 ? `${plugins} ${plural(plugins, "Plug-in-Schritt", "Plug-in-Schritte")}` : "",
+                workflows > 0 ? `${workflows} ${plural(workflows, "Workflow", "Workflows")}` : "",
+                flows > 0 ? `${flows} ${plural(flows, "Cloud-Flow", "Cloud-Flows")}` : "",
+            ]
+                .filter(Boolean)
+                .join(", "),
+        automationChecking: "Prüfe Plug-ins, Workflows und Flows …",
+        automationIncomplete: "Die Prüfung durfte nicht alles lesen, die Liste kann deshalb unvollständig sein.",
+        skipPlugins: "Eigene Plug-ins für diesen Lauf überspringen",
+        skipPluginsHint: "Braucht die Berechtigung „Bypass Custom Business Logic“, sonst schlägt der Lauf fehl. Workflows und Cloud-Flows laufen trotzdem.",
         manyRecords: (records, limit) => `Dieser Lauf legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}.`,
         more: (n) => `… und ${n} weitere`,
         cancel: "Abbrechen",

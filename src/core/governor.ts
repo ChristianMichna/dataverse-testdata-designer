@@ -184,9 +184,9 @@ export function createGovernor({ now, sleep, random }: GovernorClock): Governor 
             };
         },
         writer: (writer) => ({
-            create: (table, record) => write(() => writer.create(table, record)),
-            update: (table, id, record) => write(() => writer.update(table, id, record)),
-            execute: (action) => write(() => writer.execute(action)),
+            create: (table, record, headers) => write(() => writer.create(table, record, headers)),
+            update: (table, id, record, headers) => write(() => writer.update(table, id, record, headers)),
+            execute: (action, headers) => write(() => writer.execute(action, headers)),
             associate: (link) => write(() => writer.associate(link)),
         }),
     };
