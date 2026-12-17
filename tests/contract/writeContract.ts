@@ -20,6 +20,9 @@ export interface WriteTarget {
 }
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The user and the team the fake environment starts with. */
+const USER = "00000000-0000-4000-8000-0000000000b1";
+const TEAM = "00000000-0000-4000-8000-0000000000c1";
 const MISSING_ID = "00000000-0000-0000-0000-00000000c0de";
 
 export function describeWriteContract(name: string, createTarget: () => Promise<WriteTarget>): void {
@@ -62,6 +65,27 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             const target = await createTarget();
             await expect(
                 target.writer.create("contact", { lastname: "TDG-CONTR-Kontakt", "parentcustomerid_account@odata.bind": `/accounts(${MISSING_ID})` }),
+            ).rejects.toThrow();
+        });
+
+        it("rejects a link through a relationship that does not connect the two tables, or to a record that does not exist", async () => {
+            const target = await createTarget();
+            const account = await create(target, "account", { name: "TDG-CONTR-Firma" });
+            const link = { table: "account", id: account, relationship: "teammembership_association", otherTable: "systemuser", otherId: MISSING_ID };
+            await expect(target.writer.associate(link)).rejects.toThrow();
+            await expect(target.writer.associate({ ...link, relationship: "no_such_relationship" })).rejects.toThrow();
+        });
+
+        it("links two records through a many-to-many relationship and rejects the same link twice, in either direction", async (context) => {
+            const target = await createTarget();
+            // Needs a user and a team to link; the live environment's own are not touched by a test, so it is only run where they are seeded.
+            if (target.hasTable) context.skip("not run live: it needs a seeded user and team (unverified live)");
+            const { writer } = target;
+            const link = { table: "team", id: TEAM, relationship: "teammembership_association", otherTable: "systemuser", otherId: USER };
+            await writer.associate(link);
+            await expect(writer.associate(link)).rejects.toThrow();
+            await expect(
+                writer.associate({ table: "systemuser", id: USER, relationship: "teammembership_association", otherTable: "team", otherId: TEAM }),
             ).rejects.toThrow();
         });
 

@@ -7,7 +7,10 @@ import type { TableDetail } from "../core/metadata";
 import {
     addNode,
     clearField,
+    associate,
     connect,
+    disassociate,
+    setAssociationMode,
     collectionFileName,
     connectFirstFree,
     copyCards,
@@ -31,6 +34,7 @@ import {
     type CardClip,
     type CommandResult,
     type FieldSetting,
+    type PlanAssociation,
     type ImportError,
     type PlanError,
     type Position,
@@ -153,6 +157,10 @@ export interface PlanState {
     useExisting(nodeId: string, on: boolean): void;
     /** Names the column and value that find the existing record; a column alone clears the value. */
     setExisting(nodeId: string, column: string, value: string | number | boolean | null): void;
+    /** Links the records of two cards through a many-to-many relationship; false when the plan refuses it. */
+    associate(from: string, to: string, relationship: string): boolean;
+    setAssociationMode(associationId: string, mode: PlanAssociation["mode"]): void;
+    disassociate(associationId: string): void;
     /** Rolls new generated values. */
     reseed(): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
@@ -447,6 +455,19 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             },
             reseed() {
                 set({ seed: randomSeed() });
+            },
+            associate(from, to, relationship) {
+                const { scenario, tables } = get();
+                const result = associate(scenario, { from, to, relationship, mode: "all" }, tables);
+                if (result.ok) change(result.scenario);
+                else fail(result.error);
+                return result.ok;
+            },
+            setAssociationMode(associationId, mode) {
+                change(setAssociationMode(get().scenario, associationId, mode));
+            },
+            disassociate(associationId) {
+                change(disassociate(get().scenario, associationId));
             },
             useExisting(nodeId, on) {
                 const result = markExisting(get().scenario, nodeId, on);

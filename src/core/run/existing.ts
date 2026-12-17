@@ -35,7 +35,7 @@ async function find(client: DataverseClient, detail: TableDetail, existing: Exis
 
 /**
  * The id of the existing record each card in `scenario` stands for, by node id, for the cards that
- * something points to. A card whose record is missing, or whose lookup fails, is reported instead.
+ * something points to or links to. A card whose record is missing, or whose lookup fails, is reported instead.
  */
 export async function resolveExistingRecords(
     scenario: Scenario,
@@ -44,7 +44,8 @@ export async function resolveExistingRecords(
 ): Promise<{ ids: Map<string, string>; unresolved: UnresolvedRecord[] }> {
     const ids = new Map<string, string>();
     const unresolved: UnresolvedRecord[] = [];
-    const used = new Set(scenario.edges.map((e) => e.to));
+    // A card that nothing points to, by a lookup or a many-to-many link, is not looked up.
+    const used = new Set([...scenario.edges.map((e) => e.to), ...(scenario.associations ?? []).flatMap((a) => [a.from, a.to])]);
     for (const node of scenario.nodes) {
         const detail = tables[node.table];
         if (!node.existing || !used.has(node.id) || !detail) continue;

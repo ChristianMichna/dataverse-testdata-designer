@@ -109,6 +109,20 @@ export interface PlanEdge {
     mode: "perParent" | "assign";
 }
 
+/**
+ * A link between the records of two cards through a many-to-many relationship, made after all records exist.
+ * all: every record of `from` is associated with every record of `to`. turn: the records of `from` are
+ * associated with the records of `to` in turn, one each. The relationship may be read from either side.
+ */
+export interface PlanAssociation {
+    id: string;
+    from: string;
+    to: string;
+    /** Schema name of the relationship, e.g. "new_anfrage_product". */
+    relationship: string;
+    mode: "all" | "turn";
+}
+
 /** Languages of the generated names and places. German is the default and is not written to the file. */
 export const DATA_LOCALES = ["de", "en", "fr"] as const;
 export type DataLocale = (typeof DATA_LOCALES)[number];
@@ -121,6 +135,8 @@ export interface Scenario {
     edges: PlanEdge[];
     /** Language of the generated values; absent means German. */
     locale?: DataLocale;
+    /** Many-to-many links between cards; absent means none. */
+    associations?: PlanAssociation[];
     /** Factor for the count of every card that is not created per parent; absent means 1. */
     scale?: number;
 }
@@ -147,6 +163,8 @@ export type PlanError =
     | "invalid-status"
     | "existing-record"
     | "not-existing-record"
-    | "has-lookups";
+    | "has-lookups"
+    | "no-relationship"
+    | "already-associated";
 
 export type CommandResult = { ok: true; scenario: Scenario } | { ok: false; error: PlanError };

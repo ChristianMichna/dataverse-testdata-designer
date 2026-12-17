@@ -16,8 +16,9 @@ import {
     statusPath,
     type PatternReference,
 } from "./fields";
+import { associationCount, MAX_ASSOCIATIONS } from "./associations";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
-import type { ExistingRecord, FieldSetting, PlanNode, Scenario } from "./model";
+import type { ExistingRecord, FieldSetting, PlanAssociation, PlanNode, Scenario } from "./model";
 import { recordTotals } from "./planner";
 import { MAX_RECORDS_PER_CARD } from "./structure";
 
@@ -35,7 +36,9 @@ export type IssueCode =
     | "prefix-too-long"
     | "too-many-records"
     | "existing-incomplete"
-    | "bad-reference";
+    | "bad-reference"
+    | "unknown-relationship"
+    | "too-many-associations";
 
 export interface Issue {
     nodeId: string;
@@ -131,9 +134,21 @@ function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, tot
  */
 export function validateScenario(scenario: Scenario, tables: Readonly<Record<string, TableDetail>>, failedTables: readonly string[]): Issue[] {
     const totals = recordTotals(scenario);
-    return scenario.nodes.flatMap((node): Issue[] => {
+    const cards = scenario.nodes.flatMap((node): Issue[] => {
         const detail = tables[node.table];
         if (detail) return nodeIssues(scenario, node, detail, totals.get(node.id) ?? 0, tables);
         return failedTables.includes(node.table) ? [{ nodeId: node.id, code: "metadata-failed", column: null }] : [];
     });
+    return [...cards, ...(scenario.associations ?? []).flatMap((a) => associationIssues(scenario, a, tables))];
+}
+
+/** A link needs a relationship of the `from` table that reaches the table of the `to` card, and a size a run can do. */
+function associationIssues(scenario: Scenario, association: PlanAssociation, tables: Readonly<Record<string, TableDetail>>): Issue[] {
+    const from = scenario.nodes.find((n) => n.id === association.from);
+    const to = scenario.nodes.find((n) => n.id === association.to);
+    const detail = from && tables[from.table];
+    if (!from || !to || !detail) return [];
+    const issue = (code: IssueCode): Issue[] => [{ nodeId: from.id, code, column: association.relationship }];
+    if (!detail.manyToMany.some((m) => m.relationship === association.relationship && m.otherTable === to.table)) return issue("unknown-relationship");
+    return associationCount(scenario, association) > MAX_ASSOCIATIONS ? issue("too-many-associations") : [];
 }

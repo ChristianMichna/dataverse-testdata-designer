@@ -166,6 +166,11 @@ export function createLiveDataverseWriter(environmentUrl: string): {
             async update(table, id, record) {
                 await send(base, "PATCH", `${await entitySet(table)}(${id})`, record);
             },
+            async associate({ table, id, relationship, otherTable, otherId }) {
+                // The collection-valued navigation property of a many-to-many relationship is named like the relationship.
+                const other = `${base}/api/data/v9.2/${await entitySet(otherTable)}(${otherId})`;
+                await send(base, "POST", `${await entitySet(table)}(${id})/${relationship}/$ref`, { "@odata.id": other });
+            },
             async execute({ name, bound, parameters }) {
                 const path = bound ? `${await entitySet(bound.table)}(${bound.id})/Microsoft.Dynamics.CRM.${name}` : name;
                 await send(base, "POST", path, parameters);
