@@ -3,7 +3,8 @@
 //
 //   node scripts/pptb-cdp.mjs launch      start PPTB with a local debug port (close a running PPTB first)
 //   node scripts/pptb-cdp.mjs targets     list the windows and tool frames PPTB exposes
-//   node scripts/pptb-cdp.mjs snapshot    print the accessibility tree of the tool (roles and visible text)
+//   node scripts/pptb-cdp.mjs snapshot [locator]  accessibility tree of the tool (roles and visible text); a Playwright
+//                                         locator such as "role=banner" or "role=region[name=Dock]" narrows it
 //   node scripts/pptb-cdp.mjs shot [file] screenshot the window that shows the tool (default pptb-shot.png)
 //
 // Scripts import { connectPptb, findToolFrame } from here. See "Checking in the real ToolBox" in README.md.
@@ -47,13 +48,18 @@ function launch() {
     console.log(`Started PPTB with debug port ${port}. Anything on this machine can drive it until you close it.`);
 }
 
+/** The host injects pages whose title and URL are whole data: documents; keep the listing readable. */
+function shorten(/** @type {string} */ text) {
+    return text.length > 100 ? `${text.slice(0, 100)}…` : text;
+}
+
 async function targets() {
     const browser = await connectPptb();
     for (const context of browser.contexts()) {
         for (const page of context.pages()) {
-            console.log(`page  ${JSON.stringify(await page.title())}  ${page.url()}`);
+            console.log(`page  ${JSON.stringify(shorten(await page.title()))}  ${shorten(page.url())}`);
             for (const frame of page.frames().slice(1)) {
-                console.log(`  frame  ${JSON.stringify(await frame.title().catch(() => ""))}  ${frame.url()}`);
+                console.log(`  frame  ${JSON.stringify(shorten(await frame.title().catch(() => "")))}  ${shorten(frame.url())}`);
             }
         }
     }
@@ -79,7 +85,7 @@ const commands = {
     targets,
     snapshot: () =>
         withTool(async (frame) => {
-            console.log(await frame.locator("body").ariaSnapshot());
+            console.log(await frame.locator(process.argv[3] ?? "body").ariaSnapshot());
         }),
     shot: () =>
         withTool(async (frame) => {

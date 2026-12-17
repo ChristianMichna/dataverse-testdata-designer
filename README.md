@@ -58,7 +58,7 @@ port (close a running ToolBox first; it is a different process otherwise):
 ```bash
 npm run pptb -- launch      # starts PPTB with --remote-debugging-port=9222 (override: PPTB_CDP_PORT, PPTB_EXE)
 npm run pptb -- targets     # windows and frames PPTB exposes
-npm run pptb -- snapshot    # accessibility tree of the tool (roles and visible text)
+npm run pptb -- snapshot "role=region[name=Dock]"   # accessibility tree of the tool or of one part (the whole tree is long)
 npm run pptb -- shot out.png
 ```
 
