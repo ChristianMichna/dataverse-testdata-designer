@@ -18,7 +18,7 @@ interface FakeRecord {
 }
 
 interface FakeRequest {
-    method: "create" | "update" | "execute" | "associate";
+    method: "create" | "update" | "delete" | "execute" | "associate";
     /** For actions the message name, e.g. WinOpportunity. */
     name?: string;
     table: string;
@@ -30,6 +30,8 @@ interface FakeRequest {
 export interface FakeDataverseWriter extends DataverseWriter {
     /** The links made so far, in order; a rejected one is not in the list. */
     readonly associations: AssociationRequest[];
+    /** The bulk-delete jobs created so far (the fake does not run them): the name and, per table, what the name must begin with. */
+    readonly bulkDeleteJobs: Array<{ name: string; startAt: string; queries: Array<{ table: string; column: string; beginsWith: string }> }>;
     /** Created records by id. */
     readonly records: Map<string, FakeRecord>;
     /** Every request in the order it arrived, rejected ones included. */
@@ -70,6 +72,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
     }
     const requests: FakeRequest[] = [];
     const associations: AssociationRequest[] = [];
+    const bulkDeleteJobs: FakeDataverseWriter["bulkDeleteJobs"] = [];
     const failures: Array<{ table: string; message: string; method: FakeRequest["method"] }> = [];
     let counter = 0;
     let held: Promise<void> = Promise.resolve();
@@ -195,6 +198,29 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         throw new Error(`Resource not found for the segment '${name}'.`);
     }
 
+    /** BulkDelete: a job is created and runs later in Dataverse, so the fake only keeps it, after checking the shape of the request. */
+    function createBulkDeleteJob({ parameters }: ActionRequest, headers?: RequestHeaders) {
+        requests.push({ method: "execute", name: "BulkDelete", table: "bulkdelete", values: parameters, ...(headers ? { headers } : {}) });
+        takeFailure("execute", "bulkdelete");
+        const set = parameters.QuerySet;
+        if (!Array.isArray(set) || set.length === 0) throw new Error("BulkDelete needs a QuerySet with at least one query.");
+        const queries = set.map((q: Json) => {
+            const condition = ((q.Criteria as Json | undefined)?.Conditions as Json[] | undefined)?.[0];
+            const value = (condition?.Values as Json[] | undefined)?.[0]?.Value;
+            if (
+                q["@odata.type"] !== "Microsoft.Dynamics.CRM.QueryExpression" ||
+                typeof q.EntityName !== "string" ||
+                condition?.Operator !== "Like" ||
+                typeof value !== "string"
+            )
+                throw new Error("Each BulkDelete query must be a QueryExpression with a Like condition on one column.");
+            return { table: q.EntityName, column: String(condition.AttributeName), beginsWith: value.replace(/%$/, "") };
+        });
+        if (typeof parameters.JobName !== "string" || typeof parameters.StartDateTime !== "string")
+            throw new Error("BulkDelete needs a JobName and a StartDateTime.");
+        bulkDeleteJobs.push({ name: parameters.JobName, startAt: parameters.StartDateTime, queries });
+    }
+
     /** Moves a record into a state through a message: it must be in `from`, and the reason must belong to the state. */
     function close({ table, id, from, state, reason }: ReturnType<typeof resolveAction>) {
         const record = existing(table, id);
@@ -210,6 +236,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         records,
         requests,
         associations,
+        bulkDeleteJobs,
         failNext(table, message, method = "create") {
             failures.push({ table, message, method });
         },
@@ -246,8 +273,23 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             if (associations.some(same)) throw new Error("A record with matching key values already exists.");
             associations.push(link);
         },
+        async delete(table, id, headers) {
+            await Promise.resolve();
+            requests.push({ method: "delete", table, values: {}, ...(headers ? { headers } : {}) });
+            checkCaller(headers);
+            takeFailure("delete", table);
+            if (records.get(id)?.table !== table) throw new Error(`${table} With Id = ${id} Does Not Exist`);
+            const pointing = [...records.entries()].find(
+                ([other, r]) => other !== id && Object.entries(r.values).some(([key, value]) => key.endsWith(BIND) && String(value).endsWith(`(${id})`)),
+            );
+            if (pointing) throw new Error(`The record cannot be deleted: a ${pointing[1].table} record still refers to it.`);
+            records.delete(id);
+            // The rows of a many-to-many relationship go with either record.
+            associations.splice(0, associations.length, ...associations.filter((a) => a.id !== id && a.otherId !== id));
+        },
         async execute(action, headers) {
             await Promise.resolve();
+            if (action.name === "BulkDelete") return createBulkDeleteJob(action, headers);
             const effect = resolveAction(action);
             requests.push({ method: "execute", name: action.name, table: effect.table, values: action.parameters, ...(headers ? { headers } : {}) });
             checkCaller(headers);

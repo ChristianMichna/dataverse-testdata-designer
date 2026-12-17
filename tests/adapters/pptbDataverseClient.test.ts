@@ -63,11 +63,16 @@ describe("PPTB Dataverse client", () => {
                 calls.push(["associate", ...args]);
                 return Promise.resolve();
             },
+            delete: (...args: unknown[]) => {
+                calls.push(["delete", ...args]);
+                return Promise.resolve();
+            },
         });
         const id = await writer.create("account", { name: "TDG-ABCDE-Firma" });
         await writer.update("account", id, { statecode: 1, statuscode: 2 });
         await writer.associate({ table: "systemuser", id, relationship: "systemuserroles_association", otherTable: "role", otherId: "r0" });
         await writer.execute({ name: "QualifyLead", bound: { table: "lead", id }, parameters: { CreateAccount: false } });
+        await writer.delete("account", id);
         expect(calls).toEqual([
             ["create", "account", { name: "TDG-ABCDE-Firma" }],
             ["update", "account", "c0ffee00-0000-0000-0000-000000000001", { statecode: 1, statuscode: 2 }],
@@ -82,6 +87,7 @@ describe("PPTB Dataverse client", () => {
                     parameters: { CreateAccount: false },
                 },
             ],
+            ["delete", "account", "c0ffee00-0000-0000-0000-000000000001"],
         ]);
     });
 

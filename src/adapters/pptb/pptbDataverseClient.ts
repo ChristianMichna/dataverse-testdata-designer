@@ -23,13 +23,16 @@ export function createPptbDataverseClient(dataverse: DataverseHost, toolbox: Too
 }
 
 /** DataverseWriter on the host's create, update, associate and execute. */
-export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "create" | "update" | "execute" | "associate">): DataverseWriter {
+export function createPptbDataverseWriter(dataverse: Pick<DataverseAPI.API, "create" | "update" | "delete" | "execute" | "associate">): DataverseWriter {
     return {
         async create(table, record, headers) {
             return (await (headers ? dataverse.create(table, record, undefined, { ...headers }) : dataverse.create(table, record))).id;
         },
         async update(table, id, record, headers) {
             await (headers ? dataverse.update(table, id, record, undefined, { ...headers }) : dataverse.update(table, id, record));
+        },
+        async delete(table, id, headers) {
+            await (headers ? dataverse.delete(table, id, undefined, { ...headers }) : dataverse.delete(table, id));
         },
         async associate({ table, id, relationship, otherTable, otherId }) {
             // Hosts differ in what they offer (the VS Code extension has no batch either); one clear message beats an error per pair.

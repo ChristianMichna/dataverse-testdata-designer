@@ -27,6 +27,7 @@ function governed(reject?: (call: number) => Error | undefined) {
         update: (table, id, record) => fake.update(table, id, record),
         execute: (action) => fake.execute(action),
         associate: (link) => fake.associate(link),
+        delete: (table, id) => fake.delete(table, id),
     });
     return { clock, client, writer, fake, readStats, writeStats };
 }
