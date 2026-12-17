@@ -8,6 +8,7 @@
  *   range(10, 99)                a random number from 10 to 99 (number columns)
  *   range(today-30d, today)      a random date between two dates (date columns)
  *   faker(city)                  a kind of fake text (text columns)
+ *   file(png)                    a small sample file as base64 (image columns; text columns for attachments: png, txt, csv, pdf)
  *
  * A text that merely looks like a form for the wrong column (seq(1) in a text column) stays what was typed.
  * Typed text is the way in, not a lossless format: a value that came from a file and happens to look like a
@@ -16,9 +17,9 @@
  */
 import type { ChoiceOption, ColumnInfo } from "../metadata";
 import { editableKind, patternReferences, PATTERN_NUMBER, splitOptionValues } from "./fields";
-import { isFakerCategory, type FieldSetting, type FixedValue } from "./model";
+import { isFakerCategory, isFileFormat, type FieldSetting, type FixedValue } from "./model";
 
-const FUNCTION = /^(seq|range|faker)\((.*)\)$/s;
+const FUNCTION = /^(seq|range|faker|file)\((.*)\)$/s;
 const WEIGHTED = /^(.*?)\s*\*\s*(\d+(?:\.\d+)?)$/s;
 
 /** A decimal number with a point, optionally signed: no hex, no exponent, no decimal comma (the comma separates arguments). */
@@ -57,6 +58,7 @@ export function parseSetting(column: ColumnInfo, text: string): FieldSetting | n
         }
         const category = body.trim();
         if (name === "faker" && kind === "text" && isFakerCategory(category)) return { kind: "faker", category };
+        if (name === "file" && (kind === "text" || kind === "image") && isFileFormat(category)) return { kind: "file", format: category };
     }
     if (kind === "choices" && column.type === "choices") return { kind: "fixed", value: optionValues(column.options, text) ?? text };
     const isPattern = kind === "text" && (text.includes(PATTERN_NUMBER) || patternReferences(text).length > 0);
@@ -102,5 +104,7 @@ export function formatSetting(setting: FieldSetting | undefined, column?: Column
             return `range(${String(setting.min)}, ${String(setting.max)})`;
         case "faker":
             return `faker(${setting.category})`;
+        case "file":
+            return `file(${setting.format})`;
     }
 }

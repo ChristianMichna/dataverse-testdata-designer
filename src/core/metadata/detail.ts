@@ -67,6 +67,7 @@ const TYPE_BY_NAME: Record<string, ColumnInfo["type"]> = {
     CustomerType: "customer",
     OwnerType: "owner",
     UniqueidentifierType: "uniqueidentifier",
+    ImageType: "image",
 };
 
 const REQUIRED: Record<string, RequiredLevel> = { None: "none", Recommended: "recommended", ApplicationRequired: "required", SystemRequired: "system" };
@@ -153,6 +154,8 @@ function toColumn(read: LabelReader, base: Raw, typed: Raw | undefined): ColumnI
         case "customer":
         case "owner":
             return { ...common, type, targets: Array.isArray(t.Targets) ? (t.Targets as string[]) : [] };
+        case "image":
+            return { ...common, type };
         default:
             return { ...common, type: type === "uniqueidentifier" ? "uniqueidentifier" : "other" };
     }

@@ -251,7 +251,8 @@ export const en = {
         dateHint:
             "Date as YYYY-MM-DD, or relative to the run in UTC: today, today+14d, today-3m, today+1y, now+2h. range(today-30d, today) picks a random date between two dates, a | b picks one of several. A date picker appears once the value is a calendar date.",
         textHint:
-            "{n} is the record number, {lookup.column} a value of the parent record (e.g. {customerid.name}). a | b*3 | c picks one of several, a value with *3 three times as often. faker(city) picks a kind of fake text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence.",
+            "{n} is the record number, {lookup.column} a value of the parent record (e.g. {customerid.name}). a | b*3 | c picks one of several, a value with *3 three times as often. faker(city) picks a kind of fake text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence. file(pdf) fills a column that holds a file (a note's document) with a small sample file: png, txt, csv or pdf.",
+        imageHint: "file(png) puts a small sample picture in the column.",
         numberHint:
             "A number with a decimal point. seq(100, 5) counts 100, 105, 110 …, range(10, 99) picks a random number, 5 | 10*4 picks one of several, a value with *4 four times as often.",
         choicesHint: (options: string) => `Options, separated by ;: ${options}. Leave out an option to leave it unselected.`,
@@ -264,6 +265,7 @@ export const en = {
         lookupKinds: { lookup: "Lookup", customer: "Customer", owner: "Owner" },
         numberKinds: { integer: "Whole number", bigint: "Big whole number", decimal: "Decimal number", double: "Floating-point number", money: "Currency" },
         text: "Text",
+        image: "Image",
         multiline: "Multiline",
         boolean: "Yes/No",
         date: "Date",

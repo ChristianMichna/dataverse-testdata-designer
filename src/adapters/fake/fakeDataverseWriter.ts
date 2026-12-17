@@ -120,6 +120,13 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         }
     }
 
+    /** An image column takes the picture as base64; text that is no picture is refused. */
+    function checkImage(column: string, value: unknown) {
+        if (typeof value !== "string" || !/^(iVBORw0KGgo|\/9j\/|R0lGOD)[A-Za-z0-9+/]*={0,2}$/.test(value)) {
+            throw new Error(`The value of the image column '${column}' is not a base64 picture (png, jpeg or gif).`);
+        }
+    }
+
     /** A multi-select column is Edm.String: the values of its options, separated by commas, each at most once. */
     function checkMultiSelect(attribute: Json, value: unknown) {
         const options = (attribute.OptionSet as { Options: Array<{ Value: number }> }).Options.map((o) => String(o.Value));
@@ -139,6 +146,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             const attribute = known.get(key);
             if (!attribute) throw new Error(`Invalid property '${key}' was found in entity 'Microsoft.Dynamics.CRM.${table}'.`);
             if (attribute.AttributeType === "DateTime") checkDate(attribute, value);
+            if (String(attribute["@odata.type"]).endsWith(".ImageAttributeMetadata")) checkImage(key, value);
             if (String(attribute["@odata.type"]).endsWith(".MultiSelectPicklistAttributeMetadata")) checkMultiSelect(attribute, value);
         }
     }

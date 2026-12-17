@@ -65,6 +65,26 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             expect(contact).toMatch(GUID);
         });
 
+        it("creates a note with an attachment and a task for a contact, bound through the lookups that point to many tables", async () => {
+            const target = await createTarget();
+            const contact = await create(target, "contact", { lastname: "TDG-CONTR-Kontakt" });
+            const note = await create(target, "annotation", {
+                subject: "TDG-CONTR-Notiz",
+                filename: "testdata-1.txt",
+                mimetype: "text/plain",
+                // "Testdata" as base64
+                documentbody: "VGVzdGRhdGE=",
+                "objectid_contact@odata.bind": `/contacts(${contact})`,
+            });
+            const task = await create(target, "task", { subject: "TDG-CONTR-Aufgabe", "regardingobjectid_contact@odata.bind": `/contacts(${contact})` });
+            expect([note, task]).toEqual([expect.stringMatching(GUID), expect.stringMatching(GUID)]);
+        });
+
+        it("rejects a picture that is not a base64 image", async () => {
+            const target = await createTarget();
+            await expect(target.writer.create("contact", { lastname: "TDG-CONTR-Kontakt", entityimage: "kein bild" })).rejects.toThrow();
+        });
+
         it("rejects a binding to a record that does not exist", async () => {
             const target = await createTarget();
             await expect(

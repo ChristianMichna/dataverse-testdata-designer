@@ -19,6 +19,7 @@ import {
     type PlanStructure,
     type Scenario,
 } from "../plan";
+import { attachmentValues } from "./attachment";
 import { settingValue } from "./setting";
 import { createFaker, generateValue, type GeneratedValue } from "./values";
 import { deriveSeed, integerIn, seededRandom } from "./random";
@@ -103,6 +104,7 @@ function cardRecords(
             if (value === undefined) continue;
             values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
         }
+        for (const [name, value] of Object.entries(attachmentValues(node, detail, number))) values[name] ??= value;
         return { nodeId: node.id, number, values, links };
     });
 }

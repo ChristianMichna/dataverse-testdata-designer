@@ -140,7 +140,9 @@ describe("collection file", () => {
         expect(broken((c) => (edges(c)[0]!.to = "n9"))).toEqual(invalid('collection.scenarios[0].edges[0] points to the unknown node "n9"'));
         expect(broken((c) => (edges(c)[1]!.column = "new_kundeid"))).toEqual(invalid("collection.scenarios[0].edges binds a lookup column twice"));
         expect(broken((c) => (nodes(c)[2]!.fields = { new_name: { kind: "random" } }))).toEqual(
-            invalid('collection.scenarios[0].nodes[2].fields.new_name.kind must be "fixed", "pattern", "list", "sequence", "range", "faker" or "generated"'),
+            invalid(
+                'collection.scenarios[0].nodes[2].fields.new_name.kind must be "fixed", "pattern", "list", "sequence", "range", "faker", "file" or "generated"',
+            ),
         );
         expect(broken((c) => (nodes(c)[2]!.status = { state: 1, reason: "x" }))).toEqual(
             invalid("collection.scenarios[0].nodes[2].status.reason must be a number"),

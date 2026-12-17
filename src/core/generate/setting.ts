@@ -16,6 +16,7 @@ import {
     type PatternReference,
 } from "../plan";
 import { integerIn, type Random } from "./random";
+import { sampleFile } from "./sampleFile";
 import { fakerValue, type GeneratedValue } from "./values";
 
 const DAY_MS = 86_400_000;
@@ -109,5 +110,7 @@ export function settingValue(column: ColumnInfo, setting: Exclude<FieldSetting, 
             return undefined;
         case "faker":
             return fakerValue(column, setting.category, ctx.faker, ctx.locale, ctx.room);
+        case "file":
+            return sampleFile(setting.format, ctx.number).content;
     }
 }

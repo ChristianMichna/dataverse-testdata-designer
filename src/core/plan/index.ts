@@ -47,7 +47,7 @@ export {
     type PatternReference,
 } from "./fields";
 export { formatSetting, optionLabels, parseSetting } from "./fieldSyntax";
-export { DATA_LOCALES, DEFAULT_LOCALE } from "./model";
+export { DATA_LOCALES, DEFAULT_LOCALE, FILE_FORMATS } from "./model";
 export type * from "./model";
 export { isRelativeDate, resolveRelativeDate } from "./relativeDate";
 export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, RUN_PREFIX_START, runPrefix, runPrefixPattern } from "./identifier";

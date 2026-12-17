@@ -40,6 +40,8 @@ export function typeLabel(column: ColumnInfo, tableName: NameOf, m: Messages): s
         case "customer":
         case "owner":
             return `${t.lookupKinds[column.type]} → ${column.targets.map(tableName).join(", ")}`;
+        case "image":
+            return t.image;
         case "uniqueidentifier":
             return t.id;
         case "other":

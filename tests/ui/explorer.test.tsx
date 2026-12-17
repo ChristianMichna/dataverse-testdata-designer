@@ -58,7 +58,7 @@ describe("table explorer", () => {
         await user.click(screen.getByRole("button", { name: /Eigene/ }));
         expect(names(list)).toEqual(["new_anfrage", "new_kampagnenkanal"]);
         expect(screen.getByRole("button", { name: /Eigene/ }).textContent).toContain("2");
-        expect(screen.getByRole("button", { name: /Alle/ }).textContent).toContain("15");
+        expect(screen.getByRole("button", { name: /Alle/ }).textContent).toContain("16");
     });
 
     it("says so when nothing matches", async () => {
