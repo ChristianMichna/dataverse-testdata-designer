@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { TableDetail } from "../../core/metadata";
-import { clampCount, MAX_COUNT, MIN_COUNT, type ExistingRecord } from "../../core/plan";
-import { addableOf, cardModel, findableColumns } from "../cardModel";
+import { clampCount, MAX_COUNT, MIN_COUNT, multipliersOf, recordTotals, type ExistingRecord } from "../../core/plan";
+import { addableOf, cardModel, findableColumns, forEachModel } from "../cardModel";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
 import { DraftInput } from "./DraftInput";
 import { FieldValue } from "./FieldValue";
+import { ForEachChoice } from "./ForEachChoice";
 import { Icon } from "./Icon";
 import { RequiredMark } from "./RequiredMark";
 import { Select } from "./Select";
@@ -78,7 +79,10 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
             ? { entered: typed.text, used: node.count }
             : null;
     const addable = node && model && addableOf(node, table, model.rows);
-    const perParent = node && scenario.edges.find((e) => e.from === node.id && e.mode === "perParent");
+    // The cards this card is created for each record of: its count is per record (or combination of records) of them.
+    const perParents = node ? multipliersOf(scenario, node.id).map((e) => labels[e.to] ?? "") : [];
+    const totals = recordTotals(scenario);
+    const forEach = node && !node.existing ? forEachModel(scenario, node, model?.rows ?? []) : null;
     const id = node?.id ?? "";
 
     // "nokey": React Flow ignores keys typed in inputs and selects; without it Backspace on a button in here would delete the selected card.
@@ -108,7 +112,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                     <div className="inspector-controls">
                         {!node.existing && (
                             <>
-                                <label className="inspector-row" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
+                                <label className="inspector-row" title={perParents.length > 0 ? m.countPerTitle(perParents) : m.countTitle}>
                                     <span>{m.count}</span>
                                     <span className="inspector-count">
                                         <DraftInput
@@ -124,7 +128,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                                 setTyped({ node: id, text: count });
                                             }}
                                         />
-                                        <span className="inspector-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal(node.count)}</span>
+                                        <span className="inspector-unit">{perParents.length > 0 ? m.countPer(perParents) : m.countTotal(node.count)}</span>
                                     </span>
                                 </label>
                                 <p id={countHint} className={clamped ? "inspector-hint alert" : "inspector-hint"} role={clamped ? "status" : undefined}>
@@ -160,6 +164,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                 />
                             </div>
                         )}
+                        {forEach && <ForEachChoice plan={plan} node={node} model={forEach} labels={labels} />}
                         <label className="inspector-row inspector-existing" title={m.existingTitle}>
                             <span>{m.existingToggle}</span>
                             <input type="checkbox" checked={node.existing !== undefined} onChange={(e) => state.useExisting(id, e.target.checked)} />
@@ -179,6 +184,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                         const name = row.lookup?.displayName ?? row.column;
                                         const unknown = table?.lookups !== undefined && row.lookup === null;
                                         const edge = row.current;
+                                        const option = edge ? forEach?.options.find((o) => o.edge.id === edge.id) : undefined;
                                         return (
                                             <li key={row.column} data-lookup={row.column} className="inspector-item">
                                                 <span className="inspector-name" title={name}>
@@ -188,7 +194,14 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                                 {edge ? (
                                                     <span className="inspector-value" title={`→ ${labels[edge.to] ?? ""}`}>
                                                         → {labels[edge.to]}
-                                                        {edge.mode === "perParent" && <span className="lookup-mode">{m.perParent}</span>}
+                                                        {option && (
+                                                            <span
+                                                                className={`lookup-mode ${option.checked ? "each" : "spread"}`}
+                                                                title={option.checked ? m.chipEachTitle : m.chipSpreadTitle}
+                                                            >
+                                                                {option.checked ? m.chipEach : m.chipSpread}
+                                                            </span>
+                                                        )}
                                                     </span>
                                                 ) : row.candidates.length > 0 ? (
                                                     <Select
@@ -226,6 +239,13 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                                                     >
                                                         <Icon name="close" size={12} />
                                                     </button>
+                                                )}
+                                                {edge && option && (
+                                                    <p className="lookup-help">
+                                                        {option.checked
+                                                            ? m.helpEach(node.count, labels[edge.to] ?? "", (forEach?.parents.length ?? 0) > 1)
+                                                            : m.helpSpread(labels[edge.to] ?? "", totals.get(edge.to) ?? 0)}
+                                                    </p>
                                                 )}
                                             </li>
                                         );

@@ -12,11 +12,12 @@ import {
     PATTERN_NUMBER,
     prefixColumn,
     PREFIX_LENGTH,
-    recordTotals,
+    planStructure,
     resolveRelativeDate,
     RUN_ID_LENGTH,
     runPrefix,
     type PlanNode,
+    type PlanStructure,
     type Scenario,
 } from "../plan";
 import { createFaker, generateValue, type GeneratedValue } from "./values";
@@ -65,15 +66,7 @@ function fixedValue(column: ColumnInfo, value: GeneratedValue, now: Date): Gener
     return resolveRelativeDate(value, now, column.dateOnly) ?? value;
 }
 
-function cardRecords(
-    scenario: Scenario,
-    node: PlanNode,
-    detail: TableDetail,
-    total: number,
-    totals: Map<string, number>,
-    runId: string,
-    options: PreviewOptions,
-) {
+function cardRecords(scenario: Scenario, node: PlanNode, detail: TableDetail, total: number, structure: PlanStructure, runId: string, options: PreviewOptions) {
     const random = seededRandom(deriveSeed(options.seed, node.id));
     const locale = scenario.locale ?? DEFAULT_LOCALE;
     const faker = createFaker(random, locale);
@@ -97,19 +90,9 @@ function cardRecords(
             if (value === undefined) continue;
             values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
         }
-        const links = Object.fromEntries(
-            edges.map((e) => {
-                // Per parent: the first `count` records belong to parent 1, the next to parent 2, …
-                // Assigned: records of the other card are handed out in turn.
-                // An existing record is the only one there is, whatever the mode.
-                const parent = scenario.nodes.find((n) => n.id === e.to)?.existing
-                    ? 0
-                    : e.mode === "perParent"
-                      ? Math.floor(index / node.count)
-                      : index % (totals.get(e.to) ?? 1);
-                return [e.column, { nodeId: e.to, number: parent + 1 }];
-            }),
-        );
+        // The structure knows which record of the other card each record points to: for each parent record or
+        // combination of parent records (the first records belong to the first one), or handed out in turn.
+        const links = Object.fromEntries(edges.map((e) => [e.column, { nodeId: e.to, number: structure.parentNumber(e, number) }]));
         return { nodeId: node.id, number, values, links };
     });
 }
@@ -121,13 +104,13 @@ export function previewRun(
     options: PreviewOptions,
 ): { runId: string; records: PreviewRecord[] } {
     const runId = createRunId(options.seed);
-    const totals = recordTotals(scenario);
+    const structure = planStructure(scenario);
     const records = buildPlan(scenario)
         .flat()
         .flatMap((step) => {
             const node = scenario.nodes.find((n) => n.id === step.nodeId);
             const detail = tables[step.table];
-            return node && detail ? cardRecords(scenario, node, detail, step.total, totals, runId, options) : [];
+            return node && detail ? cardRecords(scenario, node, detail, step.total, structure, runId, options) : [];
         });
     return { runId, records };
 }

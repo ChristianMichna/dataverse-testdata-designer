@@ -437,6 +437,46 @@
         }
     }
 
+    /* What the two kinds of link mean. A sample line and a word each, so it holds without colour; one row, in a corner the cards rarely reach. */
+    .link-legend {
+        margin: 8px;
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12px;
+
+        & dl {
+            display: flex;
+            gap: 14px;
+            margin: 0;
+        }
+
+        & dt {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+        }
+
+        & dd {
+            margin: 0;
+        }
+
+        & line {
+            stroke-width: 2;
+        }
+
+        & .legend-each {
+            stroke: var(--ink);
+        }
+
+        & .legend-spread {
+            stroke: var(--muted);
+            stroke-dasharray: 7 5;
+        }
+    }
+
     .stage-tools {
         display: flex;
         margin: 8px;
@@ -582,6 +622,15 @@
         font-size: 12px;
         color: var(--muted);
         white-space: nowrap;
+    }
+
+    /* Over the warning limit: the same numbers with an icon (and "Warning" for screen readers) in the accent, never colour alone. */
+    .planbar-size.warn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--accent-text);
+        font-weight: 600;
     }
 
     .planbar-message {
@@ -851,13 +900,101 @@
         text-overflow: ellipsis;
     }
 
+    /* "each" is solid like its link, "spread" dashed like its link: the shape tells them apart, not the colour. */
     .lookup-mode {
         margin-left: 6px;
         padding: 0 4px;
+        border: 1px solid var(--ink);
         background: var(--ink);
         color: var(--surface);
         font-family: var(--font-mono);
         font-size: 11px;
+
+        &.spread {
+            border-style: dashed;
+            background: transparent;
+            color: var(--ink);
+        }
+    }
+
+    /* One plain sentence under a bound lookup says what it does. */
+    .lookup-help {
+        grid-column: 2 / -1;
+        margin: -2px 0 2px;
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    /* "Created for each": the lookups that multiply the card's records, with the result they give. */
+    .inspector-foreach {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+
+        & legend {
+            padding: 0;
+            margin-bottom: 2px;
+            color: var(--muted);
+        }
+
+        & .inspector-hint {
+            margin: 0 0 2px;
+        }
+    }
+
+    .foreach-option {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        min-height: 24px;
+
+        & label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        & input {
+            flex: none;
+            accent-color: var(--accent);
+        }
+    }
+
+    .foreach-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .foreach-if {
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .foreach-result {
+        margin: 2px 0 0;
+        padding: 6px 8px;
+        border: 1px solid var(--line-2);
+        background: var(--surface-2);
+        font-family: var(--font-mono);
+        font-size: 12px;
+
+        & .label {
+            font-family: var(--font-sans);
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            font-size: 12px;
+            font-weight: 600;
+        }
     }
 
     .lookup-unknown {
@@ -1738,6 +1875,22 @@
         gap: 8px;
     }
 
+    .confirm-warning {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 0;
+        padding: 6px 8px;
+        border-left: 3px solid var(--accent);
+        background: var(--accent-tint);
+        color: var(--accent-text);
+        font-weight: 600;
+
+        & svg {
+            flex: none;
+        }
+    }
+
     .confirm-url {
         font-family: var(--font-mono);
         font-size: 12px;
@@ -1892,6 +2045,10 @@
         &:hover {
             background: transparent;
         }
+    }
+
+    .problem.warning {
+        margin: 0;
     }
 
     .problem-card {

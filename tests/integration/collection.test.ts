@@ -174,6 +174,7 @@ describe("collection file", () => {
         expect(withEdges([edge("e3", "n1", "n1", "parentcustomerid")])).toBe("invalid-content: collection.scenarios[0]: edge e3 points to its own node");
         expect(withEdges([], (e) => (e[0]!.targetTable = "account"))).toContain('edge e1 has targetTable "account" but its node is "contact"');
         expect(withEdges([{ ...edge("e3", "n1", "n3", "new_anfrageid"), targetTable: "new_anfrage" }])).toContain("closes a cycle");
-        expect(withEdges([], (e) => (e[1]!.mode = "perParent"))).toContain("node n3 has more than one perParent edge");
+        // Several "for each" lookups on one card are allowed (see multipliers.test.ts).
+        expect(withEdges([], (e) => (e[1]!.mode = "perParent"))).toBe("accepted");
     });
 });

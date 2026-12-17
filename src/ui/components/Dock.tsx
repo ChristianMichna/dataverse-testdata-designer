@@ -1,11 +1,11 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useMemo, useRef, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 import type { ExplorerStore } from "../../app/explorerStore";
 import type { LibraryStore } from "../../app/libraryStore";
 import type { PlanStore } from "../../app/planStore";
 import type { RunLogStore } from "../../app/runLogStore";
 import type { RunStore } from "../../app/runStore";
-import type { Issue } from "../../core/plan";
+import { planWarnings, type Issue } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
 import { rovingTarget } from "../roving";
@@ -50,6 +50,7 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
     const selected = useStore(plan, (s) => s.selected);
     const tables = useStore(plan, (s) => s.tables);
     const tableName = (logicalName: string) => catalog.find((t) => t.logicalName === logicalName)?.displayName ?? logicalName;
+    const warnings = useMemo(() => planWarnings(scenario), [scenario]);
     const loggedRuns = useStore(log, (s) => s.entries.length);
     const savedCollections = useStore(library, (s) => s.entries.length);
     const labels = cardLabels(scenario, tableName);
@@ -66,7 +67,7 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
 
     const tabs: Array<{ id: DockTab; label: string; count: number | null }> = [
         { id: "columns", label: m.tabs.columns, count: columnCount },
-        { id: "problems", label: m.tabs.problems, count: issues.length },
+        { id: "problems", label: m.tabs.problems, count: issues.length + warnings.length },
         { id: "preview", label: m.tabs.preview, count: null },
         { id: "run", label: m.tabs.run, count: null },
         { id: "runlog", label: m.tabs.runLog, count: loggedRuns },
@@ -123,7 +124,13 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
                 <div className="dock-body" role="tabpanel" id={`dock-panel-${tab}`} aria-labelledby={`dock-tab-${tab}`}>
                     {tab === "columns" && <ColumnsPanel store={store} plan={plan} card={card} tableName={tableName} />}
                     {tab === "problems" && (
-                        <ProblemsPanel issues={issues} labels={labels} columnName={columnName} onSelect={(nodeId) => plan.getState().select(nodeId)} />
+                        <ProblemsPanel
+                            issues={issues}
+                            warnings={warnings}
+                            labels={labels}
+                            columnName={columnName}
+                            onSelect={(nodeId) => plan.getState().select(nodeId)}
+                        />
                     )}
                     {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
                     {tab === "run" && <RunPanel run={run} labels={labels} onOpenCleanup={() => onTab("cleanup")} />}

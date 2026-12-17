@@ -24,6 +24,7 @@ export {
     setExistingFilter,
     setField,
     setLocale,
+    setMultipliers,
     setScale,
     setStatus,
 } from "./commands";
@@ -33,5 +34,7 @@ export type * from "./model";
 export { isRelativeDate, resolveRelativeDate } from "./relativeDate";
 export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, RUN_PREFIX_START, runPrefix, runPrefixPattern } from "./identifier";
 export { buildPlan, recordTotals, totalRecords } from "./planner";
+export { MAX_COMBINATIONS, multipliersOf, planStructure, sharedAncestors, type PlanStructure } from "./structure";
 export { cleanupQueries } from "./cleanup";
 export { MAX_RECORDS_PER_CARD, validateScenario, type Issue, type IssueCode } from "./validation";
+export { MANY_RECORDS_WARNING_THRESHOLD, planWarnings, type PlanWarning } from "./warnings";

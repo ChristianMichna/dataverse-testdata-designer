@@ -3,7 +3,7 @@ import "@xyflow/react/dist/base.css";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
-import type { Position } from "../../core/plan";
+import { multipliersOf, type PlanEdge, type Position } from "../../core/plan";
 import { cardLabels } from "../cardLabels";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
 import { Icon } from "../components/Icon";
@@ -31,6 +31,7 @@ function Flow({ store, displayName }: CanvasProps) {
     const messages = useMessages();
     const m = messages.canvas;
     const undoText = messages.undo;
+    const card = messages.card;
     const canUndo = useStore(store, (s) => s.past.length > 0);
     const canRedo = useStore(store, (s) => s.future.length > 0);
     const scenario = useStore(store, (s) => s.scenario);
@@ -91,6 +92,15 @@ function Flow({ store, displayName }: CanvasProps) {
 
     const edges = useMemo<Edge[]>(() => {
         const tableOf = (nodeId: string) => scenario.nodes.find((n) => n.id === nodeId)?.table ?? "";
+        const existing = new Set(scenario.nodes.filter((n) => n.existing).map((n) => n.id));
+        const each = new Set(scenario.nodes.flatMap((n) => multipliersOf(scenario, n.id).map((e) => e.id)));
+        const edgeLabel = (e: PlanEdge) => {
+            const lookup = tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column;
+            // A lookup to an existing record is neither: there is only one record to point to.
+            if (existing.has(e.to)) return lookup;
+            if (!each.has(e.id)) return card.edgeSpread;
+            return card.edgeEach(multipliersOf(scenario, e.from).length === 1 ? (scenario.nodes.find((n) => n.id === e.from)?.count ?? 1) : null);
+        };
         return scenario.edges.map((e) => ({
             id: e.id,
             source: e.from,
@@ -102,10 +112,12 @@ function Flow({ store, displayName }: CanvasProps) {
             markerEnd: { type: MarkerType.ArrowClosed, width: 36, height: 36, markerUnits: "userSpaceOnUse" },
             // A wider invisible hit area, so a thin link is easy to hover and focus with the mouse.
             interactionWidth: 24,
-            label: tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column,
-            className: e.mode === "perParent" ? "edge-per-parent" : "edge-assign",
+            label: edgeLabel(e),
+            // Solid and dark: "for each". Dashed and muted: "spread across". The words in the label and the legend say the same, so it is not told by line alone.
+            className: each.has(e.id) ? "edge-per-parent" : "edge-assign",
+            style: each.has(e.id) ? undefined : { strokeDasharray: "7 5" },
         }));
-    }, [scenario, tables]);
+    }, [scenario, tables, card]);
 
     const state = store.getState();
     const moveDragged = (dragged: ReadonlyArray<{ id: string; position: Position }>) =>
@@ -198,8 +210,37 @@ function Flow({ store, displayName }: CanvasProps) {
                     <Icon name="fit" size={16} />
                 </button>
             </Panel>
+            {scenario.edges.length > 0 && <LinkLegend />}
             <UndoNotice store={store} />
         </ReactFlow>
+    );
+}
+
+/**
+ * What the two kinds of link mean: a sample line and a word each (never colour alone), the full sentence as tooltip and for
+ * screen readers. One row, so it takes little of the canvas.
+ */
+function LinkLegend() {
+    const m = useMessages().card;
+    const item = (kind: "each" | "spread", word: string, text: string) => (
+        <div title={text}>
+            <dt>
+                <svg width="32" height="8" aria-hidden="true">
+                    <line x1="0" y1="4" x2="32" y2="4" className={`legend-${kind}`} />
+                </svg>
+                {word}
+            </dt>
+            <dd className="visually-hidden">{text}</dd>
+        </div>
+    );
+    return (
+        <Panel position="bottom-right" className="link-legend nokey">
+            <p className="visually-hidden">{m.legendLabel}</p>
+            <dl>
+                {item("each", m.legendEach, m.legendEachText)}
+                {item("spread", m.legendSpread, m.legendSpreadText)}
+            </dl>
+        </Panel>
     );
 }
 
