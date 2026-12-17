@@ -3,11 +3,12 @@
  * status. The column metadata decides what fits; nothing here knows table names.
  */
 import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
-import { isFakerCategory, type FieldSetting, type FixedValue, type TargetStatus } from "./model";
+import { isFakerCategory, type FieldSetting, type FileFormat, type FixedValue, type TargetStatus } from "./model";
 import { isRelativeDate } from "./relativeDate";
+import { sampleFileLength } from "./sampleFile";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
-export type EditableKind = "text" | "number" | "boolean" | "choice" | "choices" | "date";
+export type EditableKind = "text" | "number" | "boolean" | "choice" | "choices" | "date" | "image";
 
 /** The kind of value a column holds, whether or not a record may be created with it; null for lookups, status and the like. */
 function valueKind(column: ColumnInfo): EditableKind | null {
@@ -29,6 +30,8 @@ function valueKind(column: ColumnInfo): EditableKind | null {
             return "choices";
         case "datetime":
             return "date";
+        case "image":
+            return "image";
         default:
             // Lookups come from edges, status from the card; ids and others are generated or skipped.
             return null;
@@ -130,9 +133,18 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
             return (kind === "number" || kind === "date") && fitsFixed(column, kind, setting.min) && fitsFixed(column, kind, setting.max);
         case "faker":
             return kind === "text" && isFakerCategory(setting.category);
+        case "file":
+            return fitsFile(column, kind, setting.format);
         case "fixed":
             return fitsFixed(column, kind, setting.value);
     }
+}
+
+/** A picture goes into an image column (as a png) or into a text column that is long enough for it; any format goes into text. */
+function fitsFile(column: ColumnInfo, kind: EditableKind | null, format: FileFormat): boolean {
+    if (kind === "image") return format === "png";
+    const max = maxLengthOf(column);
+    return kind === "text" && (max === null || sampleFileLength(format) <= max);
 }
 
 function fitsList(column: ColumnInfo, items: readonly { value: FixedValue; weight: number }[]): boolean {
@@ -165,6 +177,9 @@ function fitsFixed(column: ColumnInfo, kind: EditableKind | null, value: FixedVa
         case "date":
             if (typeof value !== "string" || column.type !== "datetime") return false;
             return isRelativeDate(value) || ((column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value));
+        case "image":
+            // A picture is written by a "file" setting; no value can be typed for it.
+            return false;
         case null:
             return false;
     }

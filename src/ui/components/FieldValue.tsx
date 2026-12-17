@@ -58,6 +58,8 @@ function hintFor(kind: ReturnType<typeof editableKind>, column: ColumnInfo, m: M
             );
         case "text":
             return m.textHint;
+        case "image":
+            return m.imageHint;
         default:
             return undefined;
     }
@@ -131,6 +133,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
         case "text":
         case "number":
         case "choices":
+        case "image":
             return (
                 <>
                     <DraftInput

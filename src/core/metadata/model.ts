@@ -76,6 +76,7 @@ export type ColumnInfo = ColumnBase &
         | { type: "state"; options: StateOption[] }
         | { type: "status"; options: StatusOption[] }
         | { type: LookupType; targets: string[] }
+        | { type: "image" }
         | { type: "uniqueidentifier" | "other" }
     );
 

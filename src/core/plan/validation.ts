@@ -95,6 +95,11 @@ function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, tot
             issue("invalid-value", name);
             continue;
         }
+        // The prefix column holds the run prefix; a file is no name.
+        if (setting.kind === "file" && name === prefix) {
+            issue("invalid-value", name);
+            continue;
+        }
         if (setting.kind === "pattern") {
             for (const reference of patternReferences(setting.pattern)) if (!resolvable(scenario, node, reference, tables)) issue("bad-reference", name);
         }
