@@ -3,7 +3,7 @@
  * status. The column metadata decides what fits; nothing here knows table names.
  */
 import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
-import { isFakerCategory, isFileFormat, type FieldSetting, type FixedValue, type TargetStatus } from "./model";
+import { isFakerCategory, type FieldSetting, type FileFormat, type FixedValue, type TargetStatus } from "./model";
 import { isRelativeDate } from "./relativeDate";
 import { sampleFileLength } from "./sampleFile";
 
@@ -141,8 +141,7 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
 }
 
 /** A picture goes into an image column (as a png) or into a text column that is long enough for it; any format goes into text. */
-function fitsFile(column: ColumnInfo, kind: EditableKind | null, format: string): boolean {
-    if (!isFileFormat(format)) return false;
+function fitsFile(column: ColumnInfo, kind: EditableKind | null, format: FileFormat): boolean {
     if (kind === "image") return format === "png";
     const max = maxLengthOf(column);
     return kind === "text" && (max === null || sampleFileLength(format) <= max);

@@ -7,7 +7,7 @@
  * record by the prefix in its primary name.
  */
 import type { ColumnInfo, TableDetail } from "../metadata";
-import { editableKind, fitsColumn, sampleFile, type FileFormat, type PlanNode } from "../plan";
+import { editableKind, fileType, fitsColumn, type FileFormat, type PlanNode } from "../plan";
 import type { GeneratedValue } from "./values";
 
 const NAME = "filename";
@@ -33,7 +33,7 @@ export function attachmentValues(node: PlanNode, detail: TableDetail, number: nu
     const named = textColumn(detail, NAME);
     const typed = textColumn(detail, TYPE);
     if (!format || !named || !typed) return {};
-    const { mimeType, extension } = sampleFile(format, number);
+    const { mimeType, extension } = fileType(format);
     const fileName = `testdata-${String(number)}.${extension}`;
     const values: Record<string, GeneratedValue> = {};
     // The column that carries the run prefix is never touched, even when it is called filename.

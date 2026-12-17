@@ -115,6 +115,11 @@ const FORMATS: Record<FileFormat, { mimeType: string; make: (colorSeed: number) 
     pdf: { mimeType: "application/pdf", make: pdf },
 };
 
+/** The type and extension of the sample files of a format, without making a file. */
+export function fileType(format: FileFormat): { mimeType: string; extension: string } {
+    return { mimeType: FORMATS[format].mimeType, extension: format };
+}
+
 /** A sample file of the format; `variant` (the record number) picks the colour of a picture. */
 export function sampleFile(format: FileFormat, variant: number): SampleFile {
     const { mimeType, make } = FORMATS[format];
