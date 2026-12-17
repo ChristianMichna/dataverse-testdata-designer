@@ -31,6 +31,7 @@ function optionsOf(column: ColumnInfo): Array<{ value: string; label: string }> 
                 { value: "false", label: column.falseOption.label },
             ];
         case "choice":
+        case "choices":
             return column.options.map((o) => ({ value: String(o.value), label: o.label }));
         default:
             return [];
@@ -42,6 +43,24 @@ function noValueText(column: ColumnInfo, m: Messages["fieldValue"]): string {
     if (column.type === "lookup" || column.type === "customer" || column.type === "owner") return m.viaLookup;
     if (column.type === "state" || column.type === "status") return m.onCard;
     return "–";
+}
+
+/** What the value box of a column can take, said in words; kinds that only take plain values have none. */
+function hintFor(kind: ReturnType<typeof editableKind>, column: ColumnInfo, m: Messages["fieldValue"]): string | undefined {
+    switch (kind) {
+        case "number":
+            return m.numberHint;
+        case "choices":
+            return m.choicesHint(
+                optionsOf(column)
+                    .map((o) => o.label)
+                    .join("; "),
+            );
+        case "text":
+            return m.textHint;
+        default:
+            return undefined;
+    }
 }
 
 interface DateValueProps {
@@ -96,14 +115,14 @@ export function FieldValue({ column, setting, onChange, className = "field-input
     const kind = editableKind(column);
     const label = m.valueFor(column.displayName);
     const placeholder = isRequired(column) || setting?.kind === "generated" ? m.automatic : m.empty;
-    const current = formatSetting(setting);
+    const current = formatSetting(setting, column);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
     const typed = (text: string) => {
         if (!plain) onChange(parseSetting(column, text));
         else if (text === "") onChange(null);
         else fixed(kind === "number" && text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text);
     };
-    const hint = plain ? undefined : kind === "number" ? m.numberHint : m.textHint;
+    const hint = plain ? undefined : hintFor(kind, column, m);
     const hintId = useId();
 
     switch (kind) {
@@ -111,6 +130,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
             return <span className="field-none">{noValueText(column, m)}</span>;
         case "text":
         case "number":
+        case "choices":
             return (
                 <>
                     <DraftInput

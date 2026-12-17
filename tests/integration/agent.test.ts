@@ -34,6 +34,39 @@ const requestPlan = {
     ],
 };
 
+describe("multi-select, owner and currency in a plan from an AI", () => {
+    it("lists the options of a multi-select column and takes several of them as one text", async () => {
+        const described = await describeTables(client, ["new_anfrage"]);
+        const column = described.tables[0]?.columns.find((c) => c.name === "new_interessen");
+        expect(column?.options?.map((o) => o.value)).toEqual([100000000, 100000001, 100000002]);
+        const plan = planOf({
+            nodes: [
+                { table: "contact", count: 1 },
+                { table: "new_anfrage", fields: { new_interessen: "100000000,100000002" } },
+            ],
+            edges: [{ from: "n2", column: "new_kundeid", to: "n1" }],
+        });
+        expect((await checkPlan(client, plan, { seed: 1, now })).problems).toEqual([]);
+    });
+
+    it("binds the owner and the currency to existing records", async () => {
+        const plan = planOf({
+            nodes: [
+                { table: "systemuser", existing: { column: "fullname", value: "Anna Admin" } },
+                { table: "transactioncurrency", existing: { column: "isocurrencycode", value: "EUR" } },
+                { table: "account", count: 2 },
+            ],
+            edges: [
+                { from: "n3", column: "ownerid", to: "n1" },
+                { from: "n3", column: "transactioncurrencyid", to: "n2" },
+            ],
+        });
+        const check = await checkPlan(client, plan, { seed: 1, now });
+        expect(check).toMatchObject({ ok: true, totalRecords: 2, problems: [] });
+        expect(check.preview.map((p) => p.links)).toEqual(Array(2).fill({ ownerid: "n1#1", transactioncurrencyid: "n2#1" }));
+    });
+});
+
 describe("other ways to fill a column in a plan from an AI", () => {
     const inquiries = (fields: unknown) => ({
         nodes: [

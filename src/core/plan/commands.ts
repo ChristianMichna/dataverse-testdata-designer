@@ -3,7 +3,7 @@
  * path and later the MCP tools all change a plan only through these.
  */
 import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
-import { canFindBy, editableKind, fitsColumn, statusChoices } from "./fields";
+import { canFindBy, editableKind, fitsColumn, fitsSearchValue, statusChoices } from "./fields";
 import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
@@ -90,7 +90,7 @@ export function setExistingFilter(scenario: Scenario, nodeId: string, column: Co
     if (!node) return { ok: false, error: "unknown-node" };
     if (!node.existing) return { ok: false, error: "not-existing-record" };
     if (!canFindBy(column)) return { ok: false, error: "not-editable" };
-    if (value !== null && !fitsColumn(column, { kind: "fixed", value })) return { ok: false, error: "invalid-value" };
+    if (value !== null && !fitsSearchValue(column, value)) return { ok: false, error: "invalid-value" };
     return { ok: true, scenario: updateNode(scenario, nodeId, { existing: { column: column.logicalName, value } }) };
 }
 
