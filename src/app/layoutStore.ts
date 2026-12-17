@@ -26,6 +26,9 @@ const clamp = (value: number, range: SizeRange) => Math.round(Math.min(range.max
 const savedSize = (value: unknown, range: SizeRange, fallback: number) =>
     typeof value === "number" && Number.isFinite(value) ? clamp(value, range) : fallback;
 
+/** The side areas that can open over the canvas when the window is too narrow to dock them. */
+export type OverlayArea = "explorer" | "inspector";
+
 interface LayoutState {
     explorerWidth: number;
     dockHeight: number;
@@ -43,6 +46,14 @@ interface LayoutState {
     setExplorerOpen(open: boolean): void;
     setDockOpen(open: boolean): void;
     setInspectorOpen(open: boolean): void;
+    /**
+     * The side area that is open as a drawer or flyout over the canvas (narrow window), if any. Never saved and never the
+     * user's layout choice: the saved wide layout (what is collapsed, how wide) stays as it is.
+     */
+    overlay: OverlayArea | null;
+    openOverlay(area: OverlayArea): void;
+    toggleOverlay(area: OverlayArea): void;
+    closeOverlay(): void;
     /** Applies the remembered sizes, unless the user has already resized something. */
     restore(): Promise<void>;
     /** Writes a pending save right away; called when the window goes away within the save delay. */
@@ -98,6 +109,12 @@ export function createLayoutStore(preferences?: Preferences) {
             },
             setDockOpen(open) {
                 if (get().dockOpen !== open) change({ dockOpen: open });
+            },
+            overlay: null,
+            openOverlay: (area) => set({ overlay: area }),
+            toggleOverlay: (area) => set({ overlay: get().overlay === area ? null : area }),
+            closeOverlay() {
+                if (get().overlay !== null) set({ overlay: null });
             },
             flush() {
                 if (saveTimer === undefined) return;

@@ -68,7 +68,7 @@ components:
 "Werkbank Kompakt": a workbench on warm paper. Angular, gridded, dense and calm, made for experts who spend hours in
 it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout (mockup V1, chosen 2026-12-16): table explorer on the
 left, canvas in the centre, an inspector on the right over the full height, a bottom dock under the canvas with tabs (Spalten, Probleme, Datenvorschau, Lauf, Letzte Läufe, Aufräumen, Sammlungen). The explorer's and the inspector's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
-double-click for the default), and all three areas collapse to a rail (Ctrl+B explorer, Ctrl+Alt+B inspector, Ctrl+J dock). The inspector edits the selected card: count, canvas name, status, lookups and fields. The words are fixed: "Columns" (DE "Spalten") are what a table has, listed in the bottom tab; "Fields" (DE "Felder") are the columns a card sets a value for (inspector, card). The saved artefact is a "collection" (DE "Sammlung"), what is on the canvas is the "plan". The card on the canvas is the overview and has no inputs. The header stays quiet: environment
+double-click for the default), and all three areas collapse to a rail (Ctrl+B explorer, Ctrl+Alt+B inspector, Ctrl+J dock). In a narrow window the side areas become rails by themselves and open over the canvas (see "Narrow windows"). The inspector edits the selected card: count, canvas name, status, lookups and fields. The words are fixed: "Columns" (DE "Spalten") are what a table has, listed in the bottom tab; "Fields" (DE "Felder") are the columns a card sets a value for (inspector, card). The saved artefact is a "collection" (DE "Sammlung"), what is on the canvas is the "plan". The card on the canvas is the overview and has no inputs. The header stays quiet: environment
 stage and name and one primary action ("Lauf starten"). The collection's name is not repeated there: it is only in the plan bar, where it is edited.
 
 These tokens describe the light theme "Werkbank". The dark theme "Werkbank Abend" maps the same roles in
@@ -108,7 +108,48 @@ apply here). Dense lists use 28 to 30px rows.
 ## Elevation & Depth
 
 Hard offset shadows without blur are a deliberate workbench choice: cards cast `3px 3px 0` in `rule`, the selected
-card `4px 4px 0` in `rust`. The confirmation dialog uses the card shadow; nothing else has shadows. No blur, glass, gradients or glow.
+card `4px 4px 0` in `rust`. Things that float over the work surface use the card shadow too: the confirmation dialog, the
+dropdown and menu lists, and the two overlays of a narrow window, the inspector drawer and the explorer flyout (a 1px
+edge in `ink` towards the canvas and `3px 0 0` in `rule` on that side, mockup U01). Nothing else has shadows. No blur, glass, gradients or glow.
+
+## Narrow windows
+
+The tool also lives in the PPTB VS Code extension, where the window can be 960 × 640 or less. The layout adapts to the
+width of the window (measured on the workspace with a ResizeObserver, never the screen), as a cascade (chosen 2026-12-17
+from the mockups, U01 "A then B"). Narrowness is a derived state: it is never saved, so the layout the user saved in a wide
+window (what is collapsed, how wide) comes back unchanged when the window widens, and a user who collapsed an area stays collapsed.
+The rules are pure functions in `src/app/responsive.ts`.
+
+| Window width   | Explorer       | Inspector      | Dock                     | Plan bar                |
+| -------------- | -------------- | -------------- | ------------------------ | ----------------------- |
+| 1280 and wider | 240, resizable | 316, resizable | all tabs while they fit  | by its own room (below) |
+| 1100 to 1279   | default 208    | default 280    | tab overflow when needed |                         |
+| 900 to 1099    | 208            | rail + drawer  | as above                 |                         |
+| under 900      | rail + flyout  | rail + drawer  | as above                 |                         |
+
+- **Plan bar by its own width:** from 960px the numbers read as a sentence and Save, Import and Export are buttons. From 560px
+  ("compact") the numbers are icons with their words as tooltip (cards, links, records), Save keeps its icon and word, and Import
+  and Export move into a "File" menu ("Datei"; its last row repeats the numbers as a sentence). Under 560px ("minimal") Save is an
+  icon button, the File menu a "⋯" button, and only the record count stays. The unsaved square and the 1,000-record warning
+  (icon, accent, "Warning:" for screen readers) stay in every form; numbers are never cut off, the name gives way first (not under 88px).
+- **Inspector drawer** (under 1100px): the inspector is a 36px rail whose button says "Inspector (Ctrl+Alt+B)" with
+  `aria-expanded` and `aria-controls`, and whose vertical title names the selected card. A click on a card (without
+  Ctrl, Cmd or Shift), Enter on a card, the rail button, Ctrl+Alt+B or F6 open the content as a drawer over the right edge of
+  the canvas only (plan bar and dock stay usable, the width is the inspector's width). The canvas pans just far enough
+  (zoom kept, instant under reduced motion) so that the selected card is in the free part. Escape (heard first when the focus is on a card, so the
+  card stays selected), a click on the empty canvas, the rail button, Ctrl+Alt+B or F6 moving on close it; the focus
+  goes back to where it was. A user who collapsed the inspector is not opened by a card click, only by the explicit ways. Ctrl+Alt+B then
+  opens and closes the drawer and writes nothing.
+- **Explorer flyout** (under 900px): the same for the tables: rail "Tables (Ctrl+B)", the flyout opens beside the rail over the canvas,
+  plan bar and dock, and keeps its search, filter and scroll position while closed. Adding a card from it keeps it open; dragging a table
+  out of it makes it step aside (invisible, not hit) and it closes when the drag ends. Only one overlay is open at a time.
+- **Dock:** by default lower in a window that is not tall (the workspace under 680px: 200, under 600px: 132; a height the user
+  set stays). Tabs that do not fit go into a "⋯ n" menu (n is the number of hidden tabs; the label adds the Problems count when that tab
+  is among them); the selected tab is always in the row. The arrows walk through all tabs, including the hidden ones.
+  The row asks for the natural width of all tabs and shrinks like any flex item (shrink factor 1; the context name's 1000 makes it
+  give way first). Verified in headless Chromium at 960, 900, 800, 760, 700 and 640px in English and German, with and without a
+  selected card: the menu appears, no tab is clipped and the dock toggle stays visible. jsdom cannot see this layout.
+- Below about 700px a stacked-panes layout is planned as a last resort; it is not built yet.
 
 ## Shapes
 
@@ -136,11 +177,12 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 - **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
   chevron, the list uses `surface`, the hard card shadow, an accent tint on the active entry and a bar on the chosen one.
 - **Problems tab:** one row per problem (a button that selects its card), then the warnings: a static row with the alert icon and "Warning:" (today only "more than 1,000 records in total"); a warning never disables Start run and counts in the tab's number.
-- **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right. The tabs follow the ARIA tab pattern with automatic activation: the selected tab is the only tab stop, Left/Right (wrapping), Home and End select and focus a tab.
+- **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right (at most 140px, it gives way to the tabs). The tabs follow the ARIA tab pattern with automatic activation: the selected tab is the only tab stop, Left/Right (wrapping), Home and End select and focus a tab. Tabs that do not fit move into a "⋯ n" menu (see "Narrow windows").
+- **Menu button:** the tool's own, never a native menu: a button with `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, whose list (`role="menu"`, hard card shadow, drawn inside the themed app) opens on Enter, Space, click or the down arrow with the focus on the first command; arrows, Home and End move, Escape closes it and gives the focus back to the button, Tab closes it. A row can be a note (summary text, skipped by the arrows).
 - **Columns tab:** one fixed-height row per column (windowed), in the order name, display name, value (only while a card is selected), type, required, rules. The rules are a small info icon with the full text as tooltip, so the value editor fits without scrolling sideways with explorer and inspector open at 1280px.
-- **Keyboard:** Ctrl+B, Ctrl+J and Ctrl+Alt+B toggle the explorer, the bottom area and the inspector; F6 and Shift+F6 move the focus to the next or previous area (tables, canvas, inspector, bottom area); Enter on a focused card selects it and moves the focus to the inspector. The table list and the dock tabs are one tab stop each, arrows move inside them. The markup order, which is the tab order, is tables, plan bar, canvas, inspector, bottom area; the grid places them (see `.workspace`).
+- **Keyboard:** Ctrl+B, Ctrl+J and Ctrl+Alt+B toggle the explorer, the bottom area and the inspector; F6 and Shift+F6 move the focus to the next or previous area (tables, canvas, inspector, bottom area); Enter on a focused card selects it and moves the focus to the inspector. In a narrow window Ctrl+B and Ctrl+Alt+B open and close the flyout and the drawer (nothing is saved), F6 and Enter open the area they go to and close it again when the focus moves on (also with Tab or Shift+Tab out of it, so it never hides what has the focus), and Escape closes it (in the flyout's search field the first Escape only clears the text). The table list and the dock tabs are one tab stop each, arrows move inside them. The markup order, which is the tab order, is tables, plan bar, canvas, inspector, bottom area; the grid places them (see `.workspace`).
 - **Start run:** never a dead button. While it cannot run it stays focusable (`aria-disabled`) and a one-line reason shows on hover and focus ("No cards yet.", "Not connected.", "Loading metadata …", "N problems: open Problems"); a click with problems open the Problems tab. A plan over the warning limit never blocks the button. The confirmation adds a visible accent line "This run creates N records, more than 1,000." and shows the environment chip like the header, the run prefix `TDG-<RunID>-` with a copy button and the records per card.
-- **Plan bar:** name, then the plan numbers (cards, links, records) which never get cut off and, when the run creates more than 1,000 records (`MANY_RECORDS_WARNING_THRESHOLD` in core), turn into a warning: accent text, an alert icon, "Warning:" for screen readers and a tooltip, then Save, Import and Export. Unsaved changes are a small accent square after the numbers (tooltip and screen reader text "Unsaved changes"), not a phrase. A dialog that would discard unsaved work offers Cancel, "Discard and …" and the primary "Save and …".
+- **Plan bar:** name, then the plan numbers (cards, links, records) which never get cut off and, when the run creates more than 1,000 records (`MANY_RECORDS_WARNING_THRESHOLD` in core), turn into a warning: accent text, an alert icon, "Warning:" for screen readers and a tooltip, then Save, Import and Export (in a narrow plan bar the numbers are icons and Import and Export sit in the "File" menu, see "Narrow windows"). Unsaved changes are a small accent square after the numbers (tooltip and screen reader text "Unsaved changes"), not a phrase. A dialog that would discard unsaved work offers Cancel, "Discard and …" and the primary "Save and …".
 - **Run tab:** phase with an icon (check in `moss` when finished without failures, alert otherwise), a progress bar (`moss` when done), the progress text as a polite live region, the created records by their names, and "Clean up this run", which opens the Cleanup tab.
 - **Cleanup tab:** intro, "Copy all", a scope line (all runs `TDG-%` or this run's prefix), a collapsible "How to run this in Dynamics 365" and one FetchXML per table.
 - **Buttons:** primary in `rust`, secondary as outlined `rule` buttons, icon buttons 28px square.

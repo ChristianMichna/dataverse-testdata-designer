@@ -15,6 +15,7 @@ import { useCardShortcuts, useDeleteShortcut, useUndoShortcuts } from "./cardSho
 import { orderedSelection } from "./orderedSelection";
 import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
+import { useRevealBesideDrawer } from "./useRevealBesideDrawer";
 import { useViewFollowsPlan } from "./useViewFollowsPlan";
 
 const nodeTypes = { table: TableCard };
@@ -25,9 +26,15 @@ const lookupColumnOf = (c: { sourceHandle?: string | null }) => (c.sourceHandle 
 interface CanvasProps {
     store: PlanStore;
     displayName: (table: string) => string;
+    /** A card was clicked (without Ctrl, Cmd or Shift): a narrow window opens the inspector's drawer then. */
+    onCardOpen?: () => void;
+    /** The empty canvas was clicked: a drawer or flyout over the canvas closes. */
+    onEmptyClick?: () => void;
+    /** Pixels of the canvas's right edge that a drawer covers; the selected card is kept out of them. */
+    coveredRight?: number;
 }
 
-function Flow({ store, displayName }: CanvasProps) {
+function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }: CanvasProps) {
     const messages = useMessages();
     const m = messages.canvas;
     const undoText = messages.undo;
@@ -47,6 +54,8 @@ function Flow({ store, displayName }: CanvasProps) {
     useUndoShortcuts(store);
     useDeleteShortcut(store);
     useViewFollowsPlan(stage, scenario.nodes, revision);
+    const selectedId = useStore(store, (s) => s.selected);
+    useRevealBesideDrawer(stage, selectedId, coveredRight);
     const labels = useMemo(() => cardLabels(scenario, displayName), [scenario, displayName]);
 
     // The plan is the source of truth. React Flow only adds what it measures and the position of a card while
@@ -136,7 +145,13 @@ function Flow({ store, displayName }: CanvasProps) {
             onMouseLeave={() => {
                 mouse.current = null;
             }}
-            onPaneClick={() => state.select(null)}
+            onPaneClick={() => {
+                state.select(null);
+                onEmptyClick?.();
+            }}
+            onNodeClick={(e) => {
+                if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onCardOpen?.();
+            }}
             // Enter on a focused card selects it (React Flow does that first) and moves on to the inspector, where it is edited.
             onKeyDown={(e) => {
                 if (e.key !== "Enter" || !(e.target instanceof HTMLElement) || !e.target.classList.contains("react-flow__node")) return;
