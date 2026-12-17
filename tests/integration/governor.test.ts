@@ -192,6 +192,37 @@ describe("writes", () => {
         expect(broken.stats.calls).toBe(1);
     });
 
+    it("hands the extra headers of a run to the host with create, update and action, also when a request is sent again", async () => {
+        const { governor: g } = governor();
+        const seen: Array<[string, unknown]> = [];
+        let creates = 0;
+        const writer = g.writer({
+            create: (_table, _record, headers) => {
+                seen.push(["create", headers]);
+                return ++creates === 1 ? Promise.reject(httpError(429)) : Promise.resolve("id-1");
+            },
+            update: (_table, _id, _record, headers) => {
+                seen.push(["update", headers]);
+                return Promise.resolve();
+            },
+            execute: (_action, headers) => {
+                seen.push(["execute", headers]);
+                return Promise.resolve();
+            },
+            associate: () => Promise.resolve(),
+        });
+        const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
+        await writer.create("contact", {}, headers);
+        await writer.update("contact", "id-1", {}, headers);
+        await writer.execute({ name: "WinOpportunity", parameters: {} }, headers);
+        expect(seen).toEqual([
+            ["create", headers],
+            ["create", headers],
+            ["update", headers],
+            ["execute", headers],
+        ]);
+    });
+
     it("never has more than four in flight", async () => {
         const { clock, governor: g } = governor();
         const { writer, stats } = simulatedWriter(clock);

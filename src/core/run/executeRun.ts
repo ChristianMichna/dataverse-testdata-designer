@@ -13,7 +13,7 @@ import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate
 import type { ColumnInfo, TableDetail } from "../metadata";
 import { associationPairs, buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanAssociation, type PlanNode, type Scenario } from "../plan";
 import { messageOf } from "../errors";
-import type { DataverseClient, DataverseWriter } from "../ports";
+import type { DataverseClient, DataverseWriter, RequestHeaders } from "../ports";
 import { BATCH_SIZE, batchOrSingles, inGroups, inParallel, PARALLEL_REQUESTS, type GivenUp, type Outcome } from "./batching";
 import { moveToStatus } from "./moveToStatus";
 import { resolveExistingRecords } from "./existing";
@@ -57,6 +57,8 @@ export interface RunResult {
 export interface RunOptions {
     /** Looks up the records that cards for existing records stand for; without it such a plan cannot run. */
     client?: DataverseClient;
+    /** Sent with every create, update and action request of the run. */
+    headers?: RequestHeaders;
     seed: number;
     now: Date;
     signal?: AbortSignal;
@@ -173,8 +175,9 @@ export async function executeRun(
                     createMany(
                         table,
                         group.map((i) => i.body),
+                        options.headers,
                     )),
-            single: (item) => writer.create(table, item.body),
+            single: (item) => writer.create(table, item.body, options.headers),
         });
         const created: Array<{ item: Item; id: string }> = [];
         const outcomeOf = new Map<Item, Outcome<string>>();
@@ -192,7 +195,7 @@ export async function executeRun(
             const subject = (prefix ? String(record.values[prefix]) : runPrefix(runId)).slice(0, SUBJECT_LENGTH);
             return [{ detail, id, status: node.status, subject }];
         });
-        const statusFailures = await moveToStatus(writer, givenUp, statusTargets, options.signal);
+        const statusFailures = await moveToStatus(writer, givenUp, statusTargets, { signal: options.signal, headers: options.headers });
         return prepared.map((p): RunEvent => {
             if ("event" in p) return p.event;
             const outcome = outcomeOf.get(p.item) as Outcome<string>;

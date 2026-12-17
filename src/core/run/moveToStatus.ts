@@ -4,7 +4,7 @@
  * per record because messages cannot be batched. A record whose step fails gets no further steps.
  */
 import type { TableDetail } from "../metadata";
-import type { ActionRequest, DataverseWriter } from "../ports";
+import type { ActionRequest, DataverseWriter, RequestHeaders } from "../ports";
 import { batchOrSingles, NOT_SENT, sendOneByOne, type GivenUp, type Outcome } from "./batching";
 import { statusSteps, type StatusStep, type StatusTarget } from "./statusSteps";
 
@@ -43,7 +43,7 @@ export async function moveToStatus(
     writer: DataverseWriter,
     givenUp: GivenUp,
     targets: readonly StatusTarget[],
-    signal?: AbortSignal,
+    { signal, headers }: { signal?: AbortSignal; headers?: RequestHeaders } = {},
 ): Promise<Map<string, string>> {
     const failures = new Map<string, string>();
     const walkers = targets.map((target) => ({ id: target.id, detail: target.detail, steps: statusSteps(target) }));
@@ -74,10 +74,11 @@ export async function moveToStatus(
                         await updateMany(
                             table,
                             items.map((w) => ({ [primaryIdColumn]: w.id, ...values })),
+                            headers,
                         );
                         return items.map(() => undefined);
                     }),
-                single: (w) => writer.update(table, w.id, values),
+                single: (w) => writer.update(table, w.id, values, headers),
             });
             settle(
                 outcomes,
@@ -85,7 +86,7 @@ export async function moveToStatus(
             );
         }
         settle(
-            await sendOneByOne(actions, ({ action }) => writer.execute(action), signal),
+            await sendOneByOne(actions, ({ action }) => writer.execute(action, headers), signal),
             actions.map((a) => a.id),
         );
     }

@@ -126,5 +126,49 @@ describe("PPTB Dataverse client", () => {
             expect(writer.createMany).toBeUndefined();
             expect(writer.updateMany).toBeUndefined();
         });
+
+        it("hands the extra headers of a run to createMultiple and updateMultiple", async () => {
+            const calls: unknown[][] = [];
+            const writer = createPptbDataverseWriter({
+                ...single,
+                createMultiple: (...args: unknown[]) => {
+                    calls.push(args);
+                    return Promise.resolve(["id-1"]);
+                },
+                updateMultiple: (...args: unknown[]) => {
+                    calls.push(args);
+                    return Promise.resolve();
+                },
+            });
+            const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
+            await writer.createMany?.("contact", [{ lastname: "A" }], headers);
+            await writer.updateMany?.("contact", [{ contactid: "id-1" }], headers);
+            expect(calls.map((args) => args.at(-1))).toEqual([headers, headers]);
+        });
+    });
+
+    it("hands the extra headers of a run to the host with the create, update and action requests", async () => {
+        const calls: unknown[][] = [];
+        const record =
+            (name: string) =>
+            (...args: unknown[]) => {
+                calls.push([name, ...args]);
+                return Promise.resolve({ id: "i0" });
+            };
+        const writer = createPptbDataverseWriter({
+            create: record("create"),
+            update: record("update"),
+            execute: record("execute"),
+            associate: record("associate"),
+        } as never);
+        const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
+        await writer.create("account", { name: "x" }, headers);
+        await writer.update("account", "i0", { name: "y" }, headers);
+        await writer.execute({ name: "WinOpportunity", parameters: {} }, headers);
+        expect(calls.map(([name, ...args]) => [name, args.at(-1)])).toEqual([
+            ["create", headers],
+            ["update", headers],
+            ["execute", headers],
+        ]);
     });
 });

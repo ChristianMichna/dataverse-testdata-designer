@@ -4,7 +4,7 @@
  * which is exactly what the core builds. Works in the PPTB desktop app and the PPTB
  * VS Code extension alike.
  */
-import type { DataverseClient, DataverseWriter, EnvironmentInfo } from "../../core/ports";
+import type { DataverseClient, DataverseWriter, EnvironmentInfo, RequestHeaders } from "../../core/ports";
 
 type DataverseHost = Pick<DataverseAPI.API, "queryData">;
 type ToolboxHost = { connections: Pick<ToolBoxAPI.ConnectionsAPI, "getActiveConnection"> };
@@ -36,22 +36,29 @@ export function createPptbDataverseWriter(dataverse: WriterHost): DataverseWrite
     const createMultiple = dataverse.createMultiple?.bind(dataverse);
     const updateMultiple = dataverse.updateMultiple?.bind(dataverse);
     return {
-        async create(table, record) {
-            return (await dataverse.create(table, record)).id;
+        async create(table, record, headers) {
+            return (await (headers ? dataverse.create(table, record, undefined, { ...headers }) : dataverse.create(table, record))).id;
         },
-        async update(table, id, record) {
-            await dataverse.update(table, id, record);
+        async update(table, id, record, headers) {
+            await (headers ? dataverse.update(table, id, record, undefined, { ...headers }) : dataverse.update(table, id, record));
         },
         async associate({ table, id, relationship, otherTable, otherId }) {
             // Hosts differ in what they offer (the VS Code extension has no batch either); one clear message beats an error per pair.
             if (typeof dataverse.associate !== "function") throw new Error("This host cannot link records through a many-to-many relationship.");
             await dataverse.associate(table, id, relationship, otherTable, otherId);
         },
-        async execute({ name, bound, parameters }) {
-            await dataverse.execute({ operationName: name, operationType: "action", entityName: bound?.table, entityId: bound?.id, parameters });
+        async execute({ name, bound, parameters }, headers) {
+            const request = { operationName: name, operationType: "action", entityName: bound?.table, entityId: bound?.id, parameters } as const;
+            await (headers ? dataverse.execute(request, undefined, { ...headers }) : dataverse.execute(request));
         },
-        ...(createMultiple && { createMany: (table: string, records: Array<Record<string, unknown>>) => createMultiple(table, typed(table, records)) }),
-        ...(updateMultiple && { updateMany: (table: string, records: Array<Record<string, unknown>>) => updateMultiple(table, typed(table, records)) }),
+        ...(createMultiple && {
+            createMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                headers ? createMultiple(table, typed(table, records), undefined, { ...headers }) : createMultiple(table, typed(table, records)),
+        }),
+        ...(updateMultiple && {
+            updateMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                headers ? updateMultiple(table, typed(table, records), undefined, { ...headers }) : updateMultiple(table, typed(table, records)),
+        }),
     };
 }
 

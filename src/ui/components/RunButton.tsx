@@ -61,6 +61,9 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
             return next;
         });
     const reasonId = useId();
+    const automation = useStore(run, (s) => s.automation);
+    const [skipPlugins, setSkipPlugins] = useState(false);
+    const skipHint = useId();
     const [prefixCopy, setPrefixCopy] = useState<"idle" | "copied" | "failed">("idle");
     const prefix = runPrefixOf(seed);
     // Why the button does nothing, in the order the user can fix it.
@@ -71,6 +74,7 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
         // Render the content first, so Cancel exists to be focused. showModal would focus the first
         // card in the list, which is not the safe choice.
         flushSync(() => setOpen(true));
+        void run.getState().checkAutomation();
         dialog.current?.showModal();
         cancel.current?.focus();
     };
@@ -81,8 +85,10 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
         setPrefixCopy("idle");
         const confirmed = dialog.current?.returnValue === "run";
         if (dialog.current) dialog.current.returnValue = "";
+        const skip = skipPlugins;
+        setSkipPlugins(false);
         if (!confirmed) return;
-        void run.getState().start();
+        void run.getState().start({ skipPlugins: skip });
         onStarted();
     };
 
@@ -124,6 +130,40 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                                 <span>{m.run.manyRecords(total, MANY_RECORDS_WARNING_THRESHOLD)}</span>
                             </p>
                         )}
+                        {automation && automation.tables.length > 0 && (
+                            <div className="confirm-warning confirm-automation">
+                                <Icon name="alert" size={14} />
+                                <div>
+                                    <p>{m.run.automationWarning}</p>
+                                    <ul>
+                                        {automation.tables.map((t) => (
+                                            <li key={t.table}>
+                                                {displayName(t.table)}: {m.run.automationLine(t.plugins.length, t.workflows.length, t.flows.length)}
+                                                <span className="confirm-hint"> ({[...t.plugins, ...t.workflows, ...t.flows].join(", ")})</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    {automation.tables.some((t) => t.plugins.length > 0) && (
+                                        <div className="confirm-skip">
+                                            <label>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={skipPlugins}
+                                                    aria-describedby={skipHint}
+                                                    onChange={(e) => setSkipPlugins(e.target.checked)}
+                                                />
+                                                {m.run.skipPlugins}
+                                            </label>
+                                            <span id={skipHint} className="confirm-hint">
+                                                {m.run.skipPluginsHint}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                        {automation === null && <p className="confirm-hint">{m.run.automationChecking}</p>}
+                        {automation?.incomplete && <p className="confirm-hint">{m.run.automationIncomplete}</p>}
                         <p className="confirm-env">
                             {environment?.stage && <span className="env-stage">{environment.stage}</span>}
                             <code className="confirm-url">{environment?.url}</code>
@@ -184,7 +224,8 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                             <button ref={cancel} type="button" className="btn" onClick={() => dialog.current?.close("")}>
                                 {m.run.cancel}
                             </button>
-                            <button type="button" className="btn primary" onClick={() => dialog.current?.close("run")}>
+                            {/* Until the check has answered the warning and the plug-in choice are not there yet, so the run waits for it. */}
+                            <button type="button" className="btn primary" disabled={automation === null} onClick={() => dialog.current?.close("run")}>
                                 {m.run.create}
                             </button>
                         </div>

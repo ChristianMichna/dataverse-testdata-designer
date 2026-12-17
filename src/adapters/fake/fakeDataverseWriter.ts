@@ -5,7 +5,7 @@
  * and status reasons that belong to their state. The write contract (tests/contract) runs
  * the same assertions against this fake and a live environment.
  */
-import type { ActionRequest, AssociationRequest, DataverseWriter } from "../../core/ports";
+import type { ActionRequest, AssociationRequest, DataverseWriter, RequestHeaders } from "../../core/ports";
 import { demoEnvironment, type RawEnvironment } from "./fixtures/demoEnvironment";
 
 type Json = Record<string, unknown>;
@@ -25,11 +25,13 @@ interface FakeRequest {
     name?: string;
     table: string;
     values: Json;
+    /** The extra headers the request came with, if any. */
+    headers?: RequestHeaders;
 }
 
 export interface FakeDataverseWriter extends DataverseWriter {
-    createMany(table: string, records: Json[]): Promise<string[]>;
-    updateMany(table: string, records: Json[]): Promise<void>;
+    createMany(table: string, records: Json[], headers?: RequestHeaders): Promise<string[]>;
+    updateMany(table: string, records: Json[], headers?: RequestHeaders): Promise<void>;
     /** The links made so far, in order; a rejected one is not in the list. */
     readonly associations: AssociationRequest[];
     /** Created records by id. */
@@ -163,9 +165,9 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         if (failure >= 0) throw new Error(failures.splice(failure, 1)[0]?.message);
     }
 
-    function receiveUpdate(table: string, values: Json) {
-        requests.push({ method: "update", table, values });
-        takeFailure("update", table);
+    function receive(method: "create" | "update", table: string, values: Json, headers?: RequestHeaders) {
+        requests.push({ method, table, values, ...(headers ? { headers } : {}) });
+        takeFailure(method, table);
         checkValues(table, values);
     }
 
@@ -249,10 +251,9 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             held = new Promise((resolve) => (release = resolve));
             return release;
         },
-        async create(table, values) {
+        async create(table, values, headers) {
             await held;
-            requests.push({ method: "create", table, values });
-            takeFailure("create", table);
+            receive("create", table, values, headers);
             const message = rejected.get(JSON.stringify(values));
             if (message !== undefined) {
                 rejected.delete(JSON.stringify(values));
@@ -260,9 +261,9 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             }
             return insert(table, values);
         },
-        async createMany(table, bodies) {
+        async createMany(table, bodies, headers) {
             await held;
-            requests.push({ method: "createMany", table, values: {}, size: bodies.length });
+            requests.push({ method: "createMany", table, values: {}, size: bodies.length, ...(headers ? { headers } : {}) });
             try {
                 takeFailure("createMany", table);
                 // A failure planted for creates hits one record of the batch: the first.
@@ -294,21 +295,21 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             if (associations.some(same)) throw new Error("A record with matching key values already exists.");
             associations.push(link);
         },
-        async execute(action) {
+        async execute(action, headers) {
             await Promise.resolve();
             const effect = resolveAction(action);
-            requests.push({ method: "execute", name: action.name, table: effect.table, values: action.parameters });
+            requests.push({ method: "execute", name: action.name, table: effect.table, values: action.parameters, ...(headers ? { headers } : {}) });
             takeFailure("execute", effect.table);
             close(effect);
         },
-        async update(table, id, values) {
+        async update(table, id, values, headers) {
             await Promise.resolve();
-            receiveUpdate(table, values);
+            receive("update", table, values, headers);
             records.set(id, changed(table, id, values));
         },
-        async updateMany(table, bodies) {
+        async updateMany(table, bodies, headers) {
             await Promise.resolve();
-            requests.push({ method: "updateMany", table, values: {}, size: bodies.length });
+            requests.push({ method: "updateMany", table, values: {}, size: bodies.length, ...(headers ? { headers } : {}) });
             takeFailure("updateMany", table);
             const idColumn = env.entityDefinitions.find((t) => t.LogicalName === table)?.PrimaryIdAttribute;
             if (typeof idColumn !== "string") throw new Error(`Could not find an entity with LogicalName '${table}'.`);

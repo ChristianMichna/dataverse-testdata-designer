@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { loadTableCatalog, loadTableDetail, type ColumnInfo, type TableDetail } from "../../src/core/metadata";
 import type { DataverseClient } from "../../src/core/ports";
-import { existingRecordUrl } from "../../src/core/run";
+import { cloudFlowsUrl, existingRecordUrl, pluginStepsUrl, workflowsUrl } from "../../src/core/run";
 
 type Json = Record<string, unknown>;
 
@@ -252,6 +252,17 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(typeof found?.systemuserid).toBe("string");
                 expect(await collection(client, existingRecordUrl("systemusers", "systemuserid", "fullname", "No user has this name"))).toEqual([]);
                 expect(await collection(client, existingRecordUrl("teams", "teamid", "name", "No team has this name"))).toEqual([]);
+            });
+
+            it("reads the plug-in steps, workflows and cloud flows the run warns about", async () => {
+                const client = await createClient();
+                for (const row of await collection(client, pluginStepsUrl("account"))) {
+                    expect(typeof row.name).toBe("string");
+                    expect(typeof (row.sdkmessageid as Json).name).toBe("string");
+                    expect(typeof (row.ishidden as Json).Value).toBe("boolean");
+                }
+                for (const row of await collection(client, workflowsUrl("account"))) expect(typeof row.name).toBe("string");
+                for (const row of await collection(client, cloudFlowsUrl())) expect(typeof row.name).toBe("string");
             });
 
             it("filters by a yes/no column and returns at most one record", async () => {

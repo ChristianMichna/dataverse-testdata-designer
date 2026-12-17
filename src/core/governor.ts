@@ -16,7 +16,7 @@
  *    (see run/batching) is its own rule.
  */
 import { isRecord, messageOf, statusOf, THROTTLE_MESSAGE, UNAVAILABLE_MESSAGE } from "./errors";
-import type { DataverseClient, DataverseWriter } from "./ports";
+import type { DataverseClient, DataverseWriter, RequestHeaders } from "./ports";
 
 /** What the governor needs from the outside world, so tests run on a virtual clock. `random()` is in [0, 1). */
 export interface GovernorClock {
@@ -180,13 +180,19 @@ export function createGovernor({ now, sleep, random }: GovernorClock): Governor 
             const createMany = host.createMany?.bind(host);
             const updateMany = host.updateMany?.bind(host);
             return {
-                create: (table, record) => write(() => host.create(table, record)),
-                update: (table, id, record) => write(() => host.update(table, id, record)),
-                execute: (action) => write(() => host.execute(action)),
+                create: (table, record, headers) => write(() => host.create(table, record, headers)),
+                update: (table, id, record, headers) => write(() => host.update(table, id, record, headers)),
+                execute: (action, headers) => write(() => host.execute(action, headers)),
                 associate: (link) => write(() => host.associate(link)),
                 // A host without batches has none to govern, and the run knows it by their absence.
-                ...(createMany && { createMany: (table: string, records: Array<Record<string, unknown>>) => write(() => createMany(table, records)) }),
-                ...(updateMany && { updateMany: (table: string, records: Array<Record<string, unknown>>) => write(() => updateMany(table, records)) }),
+                ...(createMany && {
+                    createMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                        write(() => createMany(table, records, headers)),
+                }),
+                ...(updateMany && {
+                    updateMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                        write(() => updateMany(table, records, headers)),
+                }),
             };
         },
     };
