@@ -197,7 +197,7 @@ export const en = {
         textHint:
             "{n} is the record number, {lookup.column} a value of the parent record (e.g. {customerid.name}). a | b*3 | c picks one of several, a value with *3 three times as often. faker(city) picks a kind of fake text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence.",
         numberHint:
-            "A number. seq(100, 5) counts 100, 105, 110 …, range(10, 99) picks a random number, 5 | 10*4 picks one of several, a value with *4 four times as often.",
+            "A number with a decimal point. seq(100, 5) counts 100, 105, 110 …, range(10, 99) picks a random number, 5 | 10*4 picks one of several, a value with *4 four times as often.",
         several: (list: string) => `One of: ${list}`,
         automatic: "automatic",
         empty: "empty",

@@ -251,6 +251,22 @@ describe("how a setting is typed and written", () => {
         expect(parseSetting(column("account", "name"), "faker(nonsense)")).toEqual({ kind: "fixed", value: "faker(nonsense)" });
     });
 
+    it("keeps text that is no number as typed in a number column, so it is flagged and survives a file", () => {
+        const employees = column("account", "numberofemployees");
+        for (const text of ["abc", "1,5", "0x10", "1e3", "5*3", "seq(1,2,3)"]) {
+            const setting = parseSetting(employees, text);
+            expect(setting).toEqual({ kind: "fixed", value: text });
+            expect(formatSetting(setting ?? undefined)).toBe(text);
+            expect(fitsColumn(employees, setting ?? { kind: "generated" })).toBe(false);
+        }
+        expect(parseSetting(employees, "-2.5")).toEqual({ kind: "fixed", value: -2.5 });
+        // A card with such a value is flagged, and its file can still be opened.
+        const card = oneCard("account", "numberofemployees", { kind: "generated" });
+        const flagged = { ...card, nodes: card.nodes.map((n) => ({ ...n, fields: { numberofemployees: { kind: "fixed" as const, value: "abc" } } })) };
+        expect(issuesOf(flagged)).toContain("invalid-value:numberofemployees");
+        expect(parseCollection(serializeCollection(createCollection("Test", [flagged]))).ok).toBe(true);
+    });
+
     it("reads a text with {n} or a parent value as a pattern even when it has a pipe", () => {
         expect(parseSetting(column("account", "name"), "Müller {n} | Meier")).toEqual({ kind: "pattern", pattern: "Müller {n} | Meier" });
         expect(parseSetting(column("account", "name"), "{new_kundeid.lastname} | x")).toEqual({ kind: "pattern", pattern: "{new_kundeid.lastname} | x" });

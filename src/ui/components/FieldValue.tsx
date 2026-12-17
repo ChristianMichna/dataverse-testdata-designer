@@ -101,7 +101,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
     const typed = (text: string) => {
         if (!plain) onChange(parseSetting(column, text));
         else if (text === "") onChange(null);
-        else fixed(kind === "number" ? Number(text) : text);
+        else fixed(kind === "number" && text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text);
     };
     const hint = plain ? undefined : kind === "number" ? m.numberHint : m.textHint;
     const hintId = useId();

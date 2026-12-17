@@ -21,7 +21,8 @@ import { isFakerCategory, type FieldSetting, type FixedValue } from "./model";
 const FUNCTION = /^(seq|range|faker)\((.*)\)$/s;
 const WEIGHTED = /^(.*?)\s*\*\s*(\d+(?:\.\d+)?)$/s;
 
-const isNumber = (text: string) => text.trim() !== "" && Number.isFinite(Number(text));
+/** A decimal number with a point, optionally signed: no hex, no exponent, no decimal comma (the comma separates arguments). */
+const isNumber = (text: string) => /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text.trim());
 const argumentsOf = (text: string) => text.split(",").map((part) => part.trim());
 
 /** The setting a typed text stands for; null for an empty box, which goes back to the default. */
@@ -59,7 +60,8 @@ export function parseSetting(column: ColumnInfo, text: string): FieldSetting | n
         if (items.length >= 2) return { kind: "list", items };
     }
     if (kind === "text") return isPattern ? { kind: "pattern", pattern: text } : { kind: "fixed", value: text };
-    return { kind: "fixed", value: kind === "number" ? Number(text) : text };
+    // Text that is no number stays as typed: the plan flags it, and the box and a saved file keep what was typed.
+    return { kind: "fixed", value: kind === "number" && isNumber(text) ? Number(text) : text };
 }
 
 /** The text that shows a setting in the value box; `parseSetting` reads it back for everything the box can type. */
