@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag such as v0.1.0 to publish the package for the private marketplace.
+# Versions below 1.0.0 and versions with a suffix (1.0.0-beta.1) are marked as pre-release.
+on:
+    push:
+        tags: ["v*"]
+
+permissions:
+    contents: write
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - name: The tag must match the version in package.json
+              run: test "${GITHUB_REF_NAME}" = "v$(node -p "require('./package.json').version")"
+            - name: Check (types, lint, styles, format, dead code, tests, build, manifest)
+              run: npm run check
+            - name: registry.json must list this version
+              run: npm run package:check
+            - name: Package the tool
+              run: node scripts/package-release.mjs
+            - name: Create the GitHub release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  flags=""
+                  if [ "$(node scripts/package-release.mjs --prerelease)" = "true" ]; then flags="--prerelease"; fi
+                  gh release create "$GITHUB_REF_NAME" release/*.tar.gz $flags --title "$GITHUB_REF_NAME" --generate-notes
