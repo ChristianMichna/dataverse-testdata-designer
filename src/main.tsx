@@ -13,6 +13,7 @@ import { createBrowserClipboard } from "./adapters/browser/browserClipboard";
 import { createNoInvocation } from "./adapters/browser/noInvocation";
 import { createBrowserFileStore } from "./adapters/browser/browserFileStore";
 import { createBrowserPreferences } from "./adapters/browser/browserPreferences";
+import { createGovernor } from "./core/governor";
 import { createFakeDataverseClient } from "./adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "./adapters/fake/fakeDataverseWriter";
 import { createPptbDataverseClient, createPptbDataverseWriter, hasPptbHost, pptbThemeMode } from "./adapters/pptb/pptbDataverseClient";
@@ -37,8 +38,10 @@ async function start() {
     const locale = chooseLocale(await saved("language"));
     const appearance = chooseAppearance(await saved("appearance"));
     document.documentElement.lang = locale;
-    const client = inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient();
-    const writer = inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter();
+    // One governor for reads and writes: a throttle on either makes both wait.
+    const governor = createGovernor();
+    const client = governor.client(inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient());
+    const writer = governor.writer(inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter());
     const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem, CATALOGS[locale].fileDialogs) : createBrowserFileStore();
     const clipboard = inPptb ? createPptbClipboard(window.toolboxAPI.utils) : createBrowserClipboard();
     const invocation = inPptb ? createPptbInvocation(window.toolboxAPI.invocation) : createNoInvocation();

@@ -4,6 +4,7 @@
  * plans; creating records stays in the window, where the user confirms.
  */
 import { createHeadlessClient } from "./adapters/pptb/pptbHeadlessHost";
+import { createGovernor } from "./core/governor";
 import { errorAnswer, isAction, runAgentTool, type AgentToolResult } from "./core/agent";
 
 /** What PPTB hands to invokeHeadless besides the input. The caller's authToken is deliberately not used or logged. */
@@ -25,7 +26,7 @@ export async function invokeHeadless(input: unknown, context: HeadlessContext): 
     context.updateProgress(10, "reading the metadata");
     let answer: AgentToolResult;
     try {
-        answer = await runAgentTool(input, { client: createHeadlessClient(), now: () => new Date(), seed: randomSeed });
+        answer = await runAgentTool(input, { client: createGovernor().client(createHeadlessClient()), now: () => new Date(), seed: randomSeed });
     } catch (error) {
         answer = errorAnswer(error);
     }
