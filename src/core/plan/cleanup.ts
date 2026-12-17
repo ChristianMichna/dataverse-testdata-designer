@@ -4,7 +4,7 @@
  */
 import type { TableDetail } from "../metadata";
 import { createsInvoice } from "./fields";
-import { prefixColumn, runPrefix } from "./identifier";
+import { prefixColumn, runPrefixPattern } from "./identifier";
 import type { Scenario } from "./model";
 import { buildPlan } from "./planner";
 
@@ -37,7 +37,7 @@ export function cleanupQueries(scenario: Scenario, tables: Readonly<Record<strin
                 .flatMap((level) => level.map((step) => step.table)),
         ),
     ];
-    const value = `${runId ? runPrefix(runId) : "TDG-"}%`;
+    const value = runPrefixPattern(runId);
     // Invoices created by an order run to Invoiced point to their order, so they are deleted first.
     const invoices =
         scenario.nodes.some((n) => createsInvoice(n.table, n.status)) && !tablesInOrder.includes("invoice")

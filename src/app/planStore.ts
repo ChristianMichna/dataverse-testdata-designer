@@ -55,6 +55,15 @@ interface Clipboard {
     pastes: number;
 }
 
+/**
+ * What undo restores: the plan. Names, selection and the lookup rows the user opened are not history (opening an empty
+ * row is no step of its own, so restoring an older view of the rows could close one the user just opened).
+ */
+type Snapshot = Scenario;
+
+/** How many steps undo can go back. */
+const HISTORY_LIMIT = 100;
+
 export interface PlanState {
     name: string;
     scenario: Scenario;
@@ -78,6 +87,14 @@ export interface PlanState {
     /** Tables whose metadata could not be loaded; their cards cannot be connected. */
     failedTables: string[];
     problem: PlanProblem | null;
+    /** Earlier states of the plan, oldest first; undo steps back through them. Cleared when another plan is loaded. */
+    past: Snapshot[];
+    /** States undone and not yet overwritten by a new change; redo steps forward through them. */
+    future: Snapshot[];
+    /** Counts the plans loaded or started over, so the canvas knows when to show the whole new plan instead of just revealing a new card. */
+    revision: number;
+    /** Set when cards were removed and nothing changed since, so the UI can offer Undo; `id` is new for every removal. */
+    removed: { id: number; count: number } | null;
     /**
      * Seed of the generated values and the run id: the preview and the run show the same records for
      * the same seed. Random per session, so two developers never get the same run prefix; a run rolls
@@ -105,6 +122,12 @@ export interface PlanState {
     setScale(scale: number): void;
     setAlias(nodeId: string, alias: string): void;
     remove(nodeId: string): void;
+    /** Removes several cards as one step of the history. */
+    removeNodes(nodeIds: readonly string[]): void;
+    /** Takes back the last change of the plan (not renames, selection or what the clipboard holds). */
+    undo(): void;
+    /** Applies what undo took back, until the next change. */
+    redo(): void;
     /** Opens a lookup of a card as an empty row, ready to be bound by dragging or by choosing a target. */
     showLookup(nodeId: string, column: string): void;
     /** Closes a lookup row; a bound lookup is unbound with it. */
@@ -174,6 +197,8 @@ export interface PlanDefaults {
 
 export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults) {
     return createStore<PlanState>()((set, get) => {
+        /** Counts the removals of this store and is never reset, so a removal id is never used twice (edit() clears `removed`). */
+        let removals = 0;
         /**
          * Loads the metadata of tables. With `reload`, tables that are already known are read again and
          * replaced (a failed reload keeps the old entry). A load that finishes after the language of the
@@ -192,7 +217,43 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             }));
         }
 
-        const change = (scenario: Scenario) => set({ scenario, problem: null });
+        /**
+         * Applies a change and remembers the plan before it for undo. A change that leaves the plan as it was (a card
+         * dropped where it already is, an empty lookup row closed) is applied without a history entry.
+         */
+        function edit(update: (s: PlanState) => Partial<PlanState>): void {
+            set((s) => {
+                const patch = update(s);
+                const changes = patch.scenario !== undefined && JSON.stringify(patch.scenario) !== JSON.stringify(s.scenario);
+                const base: Partial<PlanState> = { removed: null, ...patch };
+                return changes ? { ...base, past: [...s.past, s.scenario].slice(-HISTORY_LIMIT), future: [] } : base;
+            });
+        }
+
+        /** Steps from one list of snapshots to the other: the state now goes onto `to`, the newest of `from` becomes current. */
+        function step(from: "past" | "future", to: "past" | "future") {
+            set((s) => {
+                const target = s[from][s[from].length - 1];
+                if (!target) return s;
+                const known = new Set(s.scenario.nodes.map((n) => n.id));
+                const restored = target.nodes.map((n) => n.id).filter((id) => !known.has(id));
+                const still = s.selection.filter((id) => target.nodes.some((n) => n.id === id));
+                // The rows the user opened stay as they are, for the cards that are still there: ids are reused, so rows of a card that is gone must not move to a new one.
+                const stays = new Set(target.nodes.map((n) => n.id));
+                return {
+                    scenario: target,
+                    shownLookups: Object.fromEntries(Object.entries(s.shownLookups).filter(([id]) => stays.has(id))),
+                    [from]: s[from].slice(0, -1),
+                    [to]: [...s[to], s.scenario],
+                    // Bringing a card back selects it, so the user sees what came back.
+                    ...selectionOf(restored.length > 0 ? restored : still),
+                    removed: null,
+                    problem: null,
+                };
+            });
+        }
+
+        const change = (scenario: Scenario) => edit(() => ({ scenario, problem: null }));
 
         const fail = (code: PlanProblem["code"], detail: string | null = null) => set({ problem: { code, detail } });
 
@@ -218,7 +279,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
         async function place(clipboard: Clipboard, offset: Position): Promise<void> {
             const { scenario, copies } = pasteCards(get().scenario, clipboard.clip, offset);
             const carried = copies.flatMap(({ from, to }) => (clipboard.shownLookups[from] ? [[to, clipboard.shownLookups[from]] as const] : []));
-            set((s) => ({
+            edit((s) => ({
                 scenario,
                 ...selectionOf(copies.map((c) => c.to)),
                 shownLookups: { ...s.shownLookups, ...Object.fromEntries(carried) },
@@ -248,13 +309,17 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             tables: {},
             failedTables: [],
             problem: null,
+            past: [],
+            future: [],
+            removed: null,
+            revision: 0,
             seed: randomSeed(),
             rename(name) {
                 set({ name: name.trim() || defaults.collection });
             },
             async addTable(table, position) {
                 const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario));
-                set({ scenario, ...selectionOf([node.id]), problem: null });
+                edit(() => ({ scenario, ...selectionOf([node.id]), problem: null }));
                 await loadTables([table]);
             },
             select(nodeId) {
@@ -300,12 +365,24 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 change(setAlias(get().scenario, nodeId, alias));
             },
             remove(nodeId) {
-                set((s) => ({
-                    scenario: removeNode(s.scenario, nodeId),
-                    ...selectionOf(s.selection.filter((id) => id !== nodeId)),
-                    shownLookups: without(s.shownLookups, nodeId),
+                get().removeNodes([nodeId]);
+            },
+            removeNodes(nodeIds) {
+                const present = nodeIds.filter((id) => get().scenario.nodes.some((n) => n.id === id));
+                if (present.length === 0) return;
+                edit((s) => ({
+                    scenario: present.reduce(removeNode, s.scenario),
+                    ...selectionOf(s.selection.filter((id) => !present.includes(id))),
+                    shownLookups: present.reduce(without, s.shownLookups),
                     problem: null,
+                    removed: { id: ++removals, count: present.length },
                 }));
+            },
+            undo() {
+                step("past", "future");
+            },
+            redo() {
+                step("future", "past");
             },
             showLookup(nodeId, column) {
                 set((s) => {
@@ -314,7 +391,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 });
             },
             hideLookup(nodeId, column) {
-                set((s) => {
+                edit((s) => {
                     const shown = (s.shownLookups[nodeId] ?? []).filter((c) => c !== column);
                     return {
                         scenario: disconnect(s.scenario, nodeId, column),
@@ -397,14 +474,28 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 );
             },
             async loadPlan(name, scenario, otherScenarios = [], source) {
-                set({ name, scenario, otherScenarios, source: source ?? null, ...selectionOf([]), clipboard: null, shownLookups: {}, problem: null });
+                set((s) => ({
+                    revision: s.revision + 1,
+                    name,
+                    scenario,
+                    otherScenarios,
+                    source: source ?? null,
+                    ...selectionOf([]),
+                    clipboard: null,
+                    shownLookups: {},
+                    problem: null,
+                    past: [],
+                    future: [],
+                    removed: null,
+                }));
                 await loadTables(scenario.nodes.map((n) => n.table));
             },
             setSource(source) {
                 set({ source });
             },
             reset() {
-                set({
+                set((s) => ({
+                    revision: s.revision + 1,
                     name: defaults.collection,
                     scenario: emptyScenario(defaults.scenario),
                     otherScenarios: [],
@@ -413,7 +504,10 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                     clipboard: null,
                     shownLookups: {},
                     problem: null,
-                });
+                    past: [],
+                    future: [],
+                    removed: null,
+                }));
             },
         };
     });

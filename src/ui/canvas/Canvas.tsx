@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, MarkerType, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
+import { Background, BackgroundVariant, MarkerType, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
@@ -6,9 +6,13 @@ import type { PlanStore } from "../../app/planStore";
 import type { Position } from "../../core/plan";
 import { cardLabels } from "../cardLabels";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
+import { Icon } from "../components/Icon";
+import { UndoNotice } from "../components/UndoNotice";
 import { useMessages } from "../i18n/useMessages";
-import { useCardShortcuts } from "./cardShortcuts";
+import { motionDuration } from "../motion";
+import { useCardShortcuts, useDeleteShortcut, useUndoShortcuts } from "./cardShortcuts";
 import { orderedSelection } from "./orderedSelection";
+import { revealShift } from "./revealShift";
 import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
 
@@ -23,20 +27,51 @@ interface CanvasProps {
 }
 
 function Flow({ store, displayName }: CanvasProps) {
-    const m = useMessages().canvas;
+    const messages = useMessages();
+    const m = messages.canvas;
+    const undoText = messages.undo;
+    const canUndo = useStore(store, (s) => s.past.length > 0);
+    const canRedo = useStore(store, (s) => s.future.length > 0);
     const scenario = useStore(store, (s) => s.scenario);
     const selection = useStore(store, (s) => s.selection);
     const tables = useStore(store, (s) => s.tables);
-    const { screenToFlowPosition, fitView } = useReactFlow();
+    const revision = useStore(store, (s) => s.revision);
+    const { screenToFlowPosition, fitView, setViewport, getViewport, getInternalNode } = useReactFlow();
+    const stage = useRef<HTMLDivElement>(null);
     // Where the mouse is over the canvas (screen coordinates), so Ctrl+V pastes there even after the view was zoomed or panned.
     const mouse = useRef<{ x: number; y: number } | null>(null);
     const mousePosition = useCallback((): Position | null => (mouse.current ? screenToFlowPosition(mouse.current) : null), [screenToFlowPosition]);
     useCardShortcuts(store, mousePosition);
-    // Keep every card in view when cards are added, removed or imported; React Flow measures new cards first.
-    const cardCount = scenario.nodes.length;
+    useUndoShortcuts(store);
+    useDeleteShortcut(store);
+    // The whole plan is shown when it is loaded, imported or gets its first card. After that the view stays where the
+    // user put it: a new card is only panned into view (the zoom is kept), so the canvas never jumps under the cursor.
+    const known = useRef<{ ids: Set<string>; revision: number } | null>(null);
+    const nodeIds = scenario.nodes.map((n) => n.id).join("|");
     useEffect(() => {
-        if (cardCount > 0) void fitView({ maxZoom: 1, duration: 200 });
-    }, [cardCount, fitView]);
+        const ids = new Set(nodeIds ? nodeIds.split("|") : []);
+        const before = known.current;
+        known.current = { ids, revision };
+        if (ids.size === 0) return;
+        if (!before || before.revision !== revision || before.ids.size === 0) {
+            void fitView({ maxZoom: 1, duration: motionDuration(200) });
+            return;
+        }
+        const added = [...ids].filter((id) => !before.ids.has(id));
+        if (added.length === 0) return;
+        const area = stage.current?.getBoundingClientRect();
+        if (!area) return;
+        const { x, y, zoom } = getViewport();
+        // The smallest shift that brings all of the new cards into view with some margin.
+        const cards = added.flatMap((id) => {
+            const node = getInternalNode(id);
+            return node
+                ? [{ x: node.internals.positionAbsolute.x, y: node.internals.positionAbsolute.y, width: node.measured.width, height: node.measured.height }]
+                : [];
+        });
+        const { dx, dy } = revealShift(cards, { x, y, zoom }, area);
+        if (dx !== 0 || dy !== 0) void setViewport({ x: x + dx, y: y + dy, zoom }, { duration: motionDuration(200) });
+    }, [nodeIds, revision, fitView, setViewport, getViewport, getInternalNode]);
     const labels = useMemo(() => cardLabels(scenario, displayName), [scenario, displayName]);
 
     // The plan is the source of truth. React Flow only adds what it measures and the position of a card while
@@ -103,6 +138,7 @@ function Flow({ store, displayName }: CanvasProps) {
         state.moveNodes(Object.fromEntries(dragged.map((n) => [n.id, n.position])));
     return (
         <ReactFlow<TableCardNode, Edge>
+            ref={stage}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -126,7 +162,8 @@ function Flow({ store, displayName }: CanvasProps) {
                 if (column !== null) state.connect(c.source, column, c.target);
                 else state.connectAny(c.source, c.target);
             }}
-            onNodesDelete={(deleted) => deleted.forEach((n) => state.remove(n.id))}
+            // Delete and Backspace are handled by useDeleteShortcut, which also stays out of dialogs.
+            deleteKeyCode={null}
             onDragOver={(e) => {
                 if (e.dataTransfer.types.includes(TABLE_DRAG_TYPE)) {
                     e.preventDefault();
@@ -147,6 +184,39 @@ function Flow({ store, displayName }: CanvasProps) {
         >
             <Background variant={BackgroundVariant.Lines} gap={24} />
             {scenario.nodes.length === 0 && <p className="stage-empty">{m.empty}</p>}
+            <Panel position="bottom-left" className="stage-tools nokey">
+                <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={undoText.undo}
+                    title={undoText.undoTitle}
+                    disabled={!canUndo}
+                    onClick={() => state.undo()}
+                >
+                    <Icon name="undo" size={16} />
+                </button>
+                <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={undoText.redo}
+                    title={undoText.redoTitle}
+                    disabled={!canRedo}
+                    onClick={() => state.redo()}
+                >
+                    <Icon name="redo" size={16} />
+                </button>
+                <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={m.fitView}
+                    title={m.fitViewTitle}
+                    disabled={scenario.nodes.length === 0}
+                    onClick={() => void fitView({ maxZoom: 1, duration: motionDuration(200) })}
+                >
+                    <Icon name="fit" size={16} />
+                </button>
+            </Panel>
+            <UndoNotice store={store} />
         </ReactFlow>
     );
 }

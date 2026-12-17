@@ -86,6 +86,18 @@ export function LibraryPanel({ library, plan }: LibraryPanelProps) {
                         >
                             {m.discardAndStartNew}
                         </button>
+                        <button
+                            type="button"
+                            className="btn primary"
+                            onClick={() => {
+                                finish("new");
+                                void actions.saveCurrent().then(async (saved) => {
+                                    if (saved) await actions.startNew();
+                                });
+                            }}
+                        >
+                            {m.saveAndStartNew}
+                        </button>
                         <button type="button" className="btn" autoFocus onClick={() => finish("new")}>
                             {m.cancel}
                         </button>
@@ -135,6 +147,12 @@ export function LibraryPanel({ library, plan }: LibraryPanelProps) {
                                     onCancel={(kind) => finish(`${kind}:${entry.id}`)}
                                     onOpen={() => (unsaved ? setPending({ kind: "open", id: entry.id }) : open(entry.id))}
                                     onDiscardAndOpen={() => open(entry.id)}
+                                    onSaveAndOpen={() => {
+                                        finish(`open:${entry.id}`);
+                                        void actions.saveCurrent().then(async (saved) => {
+                                            if (saved) await actions.open(entry.id);
+                                        });
+                                    }}
                                     onDuplicate={() => void actions.duplicate(entry.id)}
                                     onExport={() => void actions.exportEntry(entry.id)}
                                     onDelete={() => {
@@ -160,12 +178,26 @@ interface LibraryRowProps {
     onCancel: (kind: "open" | "delete") => void;
     onOpen: () => void;
     onDiscardAndOpen: () => void;
+    onSaveAndOpen: () => void;
     onDuplicate: () => void;
     onExport: () => void;
     onDelete: () => void;
 }
 
-function LibraryRow({ entry, current, modified, pending, onAsk, onCancel, onOpen, onDiscardAndOpen, onDuplicate, onExport, onDelete }: LibraryRowProps) {
+function LibraryRow({
+    entry,
+    current,
+    modified,
+    pending,
+    onAsk,
+    onCancel,
+    onOpen,
+    onDiscardAndOpen,
+    onSaveAndOpen,
+    onDuplicate,
+    onExport,
+    onDelete,
+}: LibraryRowProps) {
     const messages = useMessages();
     const m = messages.library;
     const nameId = useId();
@@ -193,6 +225,9 @@ function LibraryRow({ entry, current, modified, pending, onAsk, onCancel, onOpen
                         <span role="status">{m.discardWarning}</span>
                         <button type="button" className="btn" aria-describedby={nameId} onClick={onDiscardAndOpen}>
                             {m.discardAndOpen}
+                        </button>
+                        <button type="button" className="btn primary" aria-describedby={nameId} onClick={onSaveAndOpen}>
+                            {m.saveAndOpen}
                         </button>
                         <button type="button" className="btn" aria-describedby={nameId} autoFocus onClick={() => onCancel("open")}>
                             {m.cancel}

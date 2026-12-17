@@ -57,8 +57,8 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
 
     return (
         <article className={`card${selected ? " selected" : ""}${cardDrop}`} role="group" aria-label={m.label(label)}>
-            <Handle type="target" position={Position.Right} id="in" className="port port-in" title={m.dragPortTitle} />
-            {!node.existing && <Handle type="source" position={Position.Left} id="out" className="port port-out" />}
+            <Handle type="target" position={Position.Right} id="in" className="port port-in" title={m.dragPortTitle} role="img" aria-label={m.portIn(label)} />
+            {!node.existing && <Handle type="source" position={Position.Left} id="out" className="port port-out" role="img" aria-label={m.portOut(label)} />}
             <header className="card-head">
                 <div className="card-title">
                     <p className="card-name">{label}</p>
@@ -72,7 +72,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                     <span className="card-count-badge" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
                         <span aria-hidden="true">×</span>
                         <span className="card-count-value">{node.count}</span>
-                        <span className="card-count-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal}</span>
+                        <span className="card-count-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal(node.count)}</span>
                     </span>
                 )}
                 <button type="button" className="nodrag icon-btn" aria-label={m.remove} title={m.remove} onClick={() => state.remove(id)}>
@@ -103,6 +103,8 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                                     id={row.column}
                                     className="port port-lookup"
                                     title={edge ? undefined : m.dropPortTitle}
+                                    role="img"
+                                    aria-label={m.portLookup(name)}
                                 />
                                 <span className="field-name" title={name}>
                                     {name}

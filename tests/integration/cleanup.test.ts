@@ -5,7 +5,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
-import { addNode, cleanupQueries, connect, emptyScenario, setStatus, type Scenario } from "../../src/core/plan";
+import { previewRun, runPrefixOf } from "../../src/core/generate";
+import { addNode, cleanupQueries, runPrefixPattern, connect, emptyScenario, setStatus, type Scenario } from "../../src/core/plan";
 
 const tables: Record<string, TableDetail> = {};
 
@@ -44,6 +45,17 @@ describe("cleanup queries", () => {
     it("finds the records of every run when no run id is given", () => {
         const account = cleanupQueries(plan(), tables, null).find((q) => q.table === "account");
         expect(account?.fetchXml).toContain('<condition attribute="name" operator="like" value="TDG-%" />');
+    });
+
+    it("takes the pattern from the same place as the prefix the records get, so they cannot drift apart", () => {
+        const seed = 11;
+        const { runId, records } = previewRun(plan(), tables, { seed, now: new Date("2026-01-01T00:00:00Z") });
+        const prefix = runPrefixOf(seed);
+        expect(runPrefixPattern(runId)).toBe(`${prefix}%`);
+        expect(runPrefixPattern(null)).toBe("TDG-%");
+        expect(cleanupQueries(plan(), tables, runId).every((q) => q.fetchXml.includes(`value="${runPrefixPattern(runId)}"`))).toBe(true);
+        expect(records.length).toBeGreaterThan(0);
+        for (const record of records) expect(Object.values(record.values).some((v) => typeof v === "string" && v.startsWith(prefix))).toBe(true);
     });
 
     it("adds the invoices an order run to Invoiced creates, before the orders they point to", () => {

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { PlanStore } from "../../app/planStore";
 import type { Position } from "../../core/plan";
+import { dialogOpen } from "../dialogOpen";
 
 /** True where the keys belong to the user's typing, not to the cards: fields and menus. */
 function isTyping(target: EventTarget | null): boolean {
@@ -16,7 +17,7 @@ function isTyping(target: EventTarget | null): boolean {
 export function useCardShortcuts(store: PlanStore, mousePosition: () => Position | null) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || isTyping(e.target) || dialogOpen()) return;
             const state = store.getState();
             switch (e.key.toLowerCase()) {
                 case "c":
@@ -44,4 +45,42 @@ export function useCardShortcuts(store: PlanStore, mousePosition: () => Position
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
     }, [store, mousePosition]);
+}
+
+/**
+ * Ctrl/Cmd+Z undoes the last change of the plan, Ctrl/Cmd+Shift+Z and Ctrl+Y redo it. In a field the browser's own
+ * undo of the text wins, and behind a dialog the plan is not the user's business.
+ */
+export function useUndoShortcuts(store: PlanStore) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target) || dialogOpen()) return;
+            const key = e.key.toLowerCase();
+            const redo = (key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey && !e.metaKey);
+            const undo = key === "z" && !e.shiftKey;
+            if (!undo && !redo) return;
+            e.preventDefault();
+            if (undo) store.getState().undo();
+            else store.getState().redo();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [store]);
+}
+
+/**
+ * Delete and Backspace remove the selected cards. Not while typing (fields, menus), in the areas that opt out of keys
+ * (`.nokey`, as React Flow's own delete key did) and not behind a dialog, where the keys belong to the dialog.
+ */
+export function useDeleteShortcut(store: PlanStore) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.key !== "Delete" && e.key !== "Backspace") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+            if (isTyping(e.target) || (e.target instanceof HTMLElement && e.target.closest(".nokey")) || dialogOpen()) return;
+            const { selection } = store.getState();
+            if (selection.length > 0) store.getState().removeNodes(selection);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [store]);
 }

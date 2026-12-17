@@ -87,7 +87,7 @@ describe("existing record on a card", () => {
         const card = within(screen.getByRole("main", { name: "Plan" })).getByRole("group", { name: "Karte Price List" });
         expect(within(card).getByText("noch nicht gewählt")).toBeTruthy();
         // Nothing can run while the card does not say which record it means.
-        expect(screen.getByRole("button", { name: "Lauf starten" })).toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: "Lauf starten" }).getAttribute("aria-disabled")).toBe("true");
     });
 
     it("is not created: the run shows it as existing, creates the quotes and binds them to the price list", async () => {

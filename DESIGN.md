@@ -129,12 +129,17 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
   remove, then count, canvas label and status, then "Lookups" (a bound row shows "→ card" and a remove button; an
   open row has a dropdown of the cards that fit; a dashed "Add lookup" dropdown) and "Fields" (name, compact value
   editor, remove; a dashed "Add field" dropdown). Empty state: one line asking to select a card.
+- **Canvas tools:** a small bordered strip at the bottom left of the canvas with Undo, Redo and "Fit view" (icon buttons, 28px). Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes the last change of the plan (not while typing in a field, where the browser's own undo wins). Removing cards shows a one-line "Card removed · Restore" notice at the bottom of the canvas for a few seconds. Delete and Backspace remove the selected cards. The view fits the whole plan only on the first card and when a plan is loaded or imported; later a new card is panned into view with the zoom kept. Under `prefers-reduced-motion` the view jumps and CSS transitions are off.
 - **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
 - **Links on the canvas:** 2px in `muted`, `ink` for per-parent links, `accent` and 3px on hover and keyboard focus,
   an arrowhead (always `muted`, unaffected by hover, scales with the cards) at the card the lookup points to. They must keep 3:1 against the canvas in every theme (theme test).
 - **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
   chevron, the list uses `surface`, the hard card shadow, an accent tint on the active entry and a bar on the chosen one.
 - **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right.
+- **Start run:** never a dead button. While it cannot run it stays focusable (`aria-disabled`) and a one-line reason shows on hover and focus ("No cards yet.", "Not connected.", "Loading metadata …", "N problems: open Problems"); a click with problems open the Problems tab. The confirmation shows the environment chip like the header, the run prefix `TDG-<RunID>-` with a copy button and the records per card.
+- **Plan bar:** name, then the plan numbers (cards, links, records) which never get cut off, then Save, Import and Export. Unsaved changes are a small accent square after the numbers (tooltip and screen reader text "Unsaved changes"), not a phrase. A dialog that would discard unsaved work offers Cancel, "Discard and …" and the primary "Save and …".
+- **Run tab:** phase with an icon (check in `moss` when finished without failures, alert otherwise), a progress bar (`moss` when done), the progress text as a polite live region, the created records by their names, and "Clean up this run", which opens the Cleanup tab.
+- **Cleanup tab:** intro, "Copy all", a scope line (all runs `TDG-%` or this run's prefix), a collapsible "How to run this in Dynamics 365" and one FetchXML per table.
 - **Buttons:** primary in `rust`, secondary as outlined `rule` buttons, icon buttons 28px square.
 
 ## Do's and Don'ts

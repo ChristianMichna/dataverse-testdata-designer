@@ -23,6 +23,7 @@ import { PlanBar } from "./components/PlanBar";
 import { Settings } from "./components/Settings";
 import { RunButton } from "./components/RunButton";
 import { Splitter } from "./components/Splitter";
+import { dialogOpen } from "./dialogOpen";
 import { TopBar } from "./components/TopBar";
 import { themeFor, type Appearance } from "./theme/themes";
 
@@ -128,7 +129,7 @@ export function App({
             const key = event.altKey ? (event.code === "KeyB" ? "alt-b" : "") : event.key.toLowerCase();
             if (key !== "b" && key !== "j" && key !== "alt-b") return;
             // Behind an open dialog the layout is not the user's business.
-            if (document.querySelector("dialog[open]")) return;
+            if (dialogOpen()) return;
             // The browser's own shortcut stays away even when the key is held; only the first press toggles.
             event.preventDefault();
             if (event.repeat) return;
@@ -198,7 +199,13 @@ export function App({
                         environment={environment}
                         labels={labels}
                         displayName={displayName}
-                        ready={loaded && issues.length === 0}
+                        problems={issues.length}
+                        loaded={loaded}
+                        clipboard={clipboard}
+                        onShowProblems={() => {
+                            setTab("problems");
+                            layout.getState().setDockOpen(true);
+                        }}
                         onStarted={() => {
                             setTab("run");
                             layout.getState().setDockOpen(true);

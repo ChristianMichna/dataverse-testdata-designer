@@ -6,8 +6,14 @@ import type { ColumnInfo, TableDetail } from "../metadata";
 
 export const RUN_ID_LENGTH = 5;
 
+/** What every run prefix starts with; cleanup of all runs matches it. */
+export const RUN_PREFIX_START = "TDG-";
+
 /** The text every record of the run starts with in its prefix column. */
-export const runPrefix = (runId: string) => `TDG-${runId}-`;
+export const runPrefix = (runId: string) => `${RUN_PREFIX_START}${runId}-`;
+
+/** The "like" pattern a cleanup matches: the records of one run, or of every run when `runId` is null. */
+export const runPrefixPattern = (runId: string | null) => `${runId ? runPrefix(runId) : RUN_PREFIX_START}%`;
 
 /** Length of the run prefix, which every prefix column must have room for. */
 export const PREFIX_LENGTH = runPrefix("X".repeat(RUN_ID_LENGTH)).length;
