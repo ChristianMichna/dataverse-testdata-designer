@@ -1,0 +1,65 @@
+/**
+ * Cards for existing records: before a run creates anything, each of them is looked up in the
+ * environment by its column and value. The query is built here so the fake, PPTB and a live
+ * environment answer the same URL (the contract suite checks that).
+ */
+import type { TableDetail } from "../metadata";
+import type { ExistingRecord, Scenario } from "../plan";
+import type { DataverseClient } from "../ports";
+
+/** Why no record was found for a card. */
+export interface UnresolvedRecord {
+    nodeId: string;
+    message: string;
+}
+
+/** An OData literal: text in single quotes with quotes doubled and special characters encoded, others as they are. */
+function literal(value: string | number | boolean): string {
+    return typeof value === "string" ? `'${encodeURIComponent(value.replaceAll("'", "''"))}'` : String(value);
+}
+
+/** The query for the first record of a table whose `column` equals `value`; answers { value: [{ <idColumn>: id }] }. */
+export function existingRecordUrl(entitySet: string, idColumn: string, column: string, value: string | number | boolean): string {
+    return `${entitySet}?$select=${idColumn}&$filter=${column} eq ${literal(value)}&$top=1`;
+}
+
+async function find(client: DataverseClient, detail: TableDetail, existing: ExistingRecord): Promise<string | null> {
+    if (existing.column === null || existing.value === null) throw new Error(`The card for ${detail.table.logicalName} does not say which record it means.`);
+    const idColumn = detail.table.primaryIdColumn;
+    const answer = (await client.getJson(existingRecordUrl(detail.table.entitySetName, idColumn, existing.column, existing.value))) as {
+        value?: Array<Record<string, unknown>>;
+    };
+    const id = answer.value?.[0]?.[idColumn];
+    return typeof id === "string" ? id : null;
+}
+
+/**
+ * The id of the existing record each card in `scenario` stands for, by node id, for the cards that
+ * something points to. A card whose record is missing, or whose lookup fails, is reported instead.
+ */
+export async function resolveExistingRecords(
+    scenario: Scenario,
+    tables: Readonly<Record<string, TableDetail>>,
+    client: DataverseClient | undefined,
+): Promise<{ ids: Map<string, string>; unresolved: UnresolvedRecord[] }> {
+    const ids = new Map<string, string>();
+    const unresolved: UnresolvedRecord[] = [];
+    const used = new Set(scenario.edges.map((e) => e.to));
+    for (const node of scenario.nodes) {
+        const detail = tables[node.table];
+        if (!node.existing || !used.has(node.id) || !detail) continue;
+        try {
+            if (!client) throw new Error("There is no connection to look the record up.");
+            const id = await find(client, detail, node.existing);
+            if (id) ids.set(node.id, id);
+            else
+                unresolved.push({
+                    nodeId: node.id,
+                    message: `No ${node.table} record with ${String(node.existing.column)} = ${String(node.existing.value)} found.`,
+                });
+        } catch (error) {
+            unresolved.push({ nodeId: node.id, message: error instanceof Error ? error.message : String(error) });
+        }
+    }
+    return { ids, unresolved };
+}

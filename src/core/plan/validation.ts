@@ -4,9 +4,9 @@
  * environment, so nothing here trusts what the file says.
  */
 import { isLookupRequired, type TableDetail } from "../metadata";
-import { fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
+import { canFindBy, fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
-import type { FieldSetting, PlanNode, Scenario } from "./model";
+import type { ExistingRecord, FieldSetting, PlanNode, Scenario } from "./model";
 import { recordTotals } from "./planner";
 
 export type IssueCode =
@@ -21,7 +21,8 @@ export type IssueCode =
     | "required-lookup"
     | "no-prefix-column"
     | "prefix-too-long"
-    | "too-many-records";
+    | "too-many-records"
+    | "existing-incomplete";
 
 /**
  * Most records one card may create in a run (a limit per card on purpose: it stops the multiplication). Counts multiply along per-parent lookups, so a few
@@ -44,7 +45,17 @@ function longestText(setting: FieldSetting, total: number): number | null {
     return typeof setting.value === "string" ? setting.value.length : null;
 }
 
+/** A card for an existing record needs a column of the table and a value that fits it; nothing else is written for it. */
+function existingIssues(node: PlanNode, detail: TableDetail, existing: ExistingRecord): Issue[] {
+    const issue = (code: IssueCode, column: string | null = null): Issue[] => [{ nodeId: node.id, code, column }];
+    if (existing.column === null || existing.value === null) return issue("existing-incomplete");
+    const column = detail.columns.find((c) => c.logicalName === existing.column);
+    if (!column) return issue("unknown-column", existing.column);
+    return canFindBy(column) && fitsColumn(column, { kind: "fixed", value: existing.value }) ? [] : issue("invalid-value", existing.column);
+}
+
 function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, total: number): Issue[] {
+    if (node.existing) return existingIssues(node, detail, node.existing);
     const issues: Issue[] = [];
     const issue = (code: IssueCode, column: string | null = null) => issues.push({ nodeId: node.id, code, column });
     const prefix = prefixColumn(detail);

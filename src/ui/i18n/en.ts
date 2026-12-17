@@ -111,6 +111,15 @@ export const en = {
         removeField: (column: string) => `Remove field ${column}`,
         removeFieldTitle: "Remove field",
         lookupOpen: "not bound",
+        existingToggle: "Use an existing record",
+        existingTitle:
+            "The card stands for a record that is already in the environment, for example a price list or a currency. Nothing is created for it, and a cleanup leaves it alone.",
+        existingBadge: "existing",
+        existingColumn: "Find by",
+        existingColumnPlaceholder: "Column …",
+        existingValue: "Value",
+        existingNotChosen: "not chosen yet",
+        existingFirst: "The first record that matches is used.",
         statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {
@@ -209,6 +218,7 @@ export const en = {
         decimals: (places: number) => `${places} decimal ${plural(places, "place", "places")}`,
     },
     preview: {
+        existing: "This card uses an existing record, so there is nothing to preview.",
         pickCard: "Pick a card to see its records.",
         runId: (id: string) => `Run ID ${id}`,
         reroll: "Reroll",
@@ -230,6 +240,7 @@ export const en = {
             "required-lookup": (c) => `The required lookup “${c}” is not set.`,
             "no-prefix-column": () => "The table has no writable text column for the run prefix.",
             "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix ${RUN_PREFIX_START}…-.`,
+            "existing-incomplete": () => "Choose the column and value that find the existing record.",
             "too-many-records": () =>
                 `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count or the factor: counts multiply along lookups.`,
         } satisfies Record<IssueCode, (column: string) => string>,
@@ -245,6 +256,9 @@ export const en = {
         "not-editable": "This column does not take a fixed value.",
         "invalid-value": "The value does not fit this column.",
         "invalid-status": "This status reason does not belong to this status.",
+        "existing-record": "A card for an existing record has no values, status or lookups of its own.",
+        "not-existing-record": "This card does not stand for an existing record.",
+        "has-lookups": "Unbind the lookups of this card first: an existing record keeps the lookups it has.",
         "invalid-json": "The file is not valid JSON.",
         "wrong-format": "The file is not a testdata collection.",
         "unsupported-version": "This collection comes from a newer version of the tool.",
@@ -254,6 +268,7 @@ export const en = {
     } satisfies Record<PlanProblem["code"], string>,
     run: {
         start: "Start run",
+        existing: "existing",
         /** Why "Start run" does nothing; shown next to the button. */
         blocked: {
             noCards: "No cards yet.",

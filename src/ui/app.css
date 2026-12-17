@@ -939,6 +939,11 @@
         border-bottom: 1px solid var(--line-2);
     }
 
+    /* A checkbox with a long label: the label gets the width, the box sits after it. */
+    .inspector-row.inspector-existing {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
     .inspector-row {
         display: grid;
         grid-template-columns: 76px minmax(0, 1fr);

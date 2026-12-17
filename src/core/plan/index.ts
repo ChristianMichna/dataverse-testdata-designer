@@ -10,6 +10,7 @@ export {
     emptyScenario,
     lookupChoices,
     lookupRows,
+    markExisting,
     clampCount,
     MAX_COUNT,
     MAX_SCALE,
@@ -20,12 +21,13 @@ export {
     removeNode,
     setAlias,
     setCount,
+    setExistingFilter,
     setField,
     setLocale,
     setScale,
     setStatus,
 } from "./commands";
-export { createsInvoice, editableKind, fitsColumn, INITIAL_STATE, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
+export { canFindBy, createsInvoice, editableKind, fitsColumn, INITIAL_STATE, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
 export { DATA_LOCALES, DEFAULT_LOCALE } from "./model";
 export type * from "./model";
 export { isRelativeDate, resolveRelativeDate } from "./relativeDate";

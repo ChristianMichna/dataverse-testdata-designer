@@ -4,6 +4,7 @@
  */
 import { createRunId, previewRun } from "../generate";
 import { loadTableDetail, type TableDetail } from "../metadata";
+import { resolveExistingRecords } from "../run";
 import { buildPlan, MAX_RECORDS_PER_CARD, RUN_ID_LENGTH, runPrefix, validateScenario, type Issue, type IssueCode, type Scenario } from "../plan";
 import type { DataverseClient } from "../ports";
 
@@ -18,7 +19,7 @@ interface PlanProblem {
     node: string;
     table: string;
     column: string | null;
-    code: IssueCode;
+    code: IssueCode | "existing-not-found";
     message: string;
 }
 
@@ -57,6 +58,7 @@ const PROBLEM_TEXT: Record<IssueCode, (table: string, column: string) => string>
     "required-lookup": (t, c) => `Lookup "${c}" on "${t}" is required: add an edge for it.`,
     "no-prefix-column": (t) => `"${t}" has no writable text column for the run prefix.`,
     "prefix-too-long": (_t, c) => `The value for "${c}" is too long to leave room for the run prefix ${runPrefix("X".repeat(RUN_ID_LENGTH))}.`,
+    "existing-incomplete": (t) => `The card of "${t}" stands for an existing record but names no column and value to find it.`,
     "too-many-records": (t) =>
         `The card of "${t}" would create more than ${String(MAX_RECORDS_PER_CARD)} records in one run: lower a count or the plan factor, per-parent counts multiply.`,
 };
@@ -78,6 +80,13 @@ export async function checkPlan(client: DataverseClient, scenario: Scenario, opt
     });
 
     const problems = validateScenario(scenario, tables, failed).map((issue) => toProblem(issue, scenario));
+    // Only a plan that is otherwise sound looks its existing records up: a lookup needs a complete card.
+    if (problems.length === 0) {
+        const { unresolved } = await resolveExistingRecords(scenario, tables, client);
+        for (const { nodeId, message } of unresolved) {
+            problems.push({ node: nodeId, table: scenario.nodes.find((n) => n.id === nodeId)?.table ?? "", column: null, code: "existing-not-found", message });
+        }
+    }
     const levels = buildPlan(scenario).map((level) =>
         level.map((step) => ({
             node: step.nodeId,

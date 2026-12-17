@@ -3,7 +3,7 @@
  * path and later the MCP tools all change a plan only through these.
  */
 import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
-import { editableKind, fitsColumn, statusChoices } from "./fields";
+import { canFindBy, editableKind, fitsColumn, statusChoices } from "./fields";
 import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
@@ -64,13 +64,44 @@ export function moveNode(scenario: Scenario, nodeId: string, position: Position)
     return updateNode(scenario, nodeId, { position });
 }
 
+const isExisting = (scenario: Scenario, nodeId: string) => scenario.nodes.some((n) => n.id === nodeId && n.existing);
+
+/**
+ * Makes a card stand for one existing record (or a normal card again). A card with bound lookups cannot become
+ * one, because an existing record keeps the lookups it has. Switching on twice changes nothing; switching off
+ * gives a plain card with count 1.
+ */
+export function markExisting(scenario: Scenario, nodeId: string, on: boolean): CommandResult {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, error: "unknown-node" };
+    if (on) {
+        if (node.existing) return { ok: true, scenario };
+        if (scenario.edges.some((e) => e.from === nodeId)) return { ok: false, error: "has-lookups" };
+        return { ok: true, scenario: updateNode(scenario, nodeId, { existing: { column: null, value: null }, count: 1, fields: {}, status: null }) };
+    }
+    const plain = { ...node };
+    delete plain.existing;
+    return { ok: true, scenario: { ...scenario, nodes: scenario.nodes.map((n) => (n.id === nodeId ? plain : n)) } };
+}
+
+/** Names the column and value that find the existing record; a column without a value is a choice not finished yet. Only text, number, yes/no and choice columns can. */
+export function setExistingFilter(scenario: Scenario, nodeId: string, column: ColumnInfo, value: string | number | boolean | null): CommandResult {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, error: "unknown-node" };
+    if (!node.existing) return { ok: false, error: "not-existing-record" };
+    if (!canFindBy(column)) return { ok: false, error: "not-editable" };
+    if (value !== null && !fitsColumn(column, { kind: "fixed", value })) return { ok: false, error: "invalid-value" };
+    return { ok: true, scenario: updateNode(scenario, nodeId, { existing: { column: column.logicalName, value } }) };
+}
+
 /** The count a typed number stands for: a whole number from MIN_COUNT to MAX_COUNT; anything that is not a number becomes MIN_COUNT. */
 export function clampCount(count: number): number {
     return Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(Number.isFinite(count) ? count : MIN_COUNT)));
 }
 
-/** Sets how many records the card creates; the number is corrected by clampCount. */
+/** Sets how many records the card creates (a card for an existing record stays at 1); the number is corrected by clampCount. */
 export function setCount(scenario: Scenario, nodeId: string, count: number): Scenario {
+    if (isExisting(scenario, nodeId)) return scenario;
     return updateNode(scenario, nodeId, { count: clampCount(count) });
 }
 
@@ -99,6 +130,7 @@ export function setAlias(scenario: Scenario, nodeId: string, alias: string): Sce
 export function setField(scenario: Scenario, nodeId: string, column: ColumnInfo, setting: FieldSetting | null): CommandResult {
     const node = scenario.nodes.find((n) => n.id === nodeId);
     if (!node) return { ok: false, error: "unknown-node" };
+    if (node.existing) return { ok: false, error: "existing-record" };
     if (!editableKind(column)) return { ok: false, error: "not-editable" };
     if (setting === null) {
         const fields = Object.fromEntries(Object.entries(node.fields).filter(([name]) => name !== column.logicalName));
@@ -118,6 +150,7 @@ export function clearField(scenario: Scenario, nodeId: string, column: string): 
 /** Sets the status a card's records end in; null keeps the status of a new record. */
 export function setStatus(scenario: Scenario, nodeId: string, status: TargetStatus | null, columns: readonly ColumnInfo[]): CommandResult {
     if (!scenario.nodes.some((n) => n.id === nodeId)) return { ok: false, error: "unknown-node" };
+    if (isExisting(scenario, nodeId)) return { ok: false, error: "existing-record" };
     if (status && !statusChoices(columns).some((c) => c.state === status.state && c.reason === status.reason)) return { ok: false, error: "invalid-status" };
     return { ok: true, scenario: updateNode(scenario, nodeId, { status }) };
 }
@@ -142,6 +175,11 @@ function reaches(edges: readonly PlanEdge[], start: string, goal: string): boole
  */
 export function brokenPlanRule(scenario: Scenario): string | null {
     const tableOf = new Map(scenario.nodes.map((n) => [n.id, n.table]));
+    for (const n of scenario.nodes) {
+        if (n.existing && (n.count !== 1 || n.status !== null || Object.keys(n.fields).length > 0))
+            return `node ${n.id} stands for an existing record, so it has no count, fields or status`;
+        if (n.existing && scenario.edges.some((e) => e.from === n.id)) return `node ${n.id} stands for an existing record, so its lookups cannot be bound`;
+    }
     for (const e of scenario.edges) {
         if (e.from === e.to) return `edge ${e.id} points to its own node`;
         if (tableOf.get(e.to) !== e.targetTable) return `edge ${e.id} has targetTable "${e.targetTable}" but its node is "${tableOf.get(e.to) ?? ""}"`;
@@ -169,6 +207,7 @@ export function connect(scenario: Scenario, edge: { from: string; column: string
     const to = scenario.nodes.find((n) => n.id === edge.to);
     if (!from || !to) return { ok: false, error: "unknown-node" };
     if (from.id === to.id) return { ok: false, error: "self-reference" };
+    if (from.existing) return { ok: false, error: "existing-record" };
     const lookup = lookupsOfFrom.find((l) => l.column === edge.column);
     if (!lookup) return { ok: false, error: "not-a-lookup" };
     if (!lookup.targets.some((t) => t.table === to.table)) return { ok: false, error: "wrong-target" };

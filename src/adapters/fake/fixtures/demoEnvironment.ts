@@ -20,6 +20,8 @@ export interface RawEnvironment {
     solutions?: Raw[] | undefined;
     /** Rows of the solutioncomponent table (componenttype 1 is a table). */
     solutionComponents?: Raw[] | undefined;
+    /** Rows that already exist in tables of the environment, by table logical name; the writer starts with them too. */
+    records?: Record<string, Raw[]> | undefined;
 }
 
 const tables = [
@@ -490,4 +492,10 @@ export const demoEnvironment: RawEnvironment = {
     relationships,
     solutions,
     solutionComponents,
+    records: {
+        pricelevel: [
+            { pricelevelid: "00000000-0000-4000-8000-0000000000a1", name: "Standardpreisliste" },
+            { pricelevelid: "00000000-0000-4000-8000-0000000000a2", name: "O'Brien's Preise" },
+        ],
+    },
 };

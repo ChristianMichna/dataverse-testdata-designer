@@ -41,6 +41,9 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     const dragFrom = dragged ? { type: dragType, nodeId: dragNode, handle: dragHandle } : null;
 
     const { rows, fieldRows, statuses } = cardModel(scenario, node, table, shown);
+    const existing = node.existing;
+    const existingColumn = existing?.column ? table?.columns.find((c) => c.logicalName === existing.column) : undefined;
+    const existingText = existingColumn && existing?.value != null ? settingText(existingColumn, { kind: "fixed", value: existing.value }, messages) : "";
     const chosen = node.status;
     const status = chosen && statuses.find((c) => c.state === chosen.state && c.reason === chosen.reason);
     const perParent = scenario.edges.find((e) => e.from === id && e.mode === "perParent");
@@ -56,21 +59,37 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
     return (
         <article className={`card${selected ? " selected" : ""}${cardDrop}`} role="group" aria-label={m.label(label)}>
             <Handle type="target" position={Position.Right} id="in" className="port port-in" title={m.dragPortTitle} role="img" aria-label={m.portIn(label)} />
-            <Handle type="source" position={Position.Left} id="out" className="port port-out" role="img" aria-label={m.portOut(label)} />
+            {!node.existing && <Handle type="source" position={Position.Left} id="out" className="port port-out" role="img" aria-label={m.portOut(label)} />}
             <header className="card-head">
                 <div className="card-title">
                     <p className="card-name">{label}</p>
                     <p className="card-logical">{logicalName}</p>
                 </div>
-                <span className="card-count-badge" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
-                    <span aria-hidden="true">×</span>
-                    <span className="card-count-value">{node.count}</span>
-                    <span className="card-count-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal(node.count)}</span>
-                </span>
+                {node.existing ? (
+                    <span className="card-count-badge" title={m.existingTitle}>
+                        <span className="card-count-unit">{m.existingBadge}</span>
+                    </span>
+                ) : (
+                    <span className="card-count-badge" title={perParent ? m.countPerTitle(labels[perParent.to] ?? "") : m.countTitle}>
+                        <span aria-hidden="true">×</span>
+                        <span className="card-count-value">{node.count}</span>
+                        <span className="card-count-unit">{perParent ? m.countPer(labels[perParent.to] ?? "") : m.countTotal(node.count)}</span>
+                    </span>
+                )}
                 <button type="button" className="nodrag icon-btn" aria-label={m.remove} title={m.remove} onClick={() => state.remove(id)}>
                     <Icon name="close" size={14} />
                 </button>
             </header>
+            {node.existing && (
+                <ul className="card-rows" aria-label={m.existingColumn}>
+                    <li className="card-field">
+                        <span className="field-name">{existingColumn?.displayName ?? node.existing.column ?? m.existingColumn}</span>
+                        <span className={`card-value${existingText ? "" : " muted"}`} title={existingText}>
+                            {existingText || m.existingNotChosen}
+                        </span>
+                    </li>
+                </ul>
+            )}
             {(rows.length > 0 || fieldRows.length > 0) && (
                 <ul className="card-rows" aria-label={m.columnsHeading}>
                     {rows.map((row) => {

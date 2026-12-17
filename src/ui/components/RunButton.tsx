@@ -147,7 +147,7 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                                 const row = (
                                     <>
                                         <span>{label}</span>
-                                        <span className="count">{count}</span>
+                                        <span className="count">{n.existing ? m.run.existing : count}</span>
                                     </>
                                 );
                                 return (

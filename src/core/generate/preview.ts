@@ -101,7 +101,12 @@ function cardRecords(
             edges.map((e) => {
                 // Per parent: the first `count` records belong to parent 1, the next to parent 2, …
                 // Assigned: records of the other card are handed out in turn.
-                const parent = e.mode === "perParent" ? Math.floor(index / node.count) : index % (totals.get(e.to) ?? 1);
+                // An existing record is the only one there is, whatever the mode.
+                const parent = scenario.nodes.find((n) => n.id === e.to)?.existing
+                    ? 0
+                    : e.mode === "perParent"
+                      ? Math.floor(index / node.count)
+                      : index % (totals.get(e.to) ?? 1);
                 return [e.column, { nodeId: e.to, number: parent + 1 }];
             }),
         );

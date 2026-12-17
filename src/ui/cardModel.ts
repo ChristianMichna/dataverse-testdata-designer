@@ -3,7 +3,7 @@
  * the card and the statuses to choose from. The card on the canvas shows it, the inspector edits it.
  */
 import type { ColumnInfo, LookupInfo, TableDetail } from "../core/metadata";
-import { editableKind, lookupRows, statusChoices, type PlanNode, type Scenario } from "../core/plan";
+import { canFindBy, editableKind, lookupRows, statusChoices, type PlanNode, type Scenario } from "../core/plan";
 
 interface FieldRow {
     name: string;
@@ -20,11 +20,18 @@ export interface CardModel {
 
 /** What the card on the canvas shows. */
 export function cardModel(scenario: Scenario, node: PlanNode, table: TableDetail | undefined, shownLookups: readonly string[]): CardModel {
+    // A card for an existing record keeps the lookups, columns and status the record has.
+    if (node.existing) return { rows: [], fieldRows: [], statuses: [] };
     return {
         rows: lookupRows(scenario, node.id, table?.lookups, shownLookups),
         fieldRows: table ? Object.keys(node.fields).map((name) => ({ name, column: table.columns.find((c) => c.logicalName === name) ?? null })) : [],
         statuses: table ? statusChoices(table.columns) : [],
     };
+}
+
+/** The columns an existing record can be found by, by display name. */
+export function findableColumns(table: TableDetail | undefined): ColumnInfo[] {
+    return (table?.columns ?? []).filter(canFindBy).sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 /** What the inspector can still add to the card: the lookups that have no row yet and the columns that take a value. */

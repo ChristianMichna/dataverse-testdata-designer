@@ -34,6 +34,41 @@ const requestPlan = {
     ],
 };
 
+describe("existing records in a plan from an AI", () => {
+    const quotes = (name: string) => ({
+        nodes: [
+            { table: "pricelevel", existing: { column: "name", value: name } },
+            { table: "quote", count: 2 },
+        ],
+        edges: [{ from: "n2", column: "pricelevelid", to: "n1" }],
+    });
+
+    it("reads the short form, checks that the record exists and previews only the cards that create records", async () => {
+        const check = await checkPlan(client, planOf(quotes("Standardpreisliste")), { seed: 1, now });
+        expect(check).toMatchObject({ ok: true, totalRecords: 2, problems: [] });
+        expect(check.levels.flat().map((s) => s.node)).toEqual(["n2"]);
+        expect(check.preview.map((p) => p.links.pricelevelid)).toEqual(["n1#1", "n1#1"]);
+    });
+
+    it("lays an existing card out in a column of its own, left of the cards that point to it", () => {
+        const [existing, created] = planOf(quotes("Standardpreisliste")).nodes;
+        expect(existing?.position.x).toBeLessThan(created?.position.x ?? 0);
+        const rect = (n: typeof existing) => ({ left: n?.position.x ?? 0, top: n?.position.y ?? 0 });
+        expect(rect(existing)).not.toEqual(rect(created));
+    });
+
+    it("reports a record that does not exist, and an incomplete card, as problems", async () => {
+        const missing = await checkPlan(client, planOf(quotes("Gibt es nicht")), { seed: 1, now });
+        expect(missing.ok).toBe(false);
+        expect(missing.problems).toEqual([expect.objectContaining({ node: "n1", code: "existing-not-found", message: containing("Gibt es nicht") })]);
+        const incomplete = await checkPlan(client, planOf({ ...quotes("x"), nodes: [{ table: "pricelevel", existing: {} }, { table: "quote" }] }), {
+            seed: 1,
+            now,
+        });
+        expect(incomplete.problems.map((p) => p.code)).toEqual(["existing-incomplete"]);
+    });
+});
+
 describe("reading a plan from an AI", () => {
     it("takes the language and the factor of the plan, and refuses what the tool does not know", () => {
         const scenario = planOf({ ...requestPlan, locale: "fr", scale: 5 });

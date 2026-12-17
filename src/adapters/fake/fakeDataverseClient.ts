@@ -99,10 +99,11 @@ interface ParsedQuery {
     expand: Map<string, string[] | null>;
     /** The raw $filter, only read by the ordinary tables. */
     filter: string | null;
+    top: number | null;
 }
 
 function parseQuery(query: string): ParsedQuery {
-    const parsed: ParsedQuery = { select: null, expand: new Map(), filter: null };
+    const parsed: ParsedQuery = { select: null, expand: new Map(), filter: null, top: null };
     if (!query) return parsed;
     // Split on & that are not inside parentheses.
     const parts: string[] = [];
@@ -129,7 +130,10 @@ function parseQuery(query: string): ParsedQuery {
                 parsed.expand.set(m[1] ?? "", m[2] ? m[2].split(",") : null);
             }
         } else if (key === "$filter") parsed.filter = decodeURIComponent(value);
-        else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
+        else if (key === "$top") {
+            parsed.top = Number(value);
+            if (!Number.isInteger(parsed.top) || parsed.top < 1) throw new FakeDataverseError(400, `Fake does not support $top=${value}`);
+        } else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
     }
     return parsed;
 }
@@ -150,18 +154,26 @@ function splitTopLevel(value: string): string[] {
     return out;
 }
 
-/** Understands what the core sends: conditions on one column each, `eq` a boolean, a number or a GUID, joined by `and`. */
+/** One condition: a column `eq` a boolean, a number, a GUID or a quoted text (quotes doubled inside), then `and` or the end. */
+const CONDITION_SOURCE = String.raw`(\w+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|'(?:[^']|'')*')(?: and |$)`;
+
+/** Understands what the core sends: conditions on one column each, joined by `and` (read one by one, because a quoted text may contain " and ").  Text compares without regard to case, as Dataverse does. */
 function matchesFilter(row: Json, filter: string | null): boolean {
     if (!filter) return true;
-    return filter.split(" and ").every((condition) => {
-        const m = /^(\w+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(condition.trim());
-        if (!m) throw new FakeDataverseError(400, `Fake does not support the filter condition '${condition}'`);
+    const text = filter.trim();
+    const condition = new RegExp(CONDITION_SOURCE, "iy");
+    let matches = true;
+    while (condition.lastIndex < text.length) {
+        const m = condition.exec(text);
+        if (!m) throw new FakeDataverseError(400, `Fake does not support the filter '${filter}'`);
         const [, column = "", literal = ""] = m;
         const value = row[column];
         if (value === undefined) throw new FakeDataverseError(400, `Could not find a property named '${column}'.`);
-        if (literal === "true" || literal === "false") return value === (literal === "true");
-        return typeof value === "string" || typeof value === "number" ? String(value).toLowerCase() === literal.toLowerCase() : false;
-    });
+        const wanted = literal.startsWith("'") ? literal.slice(1, -1).replaceAll("''", "'") : literal;
+        if (literal === "true" || literal === "false") matches &&= value === (literal === "true");
+        else matches &&= typeof value === "string" || typeof value === "number" ? String(value).toLowerCase() === wanted.toLowerCase() : false;
+    }
+    return matches;
 }
 
 /** An ordinary table: only $select and a simple $filter, rows returned with just the selected columns. */
@@ -172,6 +184,7 @@ function ordinaryTable(rows: readonly Json[], allowed: ReadonlySet<string>, quer
     return {
         value: rows
             .filter((row) => matchesFilter(row, query.filter))
+            .slice(0, query.top ?? undefined)
             .map((row) => Object.fromEntries((query.select ?? [...allowed]).filter((k) => k in row).map((k) => [k, row[k]]))),
     };
 }
@@ -229,6 +242,12 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
         return { value: matching.map((r) => project(r, query.select, RELATIONSHIP_PROPERTIES, "OneToManyRelationshipMetadata", query.expand)) };
     }
 
+    /** The rows that exist in a table of the environment; the columns are the attributes of the table. */
+    function recordsOf(table: string, query: ParsedQuery): unknown {
+        const columns = new Set((env.attributes[table] ?? []).map((a) => String(a.LogicalName)));
+        return ordinaryTable(env.records?.[table] ?? [], columns, query);
+    }
+
     function respond(relativeUrl: string): unknown {
         requests.push(relativeUrl);
         const [path = "", queryString = ""] = relativeUrl.split("?");
@@ -236,6 +255,8 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
 
         if (path === "solutions") return ordinaryTable(env.solutions ?? [], SOLUTION_PROPERTIES, query);
         if (path === "solutioncomponents") return ordinaryTable(env.solutionComponents ?? [], SOLUTION_COMPONENT_PROPERTIES, query);
+        const existing = tables.find((t) => t.EntitySetName === path);
+        if (existing) return recordsOf(String(existing.LogicalName), query);
         if (query.filter) throw new FakeDataverseError(400, `Fake does not support $filter on ${path}`);
         if (path === "EntityDefinitions") {
             return { value: tables.map((t) => project(t, query.select, ENTITY_PROPERTIES, "EntityMetadata", new Map())) };

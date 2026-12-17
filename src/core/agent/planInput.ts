@@ -71,18 +71,30 @@ function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
     });
 }
 
-/** Cards without a position go to the column of their plan level, so parents stand left of their children; a column stacks its cards without overlap. */
+/**
+ * Cards without a position go to the column of their plan level, so parents stand left of their children; a column stacks its
+ * cards without overlap. Cards for existing records stand in a first column of their own, and the levels move one column right.
+ */
 function layOut(scenario: Scenario, placed: ReadonlySet<string>): Scenario {
     const lookupRows = (nodeId: string) => scenario.edges.filter((edge) => edge.from === nodeId).length;
     const fieldRows = (nodeId: string) => Object.keys(scenario.nodes.find((n) => n.id === nodeId)?.fields ?? {}).length;
     const positions = new Map<string, { x: number; y: number }>();
-    buildPlan(scenario).forEach((level, column) => {
+    const stack = (nodeIds: readonly string[], column: number) => {
         let y = CANVAS_MARGIN;
-        for (const step of level) {
-            positions.set(step.nodeId, { x: CANVAS_MARGIN + column * COLUMN_SPACING, y });
-            y += CARD_HEIGHT + lookupRows(step.nodeId) * LOOKUP_ROW_HEIGHT + fieldRows(step.nodeId) * FIELD_ROW_HEIGHT + CARD_GAP;
+        for (const nodeId of nodeIds) {
+            positions.set(nodeId, { x: CANVAS_MARGIN + column * COLUMN_SPACING, y });
+            y += CARD_HEIGHT + lookupRows(nodeId) * LOOKUP_ROW_HEIGHT + fieldRows(nodeId) * FIELD_ROW_HEIGHT + CARD_GAP;
         }
-    });
+    };
+    const existing = scenario.nodes.filter((n) => n.existing).map((n) => n.id);
+    const shift = existing.length > 0 ? 1 : 0;
+    stack(existing, 0);
+    buildPlan(scenario).forEach((level, column) =>
+        stack(
+            level.map((step) => step.nodeId),
+            column + shift,
+        ),
+    );
     const nodes = scenario.nodes.map((node) => {
         const position = positions.get(node.id);
         return placed.has(node.id) || !position ? node : { ...node, position };

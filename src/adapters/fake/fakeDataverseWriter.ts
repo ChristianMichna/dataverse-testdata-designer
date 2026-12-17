@@ -58,6 +58,12 @@ const MESSAGE_ONLY_STATES: Record<string, number[]> = { salesorder: [2, 3, 4], q
 
 export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment): FakeDataverseWriter {
     const records = new Map<string, FakeRecord>();
+    // The records the environment already has: a created record can point to them, but they are not created by a run.
+    const seeded = new Map<string, string>();
+    for (const [table, rows] of Object.entries(env.records ?? {})) {
+        const idColumn = String(env.entityDefinitions.find((t) => t.LogicalName === table)?.PrimaryIdAttribute);
+        for (const row of rows) seeded.set(String(row[idColumn]), table);
+    }
     const requests: FakeRequest[] = [];
     const failures: Array<{ table: string; message: string; method: FakeRequest["method"] }> = [];
     let counter = 0;
@@ -84,8 +90,8 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         const m = /^\/(\w+)\(([0-9a-f-]{36})\)$/.exec(String(value));
         if (!m || m[1] !== target?.EntitySetName)
             throw new Error(`The binding '${String(value)}' does not point to the entity set of ${String(relationship.ReferencedEntity)}.`);
-        const record = records.get(m[2] ?? "");
-        if (record?.table !== relationship.ReferencedEntity) throw new Error(`${String(relationship.ReferencedEntity)} With Id = ${m[2] ?? ""} Does Not Exist`);
+        const bound = records.get(m[2] ?? "")?.table ?? seeded.get(m[2] ?? "");
+        if (bound !== relationship.ReferencedEntity) throw new Error(`${String(relationship.ReferencedEntity)} With Id = ${m[2] ?? ""} Does Not Exist`);
     }
 
     /** DateOnly behaviour is Edm.Date, every other date column Edm.DateTimeOffset. */

@@ -33,6 +33,12 @@ export function editableKind(column: ColumnInfo): EditableKind | null {
     }
 }
 
+/** True for the columns an existing record can be found by: text, number, yes/no and choice columns (no dates, long text or lookups). */
+export function canFindBy(column: ColumnInfo): boolean {
+    const kind = editableKind(column);
+    return kind !== null && kind !== "date" && column.type !== "memo";
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 /**
