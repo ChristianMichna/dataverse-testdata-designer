@@ -66,7 +66,8 @@ describe("copy and paste of cards", () => {
         const clip = copyCards(s, ["n3"]);
         const without = { ...s, nodes: s.nodes.filter((n) => n.id !== "n1"), edges: s.edges.filter((e) => e.to !== "n1") };
         const { scenario } = pasteCards(without, clip, { x: 40, y: 40 });
-        expect(shape(scenario)).toEqual(["n3>n2:new_vermittlerid:perParent", "n4>n2:new_vermittlerid:perParent"]);
+        // The copy takes over; the original, which the test left without a "for each" lookup, is not touched by a paste.
+        expect(shape(scenario)).toEqual(["n3>n2:new_vermittlerid:assign", "n4>n2:new_vermittlerid:perParent"]);
         expect(brokenPlanRule(scenario)).toBeNull();
     });
 

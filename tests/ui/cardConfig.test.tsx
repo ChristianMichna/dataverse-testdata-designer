@@ -181,7 +181,7 @@ describe("card configuration", () => {
         const total = within(await card("Anfrage")).getByTitle("Wie viele Datensätze diese Karte anlegt.");
         expect(total.textContent).toBe("×1Datensatz");
         await bindLookup(user, inspector, "Kunde", "Kontakt");
-        const perParent = within(await card("Anfrage")).getByTitle("Wie viele Datensätze für jeden Datensatz von Kontakt angelegt werden.");
+        const perParent = within(await card("Anfrage")).getByTitle("Legt Datensätze für jeden Datensatz von Kontakt an.");
         expect(perParent.textContent).toBe("×1je Kontakt");
         await user.clear(count);
         await user.type(count, "4{Enter}");
