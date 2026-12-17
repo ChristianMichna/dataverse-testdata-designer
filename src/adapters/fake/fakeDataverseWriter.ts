@@ -165,8 +165,15 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         if (failure >= 0) throw new Error(failures.splice(failure, 1)[0]?.message);
     }
 
+    /** A request in the name of a user that does not exist is refused, as Dataverse does. */
+    function checkCaller(headers?: RequestHeaders) {
+        const caller = headers?.MSCRMCallerID;
+        if (caller !== undefined && tableOf(caller) !== "systemuser") throw new Error(`systemuser With Id = ${caller} Does Not Exist`);
+    }
+
     function receive(method: "create" | "update", table: string, values: Json, headers?: RequestHeaders) {
         requests.push({ method, table, values, ...(headers ? { headers } : {}) });
+        checkCaller(headers);
         takeFailure(method, table);
         checkValues(table, values);
     }
@@ -299,6 +306,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             await Promise.resolve();
             const effect = resolveAction(action);
             requests.push({ method: "execute", name: action.name, table: effect.table, values: action.parameters, ...(headers ? { headers } : {}) });
+            checkCaller(headers);
             takeFailure("execute", effect.table);
             close(effect);
         },
