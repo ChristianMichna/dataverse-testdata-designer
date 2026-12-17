@@ -51,11 +51,20 @@ export interface PlanEdge {
     mode: "perParent" | "assign";
 }
 
+/** Languages of the generated names and places. German is the default and is not written to the file. */
+export const DATA_LOCALES = ["de", "en", "fr"] as const;
+export type DataLocale = (typeof DATA_LOCALES)[number];
+export const DEFAULT_LOCALE: DataLocale = "de";
+
 export interface Scenario {
     id: string;
     name: string;
     nodes: PlanNode[];
     edges: PlanEdge[];
+    /** Language of the generated values; absent means German. */
+    locale?: DataLocale;
+    /** Factor for the count of every card that is not created per parent; absent means 1. */
+    scale?: number;
 }
 
 export interface Collection {

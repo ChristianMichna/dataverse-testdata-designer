@@ -97,6 +97,9 @@ export const en = {
             `${cards} ${plural(cards, "card", "cards")} · ${links} ${plural(links, "link", "links")} · ${records} ${plural(records, "record", "records")}`,
         import: "Import",
         export: "Export",
+        dataLocaleLabel: "Language of the generated values",
+        dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
+        scaleLabel: "Factor for the number of records",
         save: "Save",
         unsaved: "Unsaved changes",
         importTitle: "Replace the plan?",
@@ -156,6 +159,8 @@ export const en = {
         viaLookup: "via lookup",
         onCard: "on the card",
         valueFor: (column: string) => `Value for ${column}`,
+        dateHint:
+            "Date as YYYY-MM-DD, or relative to the run in UTC: today, today+14d, today-3m, today+1y, now+2h. A date picker appears once the value is a calendar date.",
         automatic: "automatic",
         empty: "empty",
     },
@@ -202,7 +207,7 @@ export const en = {
             "no-prefix-column": () => "The table has no writable text column for the run prefix.",
             "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix TDG-…-.`,
             "too-many-records": () =>
-                `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count: counts multiply along lookups.`,
+                `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count or the factor: counts multiply along lookups.`,
         } satisfies Record<IssueCode, (column: string) => string>,
     },
     planProblems: {
