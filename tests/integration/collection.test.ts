@@ -140,7 +140,7 @@ describe("collection file", () => {
         expect(broken((c) => (edges(c)[0]!.to = "n9"))).toEqual(invalid('collection.scenarios[0].edges[0] points to the unknown node "n9"'));
         expect(broken((c) => (edges(c)[1]!.column = "new_kundeid"))).toEqual(invalid("collection.scenarios[0].edges binds a lookup column twice"));
         expect(broken((c) => (nodes(c)[2]!.fields = { new_name: { kind: "random" } }))).toEqual(
-            invalid('collection.scenarios[0].nodes[2].fields.new_name.kind must be "fixed", "pattern" or "generated"'),
+            invalid('collection.scenarios[0].nodes[2].fields.new_name.kind must be "fixed", "pattern", "list", "sequence", "range", "faker" or "generated"'),
         );
         expect(broken((c) => (nodes(c)[2]!.status = { state: 1, reason: "x" }))).toEqual(
             invalid("collection.scenarios[0].nodes[2].status.reason must be a number"),
@@ -174,6 +174,7 @@ describe("collection file", () => {
         expect(withEdges([edge("e3", "n1", "n1", "parentcustomerid")])).toBe("invalid-content: collection.scenarios[0]: edge e3 points to its own node");
         expect(withEdges([], (e) => (e[0]!.targetTable = "account"))).toContain('edge e1 has targetTable "account" but its node is "contact"');
         expect(withEdges([{ ...edge("e3", "n1", "n3", "new_anfrageid"), targetTable: "new_anfrage" }])).toContain("closes a cycle");
-        expect(withEdges([], (e) => (e[1]!.mode = "perParent"))).toContain("node n3 has more than one perParent edge");
+        // Several "for each" lookups on one card are allowed (see multipliers.test.ts).
+        expect(withEdges([], (e) => (e[1]!.mode = "perParent"))).toBe("accepted");
     });
 });

@@ -11,10 +11,12 @@ import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverse
 import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
+import { editCard } from "../support/inspector";
 
 async function setup() {
     const user = userEvent.setup();
     const writer = createFakeDataverseWriter();
+    const { clipboard, copied } = memoryClipboard();
     render(
         <App
             invocation={createNoInvocation()}
@@ -23,7 +25,7 @@ async function setup() {
             hostMode="light"
             locale="de"
             files={memoryFiles().files}
-            clipboard={memoryClipboard().clipboard}
+            clipboard={clipboard}
         />,
     );
     await screen.findByRole("list", { name: "Tabellen" });
@@ -33,25 +35,44 @@ async function setup() {
     /** Adds a contact card with `count` records and waits until its metadata is there. */
     const addContacts = async (count = 3) => {
         await add("Kontakt");
-        const input = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        const input = within(await editCard(user, "Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(input);
         await user.type(input, `${String(count)}{Enter}`);
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
     };
-    return { user, writer, add, card, startButton, addContacts };
+    return { user, writer, add, card, startButton, addContacts, copied };
 }
 
 describe("run", () => {
-    it("cannot start without records", async () => {
-        const { startButton } = await setup();
-        expect(startButton()).toHaveProperty("disabled", true);
+    it("cannot start without records, and says why", async () => {
+        const { user, startButton } = await setup();
+        expect(startButton().getAttribute("aria-disabled")).toBe("true");
+        expect(startButton().getAttribute("aria-describedby")).toBeTruthy();
+        expect(screen.getByRole("tooltip").textContent).toBe("Noch keine Karten.");
+        await user.click(startButton());
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("cannot start while the plan has problems", async () => {
-        const { add, card, startButton } = await setup();
+    it("cannot start while the plan has problems, names how many, and opens the Problems tab on a click", async () => {
+        const { user, add, startButton } = await setup();
         await add("Anfrage");
-        await within(await card("Anfrage")).findByRole("combobox", { name: "Status" });
-        expect(startButton()).toHaveProperty("disabled", true);
+        await within(await editCard(user, "Anfrage")).findByRole("combobox", { name: "Status" });
+        expect(startButton().getAttribute("aria-disabled")).toBe("true");
+        expect(screen.getByRole("tooltip").textContent).toBe("1 Problem: Probleme öffnen");
+        // Still focusable, so a keyboard user can reach the reason.
+        startButton().focus();
+        expect(document.activeElement).toBe(startButton());
+
+        await user.click(startButton());
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.getByRole("tab", { name: /Probleme/ }).getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("can start once the plan is ready: no reason is shown", async () => {
+        const { addContacts, startButton } = await setup();
+        await addContacts();
+        expect(startButton().getAttribute("aria-disabled")).toBe("false");
+        expect(screen.queryByRole("tooltip")).toBeNull();
     });
 
     it("asks before writing, naming the environment and the records per card", async () => {
@@ -64,6 +85,28 @@ describe("run", () => {
         expect(within(dialog).getByRole("button", { name: /Kontakt/ }).textContent).toBe("Kontakt3");
         await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
         expect(writer.records.size).toBe(0);
+    });
+
+    it("shows the environment stage like the header and the run prefix with a copy button", async () => {
+        const { user, startButton, addContacts, copied } = await setup();
+        await addContacts();
+        await user.click(startButton());
+
+        const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
+        // "Dev" in the header and in the dialog: the same chip, so the environment is clear at the moment of decision.
+        expect(screen.getAllByText("Dev")).toHaveLength(2);
+        expect(within(dialog).getByText("Dev")).toBeTruthy();
+        const prefix = /TDG-[2-9A-HJ-NP-Z]{5}-/.exec(within(dialog).getByText(/^TDG-/).textContent)?.[0] ?? "";
+        expect(prefix).not.toBe("");
+
+        await user.click(within(dialog).getByRole("button", { name: "Lauf-Präfix kopieren" }));
+        expect(copied).toEqual([prefix]);
+        expect(await within(dialog).findByRole("button", { name: "Kopiert" })).toBeTruthy();
+
+        // The prefix shown is the one the run then writes.
+        await user.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+        await screen.findByText("3 von 3 angelegt");
+        expect(screen.getByText(/^Lauf-ID/).textContent).toBe(`Lauf-ID ${prefix.slice(4, -1)}`);
     });
 
     it("puts the focus on Abbrechen, not on a card in the list", async () => {
@@ -81,7 +124,12 @@ describe("run", () => {
         await user.click(startButton());
 
         const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
-        expect(dialog.textContent).not.toContain("TDG-");
+        // The prefix is named once; no record name is listed before its card is expanded.
+        expect(
+            within(dialog)
+                .queryAllByRole("listitem")
+                .filter((li) => li.textContent.startsWith("TDG-")),
+        ).toHaveLength(0);
         const card = within(dialog).getByRole("button", { name: /Kontakt/, expanded: false });
         await user.click(card);
 
@@ -129,9 +177,9 @@ describe("run", () => {
     });
 
     it("names the table next to the alias of a card, so the confirmation says what gets created", async () => {
-        const { user, startButton, addContacts, card } = await setup();
+        const { user, startButton, addContacts } = await setup();
         await addContacts();
-        await user.type(within(await card("Kontakt")).getByRole("textbox", { name: "Name der Karte" }), "inactive{Enter}");
+        await user.type(within(await editCard(user, "Kontakt")).getByRole("textbox", { name: "Name der Karte" }), "inactive{Enter}");
         await user.click(startButton());
 
         const dialog = screen.getByRole("dialog", { name: "Datensätze anlegen?" });
@@ -149,6 +197,33 @@ describe("run", () => {
         const runId = /Lauf-ID ([2-9A-HJ-NP-Z]{5})/.exec(screen.getByText(/^Lauf-ID/).textContent)?.[1];
         expect(writer.records.size).toBe(3);
         for (const record of writer.records.values()) expect(record.values.lastname).toMatch(new RegExp(`^TDG-${runId ?? "?"}-`));
+    });
+
+    it("reports progress as a progress bar and names the records it created", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await screen.findByText("3 von 3 angelegt");
+
+        const bar = screen.getByRole("progressbar", { name: "Fortschritt des Laufs" });
+        expect(bar.getAttribute("value")).toBe("3");
+        expect(bar.getAttribute("max")).toBe("3");
+        const created = within(screen.getByRole("list", { name: "Zuletzt angelegt" })).getAllByRole("listitem");
+        expect(created).toHaveLength(3);
+        for (const item of created) expect(item.textContent).toMatch(/^TDG-[2-9A-HJ-NP-Z]{5}-/);
+        expect(screen.getByRole("status").getAttribute("aria-live")).toBe("polite");
+    });
+
+    it("offers to clean up the finished run, which opens the Aufräumen tab", async () => {
+        const { user, startButton, addContacts } = await setup();
+        await addContacts();
+        expect(screen.queryByRole("button", { name: "Diesen Lauf aufräumen" })).toBeNull();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        await screen.findByText("3 von 3 angelegt");
+        await user.click(screen.getByRole("button", { name: "Diesen Lauf aufräumen" }));
+        expect(screen.getByRole("tab", { name: /^Aufräumen/ }).getAttribute("aria-selected")).toBe("true");
     });
 
     it("rolls a new run id for the next run once a run has started", async () => {

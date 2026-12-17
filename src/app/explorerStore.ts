@@ -1,6 +1,6 @@
 /**
  * Explorer state: the table catalog of the connected environment, search and filter, and
- * the table picked for the fields tab with its metadata. Plain Zustand store without React,
+ * the table picked for the columns tab with its metadata. Plain Zustand store without React,
  * so it can run headless later (MCP).
  */
 import { createStore } from "zustand/vanilla";
@@ -188,7 +188,7 @@ export function tableCounts(state: Pick<ExplorerState, "catalog" | "solution">):
     return { all: usable.length, custom: usable.filter((t) => t.isCustom).length };
 }
 
-/** Columns shown in the fields tab: helper columns hidden, filter and search applied. */
+/** Columns shown in the columns tab: helper columns hidden, filter and search applied. */
 export function visibleColumns(detail: TableDetail, state: Pick<ExplorerState, "columnQuery" | "columnFilter">): ColumnInfo[] {
     const lookupColumns = new Set(detail.lookups.map((l) => l.column));
     const base = detail.columns.filter((c) => {

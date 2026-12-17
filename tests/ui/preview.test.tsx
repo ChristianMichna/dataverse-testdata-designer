@@ -12,6 +12,7 @@ import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { bindLookup } from "../support/lookups";
+import { editCard } from "../support/inspector";
 
 async function setup() {
     const user = userEvent.setup();
@@ -50,9 +51,9 @@ describe("data preview tab", () => {
     });
 
     it("shows every record of the selected card with the run prefix", async () => {
-        const { user, add, card, openPreview, rows } = await setup();
+        const { user, add, openPreview, rows } = await setup();
         await add("Kontakt");
-        const count = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        const count = within(await editCard(user, "Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(count);
         await user.type(count, "3{Enter}");
         await openPreview();
@@ -63,10 +64,10 @@ describe("data preview tab", () => {
     });
 
     it("names the parent record a lookup points to", async () => {
-        const { user, add, card, openPreview, rows } = await setup();
+        const { user, add, openPreview, rows } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        await bindLookup(user, await card("Anfrage"), "Kunde", "Kontakt");
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kontakt");
         await openPreview();
         const [first] = await rows("Anfrage");
         expect(first).toContain("Kontakt 1");

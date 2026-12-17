@@ -4,7 +4,8 @@
  */
 import { createRunId, previewRun } from "../generate";
 import { loadTableDetail, type TableDetail } from "../metadata";
-import { buildPlan, MAX_RECORDS_PER_CARD, validateScenario, type Issue, type IssueCode, type Scenario } from "../plan";
+import { resolveExistingRecords } from "../run";
+import { buildPlan, MAX_RECORDS_PER_CARD, RUN_ID_LENGTH, runPrefix, validateScenario, type Issue, type IssueCode, type Scenario } from "../plan";
 import type { DataverseClient } from "../ports";
 
 interface CheckOptions {
@@ -18,7 +19,7 @@ interface PlanProblem {
     node: string;
     table: string;
     column: string | null;
-    code: IssueCode;
+    code: IssueCode | "existing-not-found";
     message: string;
 }
 
@@ -55,10 +56,13 @@ const PROBLEM_TEXT: Record<IssueCode, (table: string, column: string) => string>
     "unknown-lookup": (t, c) => `Lookup "${c}" does not exist on "${t}". Describe the table to see its lookups.`,
     "lookup-target": (t, c) => `Lookup "${c}" on "${t}" cannot point to that table.`,
     "required-lookup": (t, c) => `Lookup "${c}" on "${t}" is required: add an edge for it.`,
+    "bad-reference": (t, c) =>
+        `The pattern for "${c}" on "${t}" uses {lookup.column}, but that lookup is not bound on this card, or the parent card does not fill that column. Name a lookup that has an edge and a column the parent card sets or requires.`,
     "no-prefix-column": (t) => `"${t}" has no writable text column for the run prefix.`,
-    "prefix-too-long": (_t, c) => `The value for "${c}" is too long to leave room for the run prefix TDG-XXXXX-.`,
+    "prefix-too-long": (_t, c) => `The value for "${c}" is too long to leave room for the run prefix ${runPrefix("X".repeat(RUN_ID_LENGTH))}.`,
+    "existing-incomplete": (t) => `The card of "${t}" stands for an existing record but names no column and value to find it.`,
     "too-many-records": (t) =>
-        `The card of "${t}" would create more than ${String(MAX_RECORDS_PER_CARD)} records in one run: lower a count, per-parent counts multiply.`,
+        `The card of "${t}" would create more than ${String(MAX_RECORDS_PER_CARD)} records in one run: lower a count or the plan factor, per-parent counts multiply.`,
 };
 
 function toProblem(issue: Issue, scenario: Scenario): PlanProblem {
@@ -78,6 +82,13 @@ export async function checkPlan(client: DataverseClient, scenario: Scenario, opt
     });
 
     const problems = validateScenario(scenario, tables, failed).map((issue) => toProblem(issue, scenario));
+    // Only a plan that is otherwise sound looks its existing records up: a lookup needs a complete card.
+    if (problems.length === 0) {
+        const { unresolved } = await resolveExistingRecords(scenario, tables, client);
+        for (const { nodeId, message } of unresolved) {
+            problems.push({ node: nodeId, table: scenario.nodes.find((n) => n.id === nodeId)?.table ?? "", column: null, code: "existing-not-found", message });
+        }
+    }
     const levels = buildPlan(scenario).map((level) =>
         level.map((step) => ({
             node: step.nodeId,

@@ -1,25 +1,53 @@
 export { collectionFileName, createCollection, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
 export {
     addNode,
+    brokenPlanRule,
     clearField,
     connect,
     connectFirstFree,
+    copyCards,
     disconnect,
     emptyScenario,
     lookupChoices,
     lookupRows,
+    markExisting,
+    clampCount,
     MAX_COUNT,
+    MAX_SCALE,
     MIN_COUNT,
+    type CardClip,
     moveNode,
+    pasteCards,
     removeNode,
     setAlias,
     setCount,
+    setExistingFilter,
     setField,
+    setLocale,
+    setMultipliers,
+    setScale,
     setStatus,
 } from "./commands";
-export { createsInvoice, editableKind, fitsColumn, INITIAL_STATE, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
+export {
+    canFindBy,
+    createsInvoice,
+    editableKind,
+    fillReferences,
+    fitsColumn,
+    INITIAL_STATE,
+    maxLengthOf,
+    PATTERN_NUMBER,
+    statusChoices,
+    statusPath,
+    type PatternReference,
+} from "./fields";
+export { formatSetting, optionLabels, parseSetting } from "./fieldSyntax";
+export { DATA_LOCALES, DEFAULT_LOCALE } from "./model";
 export type * from "./model";
-export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, runPrefix } from "./identifier";
+export { isRelativeDate, resolveRelativeDate } from "./relativeDate";
+export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, RUN_PREFIX_START, runPrefix, runPrefixPattern } from "./identifier";
 export { buildPlan, recordTotals, totalRecords } from "./planner";
+export { MAX_RECORDS_PER_CARD, multiplierOptions, multipliersOf, planStructure, sharedAncestors, type PlanStructure } from "./structure";
 export { cleanupQueries } from "./cleanup";
-export { MAX_RECORDS_PER_CARD, validateScenario, type Issue, type IssueCode } from "./validation";
+export { validateScenario, type Issue, type IssueCode } from "./validation";
+export { MANY_RECORDS_WARNING_THRESHOLD, planWarnings, type PlanWarning } from "./warnings";

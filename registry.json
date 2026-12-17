@@ -1,0 +1,17 @@
+{
+    "tools": [
+        {
+            "id": "dataverse-testdata-designer",
+            "name": "Dataverse Testdata Designer",
+            "description": "Design test data for any Dataverse table by drag and drop, generate it in one click and clean it up via a run prefix.",
+            "authors": ["Christian Michna"],
+            "version": "0.1.0",
+            "downloadUrl": "https://github.com/ChristianMichna/dataverse-testdata-designer/releases/download/v0.1.0/dataverse-testdata-designer-0.1.0.tar.gz",
+            "repository": "https://github.com/ChristianMichna/dataverse-testdata-designer",
+            "website": "https://github.com/ChristianMichna/dataverse-testdata-designer",
+            "license": "MIT",
+            "features": { "connections": 1, "minAPI": "1.2.0" },
+            "status": "active"
+        }
+    ]
+}

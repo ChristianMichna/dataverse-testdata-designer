@@ -7,7 +7,7 @@ import { createStore } from "zustand/vanilla";
 import { createRunId } from "../core/generate";
 import type { TableDetail } from "../core/metadata";
 import { totalRecords, type Scenario } from "../core/plan";
-import type { DataverseWriter } from "../core/ports";
+import type { DataverseClient, DataverseWriter } from "../core/ports";
 import { executeRun, type CreatedEvent, type FailureEvent, type RunResult } from "../core/run";
 import type { PlanStore } from "./planStore";
 
@@ -39,7 +39,8 @@ export interface RunState {
 
 export type RunStore = ReturnType<typeof createRunStore>;
 
-export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: () => Date = () => new Date()) {
+/** `client` looks up the records that cards for existing records stand for. */
+export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: () => Date = () => new Date(), client?: DataverseClient) {
     let controller: AbortController | null = null;
 
     return createStore<RunState>()((set, get) => ({
@@ -74,6 +75,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 error: null,
             });
             const running = executeRun(scenario, tables, writer, {
+                client,
                 seed,
                 now: started,
                 signal: controller.signal,

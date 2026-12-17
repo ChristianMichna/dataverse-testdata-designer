@@ -14,6 +14,7 @@ export const THEME_ROLES = [
     "line-2",
     "ink",
     "muted",
+    "placeholder",
     "accent",
     "accent-ink",
     "accent-tint",
@@ -39,9 +40,22 @@ export const CONTRAST_PAIRS: Array<[text: ThemeRole, background: ThemeRole]> = [
     ["muted", "surface"],
     ["muted", "bg"],
     ["muted", "surface-2"],
+    ["placeholder", "bg"],
+    ["placeholder", "surface"],
+    ["placeholder", "surface-2"],
     ["accent-ink", "accent"],
     ["ink", "accent-tint"],
     ["accent-text", "accent-tint"],
     ["accent-text", "surface"],
     ["ink", "ok-tint"],
+    ["ok", "surface"],
+];
+
+/** Colours that draw lines and symbols (canvas links, arrowheads, focus) must stand out from the canvas by 3:1 (WCAG 1.4.11). */
+export const GRAPHIC_PAIRS: Array<[graphic: ThemeRole, background: ThemeRole]> = [
+    ["ink", "bg"],
+    ["muted", "bg"],
+    ["accent", "bg"],
+    ["ok", "surface-2"],
+    ["accent", "surface-2"],
 ];

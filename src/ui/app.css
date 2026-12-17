@@ -34,6 +34,23 @@
 }
 
 @layer base {
+    /* The browser's own placeholder grey fails AA on the paper colours; the role is checked in tests/theme. */
+    ::placeholder {
+        color: var(--placeholder);
+        opacity: 1;
+    }
+
+    .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
     html,
     body,
     #root {
@@ -41,6 +58,10 @@
     }
 
     .app {
+        /* Width of the collapsed explorer and height of the collapsed dock (its tab bar plus the top border). */
+        --rail-width: 36px;
+        --dock-bar-height: 41px;
+
         height: 100%;
         display: grid;
 
@@ -131,16 +152,6 @@
         fill: var(--accent);
     }
 
-    .divider {
-        width: 1px;
-        height: 24px;
-        background: var(--line);
-    }
-
-    .crumb {
-        font-weight: 600;
-    }
-
     .topbar-end {
         margin-left: auto;
         display: flex;
@@ -168,20 +179,73 @@
         text-transform: uppercase;
     }
 
+    /*
+     * The areas are placed by the grid, not by the order in the markup, which is the tab order (tables, canvas,
+     * inspector, bottom area). Rows: plan bar, canvas, the bottom splitter (zero height), the bottom area. The tables
+     * and the inspector span all rows; everything of the middle column sits in column 3.
+     */
     .workspace {
         display: grid;
+        grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
 
-        /* The splitter sits in a zero-width column on the border; min() keeps the canvas visible when the window shrinks. */
-        grid-template-columns: min(var(--explorer-width, 240px), calc(100% - 320px)) 0 minmax(0, 1fr);
+        /* A splitter sits in a zero-width column on each border; min() keeps the canvas visible when the window shrinks. */
+        grid-template-columns:
+            min(var(--explorer-width, 240px), calc(100% - 320px - var(--inspector-width, 316px))) 0 minmax(0, 1fr) 0
+            min(var(--inspector-width, 316px), calc(100% - 320px - var(--explorer-width, 240px)));
         min-height: 0;
+    }
+
+    .splitter-left {
+        grid-column: 2;
+        grid-row: 1 / -1;
+    }
+
+    .splitter-right {
+        grid-column: 4;
+        grid-row: 1 / -1;
+    }
+
+    .splitter-dock {
+        grid-column: 3;
+        grid-row: 3;
+    }
+
+    .main-head {
+        grid-column: 3;
+        grid-row: 1;
+        min-width: 0;
     }
 
     .explorer {
         display: flex;
         flex-direction: column;
+        grid-column: 1;
+        grid-row: 1 / -1;
         min-height: 0;
         background: var(--surface);
         border-right: 1px solid var(--line);
+
+        /* Collapsed, it stays mounted (the list keeps its place, the search its text) but is not drawn. */
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    /* A collapsed explorer is a narrow rail with one button; the grid column keeps the width of the rail. */
+    .explorer-rail {
+        grid-column: 1;
+        grid-row: 1 / -1;
+        display: flex;
+        justify-content: center;
+        padding-top: 10px;
+        background: var(--surface);
+        border-right: 1px solid var(--line);
+    }
+
+    .explorer-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
     }
 
     .explorer-head {
@@ -266,7 +330,9 @@
 
     .table-row {
         display: grid;
-        grid-template-columns: 20px minmax(0, 1fr) auto;
+
+        /* The display name takes the room it needs first; the logical name gets the rest (at least a few characters) and is cut. */
+        grid-template-columns: 20px minmax(0, auto) minmax(48px, 1fr);
         align-items: center;
         gap: 8px;
         width: 100%;
@@ -278,15 +344,6 @@
         text-align: left;
         cursor: pointer;
 
-        &:hover {
-            background: var(--surface-2);
-        }
-
-        &[aria-pressed="true"] {
-            background: var(--accent-tint);
-            box-shadow: inset 2px 0 0 var(--accent);
-        }
-
         & .name {
             font-weight: 500;
             overflow: hidden;
@@ -295,8 +352,8 @@
         }
 
         & .logical {
-            max-width: 96px;
             overflow: hidden;
+            text-align: right;
             text-overflow: ellipsis;
             font-family: var(--font-mono);
             font-size: 12px;
@@ -334,26 +391,46 @@
     }
 
     .stage {
+        grid-column: 3;
+        grid-row: 2;
         position: relative;
         min-height: 0;
         background-color: var(--bg);
 
-        /* The canvas grid is a real measuring surface (see DESIGN.md), drawn by React Flow so it pans and zooms. */
-        & .react-flow__background path {
-            stroke: var(--grid);
+        /* The dash of a "spread" link, on the canvas and in the legend, so the two cannot drift apart. */
+        --link-dash: 7 5;
+
+        /*
+         * React Flow's stylesheet sits in its own, later layer and wins over rules of ours on its classes, so its look is
+         * set through the variables it documents. Its dark default for links (#3e3e3e) is all but invisible on our canvas.
+         * Links are muted ink, darker for per-parent, accent on hover and on keyboard focus (`selected` is never set:
+         * the edges are controlled without onEdgesChange). The arrowheads are drawn once for the whole page and share
+         * one colour. The grid is a measuring surface (see DESIGN.md) and stays faint.
+         */
+        --xy-edge-stroke: var(--muted);
+        --xy-edge-stroke-width: 2;
+        --xy-edge-stroke-selected: var(--accent);
+        --xy-connectionline-stroke: var(--accent);
+        --xy-connectionline-stroke-width: 2;
+        --xy-background-pattern-color: var(--grid);
+        --xy-background-color: var(--bg);
+
+        & .react-flow__edge.edge-per-parent {
+            --xy-edge-stroke: var(--ink);
         }
 
-        & .react-flow__edge-path {
-            stroke: var(--line);
-            stroke-width: 1.5;
+        & .react-flow__edge.edge-assign .react-flow__edge-path {
+            stroke-dasharray: var(--link-dash);
         }
 
-        & .edge-per-parent .react-flow__edge-path {
-            stroke: var(--ink);
+        & .react-flow__edge:hover {
+            --xy-edge-stroke: var(--accent);
+            --xy-edge-stroke-width: 3;
         }
 
-        & .react-flow__edge.selected .react-flow__edge-path {
-            stroke: var(--accent);
+        & .react-flow__edge:focus,
+        & .react-flow__edge:focus-visible {
+            --xy-edge-stroke-width: 3;
         }
 
         & .react-flow__edge-text {
@@ -365,10 +442,79 @@
         & .react-flow__edge-textbg {
             fill: var(--bg);
         }
+    }
 
-        & .react-flow__connection-path {
-            stroke: var(--accent);
-            stroke-width: 1.5;
+    /* What the two kinds of link mean. A sample line and a word each, so it holds without colour; one row, in a corner the cards rarely reach. */
+    .link-legend {
+        margin: 8px;
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12px;
+
+        & dl {
+            display: flex;
+            gap: 14px;
+            margin: 0;
+        }
+
+        & dt {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+        }
+
+        & dd {
+            margin: 0;
+        }
+
+        & line {
+            stroke-width: 2;
+        }
+
+        & .legend-each {
+            stroke: var(--ink);
+        }
+
+        & .legend-spread {
+            stroke: var(--muted);
+            stroke-dasharray: var(--link-dash);
+        }
+    }
+
+    .stage-tools {
+        display: flex;
+        margin: 8px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+
+        & .icon-btn {
+            width: 28px;
+            height: 28px;
+        }
+    }
+
+    .undo-notice {
+        position: absolute;
+        bottom: 12px;
+        left: 50%;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        transform: translateX(-50%);
+
+        &:has(span) {
+            padding: 4px 4px 4px 12px;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            box-shadow: var(--shadow-card);
+        }
+
+        & .btn {
+            min-height: 28px;
         }
     }
 
@@ -421,17 +567,19 @@
 
     .planbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         min-height: 44px;
-        gap: 12px;
-        padding: 0 14px;
+        gap: 4px 8px;
+        padding: 4px 12px;
         background: var(--surface);
         border-bottom: 1px solid var(--line);
     }
 
     .planbar-name {
-        flex: 0 1 240px;
-        min-width: 0;
+        flex: 1 1 96px;
+        max-width: 240px;
+        min-width: 96px;
         min-height: 28px;
         padding: 0 8px;
         border: 1px solid transparent;
@@ -448,14 +596,48 @@
         }
     }
 
+    .planbar-locale {
+        flex: none;
+        min-height: 28px;
+    }
+
+    .planbar-scale {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 12px;
+
+        & input {
+            width: 64px;
+            min-height: 28px;
+            padding: 0 6px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--bg);
+            color: var(--ink);
+            font: inherit;
+        }
+    }
+
+    /* The numbers are the point of this row: they never shrink or get cut off; the name gives way instead. */
     .planbar-size {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        flex: none;
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--muted);
         white-space: nowrap;
+    }
+
+    /* Over the warning limit: the same numbers with an icon (and "Warning" for screen readers) in the accent, never colour alone. */
+    .planbar-size.warn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--accent-text);
+        font-weight: 600;
     }
 
     .planbar-message {
@@ -467,12 +649,20 @@
         text-overflow: ellipsis;
     }
 
+    /* A dot (with the words as tooltip and for screen readers) instead of a phrase that would push the numbers aside. */
     .planbar-unsaved {
+        display: grid;
         flex: none;
-        color: var(--accent-text);
-        font-size: 12px;
-        font-weight: 500;
-        white-space: nowrap;
+        place-items: center;
+        width: 12px;
+        height: 12px;
+        margin-left: -6px;
+    }
+
+    .planbar-unsaved-dot {
+        width: 8px;
+        height: 8px;
+        background: var(--accent);
     }
 
     .planbar-detail {
@@ -534,16 +724,52 @@
         color: var(--muted);
     }
 
-    .card-row {
+    /* "×3 per Customer": reads as a multiplier, not as a column. */
+    .card-count-badge {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 6px 10px;
-        color: var(--muted);
+        gap: 4px;
+        max-width: 112px;
+        padding: 1px 6px;
+        border: 1px solid var(--ink);
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-weight: 600;
+
+        & .card-count-unit {
+            overflow: hidden;
+            font-weight: 400;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
     }
 
-    /* The tool's own dropdown: the closed button is framed by the class of its place (card, fields tab), the list is shared. */
+    /* The columns of every record, one row each: lookups first, then the fields the user added. */
+    .card-rows {
+        display: flex;
+        flex-direction: column;
+        padding: 4px 0;
+    }
+
+    .card-status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-top: 1px solid var(--line-2);
+        background: var(--surface-2);
+    }
+
+    .card-status-dot {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+    }
+
+    /* The tool's own dropdown: the closed button is framed by the class of its place (card, columns tab), the list is shared. */
     .select-trigger {
         display: flex;
         align-items: center;
@@ -602,45 +828,30 @@
         }
     }
 
-    /* The compact input of cards and the fields tab; each use only sets its width. */
-    .card-input,
-    .card-count,
-    .card-field-input,
-    .fields .field-input {
-        min-height: 24px;
-        padding: 0 4px;
+    /* The compact input of the inspector and the columns tab; each use only sets its width. */
+    .field-input {
+        min-height: 26px;
+        padding: 0 6px;
         border: 1px solid var(--line);
         border-radius: var(--radius);
         background: var(--bg);
         color: var(--ink);
     }
 
-    .card-input {
-        width: 150px;
-    }
-
     .card-count {
-        width: 64px;
+        width: 8ch;
         font-family: var(--font-mono);
         text-align: right;
     }
 
-    .card-note {
-        padding: 0 10px 6px;
-        color: var(--accent-text);
-    }
-
-    .card-lookups,
-    .card-fields {
-        border-top: 1px solid var(--line-2);
-    }
-
-    .card-field {
+    .card-field,
+    .card-lookup {
+        position: relative;
         display: flex;
         align-items: center;
-        gap: 6px;
-        min-height: 28px;
-        padding: 0 4px 0 10px;
+        gap: 8px;
+        min-height: 22px;
+        padding: 0 10px;
     }
 
     .field-name {
@@ -652,41 +863,39 @@
         text-overflow: ellipsis;
     }
 
-    .card-field-input {
-        flex: 1;
-        min-width: 0;
-        width: 100%;
-    }
-
-    .card-lookup {
-        position: relative;
+    /* A lookup name is followed by the mark of a required lookup, which stays visible when a long name is cut. */
+    .field-name:has(> .name-text),
+    .inspector-name:has(> .name-text) {
         display: flex;
-        align-items: center;
-        gap: 6px;
-        min-height: 28px;
-        padding: 0 4px 0 10px;
+        gap: 2px;
     }
 
-    .lookup-text {
-        flex: 1;
+    .name-text {
         min-width: 0;
         overflow: hidden;
-        white-space: nowrap;
         text-overflow: ellipsis;
     }
 
-    .lookup-name {
-        flex: 0 1 84px;
-        min-width: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+    .required-mark {
+        flex: none;
+        color: var(--accent-text);
+        font-weight: 600;
     }
 
-    .lookup-target {
+    .card-value {
         flex: 1;
         min-width: 0;
-        width: auto;
+        overflow: hidden;
+        font-family: var(--font-mono);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+
+        /* "automatic" and "not bound" are not values the user chose. */
+        &.muted {
+            color: var(--muted);
+            font-family: var(--font-sans);
+            font-style: italic;
+        }
     }
 
     .lookup-hint {
@@ -698,12 +907,101 @@
         text-overflow: ellipsis;
     }
 
+    /* "each" is solid like its link, "spread" dashed like its link: the shape tells them apart, not the colour. */
     .lookup-mode {
+        margin-left: 6px;
         padding: 0 4px;
+        border: 1px solid var(--ink);
         background: var(--ink);
         color: var(--surface);
         font-family: var(--font-mono);
         font-size: 11px;
+
+        &.spread {
+            border-style: dashed;
+            background: transparent;
+            color: var(--ink);
+        }
+    }
+
+    /* One plain sentence under a bound lookup says what it does. */
+    .lookup-help {
+        grid-column: 2 / -1;
+        margin: -2px 0 2px;
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    /* "Created for each": the lookups that multiply the card's records, with the result they give. */
+    .inspector-foreach {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+
+        & legend {
+            padding: 0;
+            margin-bottom: 2px;
+            color: var(--muted);
+        }
+
+        & .inspector-hint {
+            margin: 0 0 2px;
+        }
+    }
+
+    .foreach-option {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        min-height: 24px;
+
+        & label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        & input {
+            flex: none;
+            accent-color: var(--accent);
+        }
+    }
+
+    .foreach-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .foreach-if {
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .foreach-result {
+        margin: 2px 0 0;
+        padding: 6px 8px;
+        border: 1px solid var(--line-2);
+        background: var(--surface-2);
+        font-family: var(--font-mono);
+        font-size: 12px;
+
+        & .label {
+            font-family: var(--font-sans);
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            font-size: 12px;
+            font-weight: 600;
+        }
     }
 
     .lookup-unknown {
@@ -714,14 +1012,151 @@
 
     .card-add {
         display: flex;
-        width: calc(100% - 16px);
-        min-height: 26px;
-        margin: 6px 8px 8px;
+        width: 100%;
+        min-height: 28px;
+        padding: 0 8px;
         border: 1px dashed var(--line);
         border-radius: var(--radius);
         background: transparent;
         color: var(--muted);
         font-size: 12px;
+    }
+
+    /* The inspector: the selected card's settings in a column of its own, like the properties panel of a design tool. */
+    .inspector,
+    .inspector-rail {
+        grid-column: 5;
+        grid-row: 1 / -1;
+        min-height: 0;
+        background: var(--surface);
+        border-left: 1px solid var(--line);
+    }
+
+    .inspector {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .inspector-rail {
+        display: flex;
+        justify-content: center;
+        padding-top: 10px;
+    }
+
+    .inspector-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 12px 10px 14px;
+        border-bottom: 1px solid var(--line-2);
+    }
+
+    .inspector-body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 0 14px 14px;
+    }
+
+    .inspector-note {
+        padding: 10px 14px 0;
+        color: var(--muted);
+    }
+
+    .inspector-body .inspector-note {
+        padding: 10px 0 0;
+    }
+
+    .inspector-title {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding-top: 12px;
+    }
+
+    .inspector-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line-2);
+    }
+
+    /* A checkbox with a long label: the label gets the width, the box sits after it. */
+    .inspector-row.inspector-existing {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .inspector-row {
+        display: grid;
+        grid-template-columns: 76px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+
+        & .field-input {
+            width: 100%;
+        }
+    }
+
+    .inspector-count {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        & .card-count {
+            width: 10ch;
+        }
+    }
+
+    .inspector-unit {
+        color: var(--muted);
+    }
+
+    .inspector-section {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+    }
+
+    .inspector-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .inspector-item {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+
+        & .field-input {
+            width: 100%;
+        }
+
+        /* Name and value of a bound lookup sit in the same columns as the field inputs. */
+        & .lookup-hint,
+        & .inspector-value {
+            grid-column: 2;
+        }
+    }
+
+    .inspector-name {
+        overflow: hidden;
+        color: var(--muted);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .inspector-value {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .icon-btn {
@@ -735,9 +1170,14 @@
         color: var(--muted);
         cursor: pointer;
 
-        &:hover {
+        &:hover:not(:disabled) {
             background: var(--surface-2);
             color: var(--ink);
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
         }
     }
 
@@ -747,6 +1187,13 @@
         border: 1px solid var(--ink);
         border-radius: 0;
         background: var(--surface);
+    }
+
+    /* The port is small to look at, the area that catches the pointer is not: an invisible frame around it. */
+    .port::after {
+        content: "";
+        position: absolute;
+        inset: -7px -9px;
     }
 
     .port-in {
@@ -811,38 +1258,48 @@
         }
     }
 
+    /* A row of the list: the table (select) and the "+" that puts it on the canvas, side by side so the "+" never covers the logical name. */
     .table-item {
-        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 28px;
+        align-items: center;
+        gap: 2px;
         height: var(--table-row-height);
+        padding-right: 2px;
+        border-radius: var(--radius);
 
+        &:hover {
+            background: var(--surface-2);
+        }
+
+        &:has(.table-row[aria-pressed="true"]) {
+            background: var(--accent-tint);
+            box-shadow: inset 2px 0 0 var(--accent);
+        }
+
+        /* Always there, quiet; the accent marks the row that is hovered, focused or selected. */
         & .add {
-            position: absolute;
-            top: 50%;
-            right: 4px;
             display: grid;
             place-items: center;
-            width: 24px;
-            height: 24px;
+            width: 26px;
+            height: 26px;
             border: 1px solid var(--line);
             border-radius: var(--radius);
             background: var(--surface);
-            color: var(--ink);
+            color: var(--muted);
             cursor: pointer;
-            opacity: 0;
-            transform: translateY(-50%);
         }
 
         &:hover .add,
-        &:focus-within .add {
-            opacity: 1;
+        &:focus-within .add,
+        &:has(.table-row[aria-pressed="true"]) .add {
+            border-color: var(--accent);
+            color: var(--accent-text);
         }
-    }
 
-    .main-column {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
-        min-height: 0;
+        & .add:hover {
+            background: var(--accent-tint);
+        }
     }
 
     /* The border between two areas: a thin line with a wider invisible grip, accent on hover, drag and keyboard focus. */
@@ -897,9 +1354,13 @@
     }
 
     .dock {
+        grid-column: 3;
+        grid-row: 4;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: 40px minmax(0, 1fr);
+
+        /* The tab bar is the collapsed height without the top border (see --dock-bar-height). */
+        grid-template-rows: calc(var(--dock-bar-height) - 1px) minmax(0, 1fr);
         min-height: 0;
         background: var(--surface);
         border-top: 1px solid var(--line);
@@ -908,16 +1369,22 @@
     .dock-bar {
         display: flex;
         align-items: stretch;
+        min-width: 0;
         padding: 0 8px;
         border-bottom: 1px solid var(--line);
 
+        /* Seven tabs are wider than a narrow main column: they scroll sideways and leave the toggle in view. */
         & [role="tablist"] {
             display: flex;
+            min-width: 0;
+            overflow-x: auto;
+            scrollbar-width: none;
         }
     }
 
     .dock-tab {
         display: inline-flex;
+        flex-shrink: 0;
         align-items: center;
         gap: 8px;
         padding: 0 12px;
@@ -947,6 +1414,12 @@
         }
     }
 
+    .dock-toggle {
+        align-self: center;
+        flex-shrink: 0;
+        margin-left: 4px;
+    }
+
     .dock-context {
         margin-left: auto;
         align-self: center;
@@ -954,6 +1427,9 @@
         font-size: 12px;
         font-weight: 600;
         white-space: nowrap;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .dock-body {
@@ -1047,7 +1523,109 @@
     }
 
     .run-phase {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         color: var(--muted);
+
+        /* Success is moss with a check, never the colour alone. */
+        &.done {
+            color: var(--ok);
+            font-weight: 600;
+        }
+    }
+
+    .run-progress {
+        width: 140px;
+        height: 8px;
+        border: 1px solid var(--line);
+        background: var(--surface-2);
+        appearance: none;
+        accent-color: var(--accent);
+
+        &::-webkit-progress-bar {
+            background: var(--surface-2);
+        }
+
+        &::-webkit-progress-value {
+            background: var(--accent);
+        }
+
+        &::-moz-progress-bar {
+            background: var(--accent);
+        }
+
+        &.done::-webkit-progress-value {
+            background: var(--ok);
+        }
+
+        &.done::-moz-progress-bar {
+            background: var(--ok);
+        }
+    }
+
+    .run-cleanup {
+        margin-left: auto;
+    }
+
+    .run-start {
+        position: relative;
+        display: inline-flex;
+    }
+
+    /* The reason the button does nothing: a tooltip on hover and keyboard focus, read out through aria-describedby. */
+    .run-reason {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        z-index: 20;
+        display: none;
+        padding: 4px 8px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        box-shadow: var(--shadow-card);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .run-start:hover .run-reason,
+    .run-start:focus-within .run-reason {
+        display: block;
+    }
+
+    .cleanup-scope-note {
+        padding: 6px 14px;
+        border-bottom: 1px solid var(--line-2);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    .cleanup-help {
+        padding: 6px 14px;
+        border-bottom: 1px solid var(--line-2);
+
+        & summary {
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        & ol {
+            margin: 6px 0 0;
+            padding-left: 20px;
+            color: var(--muted);
+        }
+    }
+
+    .inspector-hint {
+        margin: -4px 0 4px;
+        font-size: 12px;
+        color: var(--muted);
+
+        &.alert {
+            color: var(--accent-text);
+            font-weight: 500;
+        }
     }
 
     .run-log li {
@@ -1272,7 +1850,7 @@
     }
 
     .confirm:modal {
-        width: min(440px, calc(100vw - 32px));
+        width: min(500px, calc(100vw - 32px));
         padding: 20px;
         border: 1px solid var(--line);
         border-radius: var(--radius);
@@ -1298,14 +1876,60 @@
         overscroll-behavior: contain;
     }
 
+    .confirm-env {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .confirm-warning {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 0;
+        padding: 6px 8px;
+        border-left: 3px solid var(--accent);
+        background: var(--accent-tint);
+        color: var(--accent-text);
+        font-weight: 600;
+
+        & svg {
+            flex: none;
+        }
+    }
+
     .confirm-url {
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--muted);
     }
 
+    .confirm-prefix {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        margin-top: 10px;
+
+        & code {
+            font-family: var(--font-mono);
+            font-weight: 600;
+        }
+
+        & .btn {
+            min-height: 28px;
+        }
+    }
+
+    .confirm-hint {
+        flex-basis: 100%;
+        white-space: normal;
+        font-size: 12px;
+        color: var(--muted);
+    }
+
     .confirm-cards {
-        margin: 14px 0;
+        margin: 14px 0 0;
         padding: 0;
         list-style: none;
         border-top: 1px solid var(--line-2);
@@ -1399,6 +2023,7 @@
 
     .confirm-actions {
         display: flex;
+        margin-top: 16px;
         justify-content: flex-end;
         gap: 8px;
     }
@@ -1427,6 +2052,10 @@
         &:hover {
             background: transparent;
         }
+    }
+
+    .problem.warning {
+        margin: 0;
     }
 
     .problem-card {
@@ -1462,33 +2091,46 @@
         table-layout: fixed;
         width: 100%;
 
-        /* The fixed columns (660px, 900px with the value column) plus room for the details column, which takes the rest. */
+        /* The preview table has no column widths; the column table (below) sets its own. */
         min-width: 920px;
         border-collapse: collapse;
         font-size: 12px;
 
-        &:has(.col-value) {
-            min-width: 1160px;
-        }
+        /*
+         * The columns table: name and display name share what the fixed columns leave, so the value editor sits within
+         * reach at 1280px (explorer and inspector open) without scrolling sideways. Below the minimum it scrolls.
+         */
+        &.columns-table {
+            min-width: 520px;
 
-        & .col-column {
-            width: 230px;
-        }
+            &:has(.col-value) {
+                min-width: 700px;
+            }
 
-        & .col-display {
-            width: 200px;
-        }
+            & th,
+            & td {
+                padding-inline: 8px;
+            }
 
-        & .col-type {
-            width: 150px;
-        }
-
-        & .col-required {
-            width: 80px;
+            & .rules {
+                padding-inline: 0;
+            }
         }
 
         & .col-value {
-            width: 240px;
+            width: 190px;
+        }
+
+        & .col-type {
+            width: 104px;
+        }
+
+        & .col-required {
+            width: 88px;
+        }
+
+        & .col-rules {
+            width: 36px;
         }
 
         & th {
@@ -1538,6 +2180,27 @@
 
         & .rules {
             color: var(--muted);
+            text-align: center;
         }
+
+        & .rules-info {
+            display: inline-grid;
+            place-items: center;
+            width: 28px;
+            height: 28px;
+            vertical-align: middle;
+            cursor: help;
+        }
+    }
+}
+
+/* Respect the system's wish for less motion: no transitions or animations, and no gliding scroll. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0s !important;
+        animation-duration: 0s !important;
+        scroll-behavior: auto !important;
     }
 }

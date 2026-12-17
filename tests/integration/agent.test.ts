@@ -34,7 +34,131 @@ const requestPlan = {
     ],
 };
 
+describe("multi-select, owner and currency in a plan from an AI", () => {
+    it("lists the options of a multi-select column and takes several of them as one text", async () => {
+        const described = await describeTables(client, ["new_anfrage"]);
+        const column = described.tables[0]?.columns.find((c) => c.name === "new_interessen");
+        expect(column?.options?.map((o) => o.value)).toEqual([100000000, 100000001, 100000002]);
+        const plan = planOf({
+            nodes: [
+                { table: "contact", count: 1 },
+                { table: "new_anfrage", fields: { new_interessen: "100000000,100000002" } },
+            ],
+            edges: [{ from: "n2", column: "new_kundeid", to: "n1" }],
+        });
+        expect((await checkPlan(client, plan, { seed: 1, now })).problems).toEqual([]);
+    });
+
+    it("binds the owner and the currency to existing records", async () => {
+        const plan = planOf({
+            nodes: [
+                { table: "systemuser", existing: { column: "fullname", value: "Anna Admin" } },
+                { table: "transactioncurrency", existing: { column: "isocurrencycode", value: "EUR" } },
+                { table: "account", count: 2 },
+            ],
+            edges: [
+                { from: "n3", column: "ownerid", to: "n1" },
+                { from: "n3", column: "transactioncurrencyid", to: "n2" },
+            ],
+        });
+        const check = await checkPlan(client, plan, { seed: 1, now });
+        expect(check).toMatchObject({ ok: true, totalRecords: 2, problems: [] });
+        expect(check.preview.map((p) => p.links)).toEqual(Array(2).fill({ ownerid: "n1#1", transactioncurrencyid: "n2#1" }));
+    });
+});
+
+describe("other ways to fill a column in a plan from an AI", () => {
+    const inquiries = (fields: unknown) => ({
+        nodes: [
+            { table: "contact", count: 2, fields: { lastname: "Meier" } },
+            { table: "new_anfrage", count: 4, fields },
+        ],
+        edges: [{ from: "n2", column: "new_kundeid", to: "n1", mode: "assign" }],
+    });
+
+    it("reads a list of values as a pick by chance, and previews values from the list", async () => {
+        const plan = planOf(inquiries({ new_kanal: [{ value: 100000001, weight: 3 }, 100000003] }));
+        expect(plan.nodes[1]?.fields.new_kanal).toEqual({
+            kind: "list",
+            items: [
+                { value: 100000001, weight: 3 },
+                { value: 100000003, weight: 1 },
+            ],
+        });
+        const check = await checkPlan(client, plan, { seed: 1, now });
+        expect(check.problems).toEqual([]);
+        expect(check.preview.filter((p) => p.node === "n2").every((p) => [100000001, 100000003].includes(p.values.new_kanal as number))).toBe(true);
+    });
+
+    it("reads the full form of a sequence, a range and fake data, and a value of the parent in a pattern", async () => {
+        const plan = planOf(
+            inquiries({
+                new_name: { pattern: "{new_kundeid.lastname}-{n}" },
+                new_volumen: { kind: "sequence", start: 1000, step: 500 },
+                new_wahrscheinlichkeit: { kind: "range", min: 10, max: 20 },
+                new_eingang: { kind: "range", min: "today-7d", max: "today" },
+            }),
+        );
+        const check = await checkPlan(client, plan, { seed: 1, now, previewPerCard: 4 });
+        expect(check.problems).toEqual([]);
+        const inquiryRows = check.preview.filter((p) => p.node === "n2");
+        expect(inquiryRows.map((p) => p.values.new_volumen)).toEqual([1000, 1500, 2000, 2500]);
+        expect(inquiryRows.map((p) => String(p.values.new_name).replace(/^TDG-[A-Z0-9]+-/, ""))).toEqual(["Meier-1", "Meier-2", "Meier-3", "Meier-4"]);
+    });
+
+    it("says which setting is wrong in words an AI can act on", async () => {
+        const check = await checkPlan(client, planOf(inquiries({ new_name: { pattern: "{new_vermittlerid.lastname}" } })), { seed: 1, now });
+        expect(check.problems.map((p) => p.message)).toEqual([containing("not bound on this card")]);
+    });
+});
+
+describe("existing records in a plan from an AI", () => {
+    const quotes = (name: string) => ({
+        nodes: [
+            { table: "pricelevel", existing: { column: "name", value: name } },
+            { table: "quote", count: 2 },
+        ],
+        edges: [{ from: "n2", column: "pricelevelid", to: "n1" }],
+    });
+
+    it("reads the short form, checks that the record exists and previews only the cards that create records", async () => {
+        const check = await checkPlan(client, planOf(quotes("Standardpreisliste")), { seed: 1, now });
+        expect(check).toMatchObject({ ok: true, totalRecords: 2, problems: [] });
+        expect(check.levels.flat().map((s) => s.node)).toEqual(["n2"]);
+        expect(check.preview.map((p) => p.links.pricelevelid)).toEqual(["n1#1", "n1#1"]);
+    });
+
+    it("lays an existing card out in a column of its own, left of the cards that point to it", () => {
+        const [existing, created] = planOf(quotes("Standardpreisliste")).nodes;
+        expect(existing?.position.x).toBeLessThan(created?.position.x ?? 0);
+        const rect = (n: typeof existing) => ({ left: n?.position.x ?? 0, top: n?.position.y ?? 0 });
+        expect(rect(existing)).not.toEqual(rect(created));
+    });
+
+    it("reports a record that does not exist, and an incomplete card, as problems", async () => {
+        const missing = await checkPlan(client, planOf(quotes("Gibt es nicht")), { seed: 1, now });
+        expect(missing.ok).toBe(false);
+        expect(missing.problems).toEqual([expect.objectContaining({ node: "n1", code: "existing-not-found", message: containing("Gibt es nicht") })]);
+        const incomplete = await checkPlan(client, planOf({ ...quotes("x"), nodes: [{ table: "pricelevel", existing: {} }, { table: "quote" }] }), {
+            seed: 1,
+            now,
+        });
+        expect(incomplete.problems.map((p) => p.code)).toEqual(["existing-incomplete"]);
+    });
+});
+
 describe("reading a plan from an AI", () => {
+    it("takes the language and the factor of the plan, and refuses what the tool does not know", () => {
+        const scenario = planOf({ ...requestPlan, locale: "fr", scale: 5 });
+        expect([scenario.locale, scenario.scale]).toEqual(["fr", 5]);
+        const plain = planOf(requestPlan);
+        expect(plain).not.toHaveProperty("locale");
+        expect(plain).not.toHaveProperty("scale");
+        for (const bad of [{ locale: "klingon" }, { scale: 0 }, { scale: "5" }]) {
+            expect(readAgentPlan({ ...requestPlan, ...bad })).toMatchObject({ ok: false });
+        }
+    });
+
     it("completes ids, edge details, field values and the layout, so the plan equals one built on the canvas", () => {
         const scenario = planOf(requestPlan);
         expect(scenario.nodes.map((n) => [n.id, n.table, n.alias, n.count])).toEqual([
@@ -261,6 +385,28 @@ describe("checking a plan", () => {
         const first = check.preview.find((r) => r.node === "n3" && r.number === 1);
         expect(first?.values.new_name).toBe(`TDG-${check.runId}-Anfrage 1`);
         expect(first?.links).toEqual({ new_kundeid: "n1#1", new_vermittlerid: "n2#1" });
+    });
+
+    it("creates a request for each of two contacts when both edges say perParent, and only for the pairs of the same account", async () => {
+        const plan = {
+            nodes: [
+                { table: "account", count: 2 },
+                { table: "contact", count: 2 },
+                { table: "contact", count: 3 },
+                { table: "new_anfrage", count: 1 },
+            ],
+            edges: [
+                { from: "n2", column: "parentcustomerid", to: "n1" },
+                { from: "n3", column: "parentcustomerid", to: "n1" },
+                { from: "n4", column: "new_kundeid", to: "n2", mode: "perParent" },
+                { from: "n4", column: "new_ansprechpartnerid", to: "n3", mode: "perParent" },
+            ],
+        };
+        const check = await checkPlan(client, planOf(plan), { seed: 7, now, previewPerCard: 100 });
+        expect(check.ok).toBe(true);
+        // 2 accounts, each with 2 customers and 3 contact persons: 2 * 2 * 3 pairs, not 4 * 6.
+        expect(check.levels.flat().find((s) => s.node === "n4")?.records).toBe(12);
+        expect(check.preview.filter((r) => r.node === "n4")).toHaveLength(12);
     });
 
     it("cuts the preview to a few records per card, so a large plan stays readable", async () => {

@@ -1,0 +1,94 @@
+import { useEffect } from "react";
+import type { PlanStore } from "../../app/planStore";
+import type { Position } from "../../core/plan";
+import { dialogOpen } from "../dialogOpen";
+
+/** True where the keys belong to the user's typing, not to the cards: fields and menus. */
+function isTyping(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return target.closest('input, textarea, select, [contenteditable=true], [contenteditable=""], [role=combobox], [role=listbox]') !== null;
+}
+
+/**
+ * Ctrl/Cmd+C, V, D and A on the cards, like on a whiteboard. The keys work wherever the focus is except in
+ * fields, menus and dialogs. Paste lands at the mouse when it is over the canvas (`mousePosition` gives it in
+ * flow coordinates, null outside), else beside the original.
+ */
+export function useCardShortcuts(store: PlanStore, mousePosition: () => Position | null) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || isTyping(e.target) || dialogOpen()) return;
+            const state = store.getState();
+            switch (e.key.toLowerCase()) {
+                case "c":
+                    // Text the user marked on the page keeps its normal copy.
+                    if (window.getSelection()?.isCollapsed === false) return;
+                    state.copySelection();
+                    return;
+                case "v":
+                    if (!state.clipboard) return;
+                    e.preventDefault();
+                    void state.paste(mousePosition() ?? undefined);
+                    return;
+                case "d":
+                    // The browser would bookmark the page.
+                    e.preventDefault();
+                    void state.duplicateSelection();
+                    return;
+                case "a":
+                    if (state.scenario.nodes.length === 0) return;
+                    e.preventDefault();
+                    state.setSelection(state.scenario.nodes.map((n) => n.id));
+                    return;
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [store, mousePosition]);
+}
+
+/**
+ * Ctrl/Cmd+Z undoes the last change of the plan, Ctrl/Cmd+Shift+Z and Ctrl+Y redo it. In a field the browser's own
+ * undo of the text wins, and behind a dialog the plan is not the user's business.
+ */
+export function useUndoShortcuts(store: PlanStore) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target) || dialogOpen()) return;
+            const key = e.key.toLowerCase();
+            const redo = (key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey && !e.metaKey);
+            const undo = key === "z" && !e.shiftKey;
+            if (!undo && !redo) return;
+            e.preventDefault();
+            if (undo) store.getState().undo();
+            else store.getState().redo();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [store]);
+}
+
+/** True where Delete may remove a card: on the canvas (its pane or a card) or on the page itself, not on a tab, a list row or a button elsewhere. */
+function onCanvasOrPage(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return true;
+    return target === document.body || target === document.documentElement || target.closest(".react-flow") !== null;
+}
+
+/**
+ * Delete and Backspace remove the selected cards. Only when the focus is on the canvas or nowhere in particular (the
+ * page itself), so a key meant for a dock tab, a list row or an inspector button never removes a card. Not while typing
+ * (fields, menus), in the areas that opt out of keys (`.nokey`, as React Flow's own delete key did) and not behind a
+ * dialog, where the keys belong to the dialog.
+ */
+export function useDeleteShortcut(store: PlanStore) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.key !== "Delete" && e.key !== "Backspace") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+            if (isTyping(e.target) || (e.target instanceof HTMLElement && e.target.closest(".nokey")) || !onCanvasOrPage(e.target) || dialogOpen()) return;
+            const { selection } = store.getState();
+            if (selection.length > 0) store.getState().removeNodes(selection);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [store]);
+}

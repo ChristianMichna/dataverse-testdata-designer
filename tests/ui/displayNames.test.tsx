@@ -41,6 +41,6 @@ describe("display names", () => {
         await user.click(await screen.findByRole("button", { name: "Kontakt zur Fläche hinzufügen" }));
         const main = screen.getByRole("main", { name: "Plan" });
         expect(await within(main).findByRole("group", { name: "Karte Kontakt" })).toBeTruthy();
-        expect(await screen.findByRole("table", { name: "Felder von Kontakt" })).toBeTruthy();
+        expect(await screen.findByRole("table", { name: "Spalten von Kontakt" })).toBeTruthy();
     });
 });

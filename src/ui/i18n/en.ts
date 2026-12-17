@@ -3,10 +3,16 @@
  * satisfies `Messages`, so the compiler names every text a new translation is still missing.
  * Texts with values are functions. Wording that needs a plural form decides it inside the language.
  */
-import { MAX_RECORDS_PER_CARD, type IssueCode } from "../../core/plan";
+import { MAX_RECORDS_PER_CARD, RUN_PREFIX_START, type IssueCode } from "../../core/plan";
 import type { PlanProblem } from "../../app/planStore";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
+
+/** "record" or "records": the one wording of the noun, used wherever the UI counts records (badge, inspector, plan bar, dialogs). */
+const recordNoun = (n: number) => plural(n, "record", "records");
+
+/** "A", "A and B", "A, B and C". */
+const listOf = (items: readonly string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(items);
 
 export const en = {
     /** The Dataverse language (LCID) whose display names of tables and columns the tool shows. */
@@ -14,6 +20,7 @@ export const en = {
     /** The language's own name, shown in the language list in every language. */
     languageName: "English",
     notConnected: "Not connected",
+    recordNoun,
     settings: {
         open: "Settings",
         title: "Settings",
@@ -41,6 +48,7 @@ export const en = {
         listLabel: "Tables",
         addToCanvas: (table: string) => `Add ${table} to the canvas`,
         addTitle: "Add to the canvas",
+        listHint: "Arrow keys move between tables. Enter or + adds the table to the canvas, Space shows its columns.",
         noMatch: (query: string) => `No table matches “${query}”.`,
         solutionLabel: "Solution",
         allSolutions: "All solutions",
@@ -53,21 +61,83 @@ export const en = {
     canvas: {
         label: "Plan",
         empty: "Drag a table from the list to here or use “+” next to its name.",
+        fitView: "Fit view",
+        fitViewTitle: "Show all cards",
+    },
+    undo: {
+        undo: "Undo",
+        redo: "Redo",
+        restore: "Restore",
+        undoTitle: "Undo (Ctrl+Z)",
+        redoTitle: "Redo (Ctrl+Shift+Z)",
+        removed: (n: number) => (n === 1 ? "Card removed" : `${n} cards removed`),
     },
     card: {
         label: (name: string) => `Card ${name}`,
         remove: "Remove card",
-        nameRow: "Name",
+        nameRow: "Label",
         nameLabel: "Card name",
+        nameTitle: "Only the name of this card on the canvas. It is not written to Dataverse.",
         count: "Count",
-        countPer: (parent: string) => `Count per ${parent}`,
+        countTotal: recordNoun,
+        countTitle: "How many records this card creates.",
+        countLimit: (min: number, max: number) => `${min} to ${max.toLocaleString("en-US")}`,
+        countClamped: (entered: string, used: number) => `“${entered}” is outside the limit, ${used.toLocaleString("en-US")} was used.`,
+        countPer: (parents: readonly string[]) => `per ${parents.join(" × ")}`,
+        countPerTitle: (parents: readonly string[]) =>
+            parents.length === 1 ? `Creates records for each ${parents[0] ?? ""}.` : `Creates records for each combination of ${listOf(parents)}.`,
+        statusTitle: "The status the records end up in after they were created.",
+        columnsHeading: "Lookups and fields of each record",
         status: "Status",
         statusDefault: "Default",
         lookupsFailed: "Lookups could not be loaded.",
         lookupsLabel: "Lookups",
+        /** The mark after the name of a lookup the record cannot be created without. */
+        requiredTag: "required",
         unknownLookup: "unknown",
         unknownLookupTitle: "This column does not exist in this environment.",
-        perParent: "per",
+        chipEach: "each",
+        chipEachTitle: "Creates records for each record of the card this lookup points to.",
+        chipSpread: "spread",
+        chipSpreadTitle: "Does not change the count: the records of the card this lookup points to are handed out in turn.",
+        forEachLabel: "Created for each",
+        forEachHint: "Tick the lookups this card creates its records for each record of. The others spread their records across this card's records in turn.",
+        forEachOption: (parent: string, lookup: string) => `${parent} · ${lookup}`,
+        /** What the card would create in total if this option were switched. */
+        forEachIf: (total: number, truncated: boolean) =>
+            truncated ? `→ more than ${MAX_RECORDS_PER_CARD.toLocaleString("en-US")} records` : `→ ${total.toLocaleString("en-US")} ${recordNoun(total)}`,
+        forEachResultLabel: "Result",
+        forEachResultNone: (total: number) => `Nothing is ticked: a fixed count of ${total.toLocaleString("en-US")} ${recordNoun(total)}.`,
+        forEachResult: (
+            parents: ReadonlyArray<{ label: string; total: number }>,
+            count: number,
+            combinations: number,
+            total: number,
+            matching: boolean,
+            truncated: boolean,
+        ) => {
+            const sum = parents.map((p) => `${p.label} (${p.total.toLocaleString("en-US")})`).join(" × ");
+            const n = (v: number) => v.toLocaleString("en-US");
+            // The number is only a lower bound: the tool stops counting once the card is over the limit.
+            if (truncated) return `${sum}${matching ? ", only matching ones" : ""}: more than ${n(MAX_RECORDS_PER_CARD)} records`;
+            return matching
+                ? `${sum}, only matching ones: ${n(combinations)} ${plural(combinations, "combination", "combinations")} × ${n(count)} = ${n(total)} ${recordNoun(total)}`
+                : `${sum} × ${n(count)} = ${n(total)} ${recordNoun(total)}`;
+        },
+        forEachShared: (cards: readonly string[]) => `Only combinations whose records belong to the same ${listOf(cards)} record are created.`,
+        helpEach: (count: number, parent: string, combined: boolean) =>
+            combined
+                ? `Creates ${count} ${recordNoun(count)} for every record of ${parent}, in every combination with the other “for each” lookups.`
+                : `Creates ${count} ${recordNoun(count)} for every record of ${parent}.`,
+        helpSpread: (parent: string, total: number) => `Records take turns using the ${total.toLocaleString("en-US")} ${recordNoun(total)} of ${parent}.`,
+        legendLabel: "Lookup links",
+        legendEach: "For each",
+        legendEachText: "every parent record gets its own child records.",
+        legendSpread: "Spread across",
+        legendSpreadText: "child records take turns using the parent records.",
+        /** The label of a link on the canvas; the lookup's name is on the card row the link starts at. */
+        edgeEach: (count: number | null) => (count === null ? "for each" : `for each ×${count}`),
+        edgeSpread: "spread",
         unlink: (lookup: string) => `Remove lookup ${lookup}`,
         unlinkTitle: "Remove lookup",
         addLookup: "Add lookup",
@@ -75,6 +145,9 @@ export const en = {
         pickTarget: (lookup: string) => `Target of ${lookup}`,
         pickTargetPlaceholder: "Card …",
         needCard: (tables: string) => `Add a card first: ${tables}`,
+        portIn: (card: string) => `Link target of ${card}`,
+        portOut: (card: string) => `Link start of ${card}`,
+        portLookup: (lookup: string) => `Port of lookup ${lookup}`,
         dropPortTitle: "Drop a card here to bind this lookup",
         dragPortTitle: "Drag onto a lookup row to bind it",
         fieldsLabel: "Fields on card",
@@ -82,25 +155,61 @@ export const en = {
         addFieldPlaceholder: "Add field …",
         removeField: (column: string) => `Remove field ${column}`,
         removeFieldTitle: "Remove field",
+        lookupOpen: "not bound",
+        existingToggle: "Use an existing record",
+        existingTitle:
+            "The card stands for a record that is already in the environment, for example a price list or a currency. Nothing is created for it, and a cleanup leaves it alone.",
+        existingBadge: "existing",
+        existingColumn: "Find by",
+        existingColumnPlaceholder: "Column …",
+        existingValue: "Value",
+        existingNotChosen: "not chosen yet",
+        existingFirst: "The first record that matches is used.",
+        statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {
         nameLabel: "Collection name",
         size: (cards: number, links: number, records: number) =>
-            `${cards} ${plural(cards, "card", "cards")} · ${links} ${plural(links, "link", "links")} · ${records} ${plural(records, "record", "records")}`,
+            `${cards} ${plural(cards, "card", "cards")} · ${links} ${plural(links, "link", "links")} · ${records} ${recordNoun(records)}`,
         import: "Import",
         export: "Export",
+        dataLocaleLabel: "Language of the generated values",
+        dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
+        scaleLabel: "Factor for the number of records",
         save: "Save",
         unsaved: "Unsaved changes",
+        warning: "Warning",
+        manyRecordsTitle: (records: number, limit: number) =>
+            `This plan creates ${records.toLocaleString("en-US")} records, more than ${limit.toLocaleString("en-US")}. See Problems.`,
+        saveAndImport: "Save and import",
         importTitle: "Replace the plan?",
         importBody: "The plan on the canvas has unsaved changes. Importing a file replaces it.",
         importDiscard: "Discard and import",
     },
-    layout: { explorerEdge: "Width of the table explorer", dockEdge: "Height of the bottom area" },
+    layout: {
+        explorerEdge: "Width of the table explorer",
+        dockEdge: "Height of the bottom area",
+        hideExplorer: "Hide tables (Ctrl+B)",
+        showExplorer: "Show tables (Ctrl+B)",
+        hideDock: "Hide bottom area (Ctrl+J)",
+        showDock: "Show bottom area (Ctrl+J)",
+        inspectorEdge: "Width of the inspector",
+        hideInspector: "Hide inspector (Ctrl+Alt+B)",
+        showInspector: "Show inspector (Ctrl+Alt+B)",
+    },
+    inspector: {
+        label: "Inspector",
+        empty: "Select a card on the canvas to edit its count, status, lookups and fields here.",
+        several: (shown: string, count: number) => `${count} cards are selected. Showing ${shown}.`,
+        lookups: "Lookups",
+        noLookups: "This table has no lookups.",
+        fields: "Fields",
+    },
     dock: {
         label: "Dock",
         tabsLabel: "Dock tabs",
         tabs: {
-            fields: "Fields",
+            columns: "Columns",
             problems: "Problems",
             preview: "Data preview",
             run: "Run",
@@ -109,16 +218,16 @@ export const en = {
             library: "Collections",
         },
     },
-    fields: {
-        pickTable: "Pick a table on the left to see its fields.",
-        loading: "Loading fields …",
-        loadFailed: "The fields could not be loaded.",
+    columns: {
+        pickTable: "Pick a table on the left to see its columns.",
+        loading: "Loading columns …",
+        loadFailed: "The columns could not be loaded.",
         reload: "Reload",
         searchLabel: "Search columns",
         filterAll: "All",
         filterRequired: "Required",
         filterLookups: "Lookups",
-        tableLabel: (table: string) => `Fields of ${table}`,
+        tableLabel: (table: string) => `Columns of ${table}`,
         columnHeader: "Column",
         displayNameHeader: "Display name",
         typeHeader: "Type",
@@ -131,6 +240,14 @@ export const en = {
         viaLookup: "via lookup",
         onCard: "on the card",
         valueFor: (column: string) => `Value for ${column}`,
+        dateHint:
+            "Date as YYYY-MM-DD, or relative to the run in UTC: today, today+14d, today-3m, today+1y, now+2h. range(today-30d, today) picks a random date between two dates, a | b picks one of several. A date picker appears once the value is a calendar date.",
+        textHint:
+            "{n} is the record number, {lookup.column} a value of the parent record (e.g. {customerid.name}). a | b*3 | c picks one of several, a value with *3 three times as often. faker(city) picks a kind of fake text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence.",
+        numberHint:
+            "A number with a decimal point. seq(100, 5) counts 100, 105, 110 …, range(10, 99) picks a random number, 5 | 10*4 picks one of several, a value with *4 four times as often.",
+        choicesHint: (options: string) => `Options, separated by ;: ${options}. Leave out an option to leave it unselected.`,
+        several: (list: string) => `One of: ${list}`,
         automatic: "automatic",
         empty: "empty",
     },
@@ -155,6 +272,7 @@ export const en = {
         decimals: (places: number) => `${places} decimal ${plural(places, "place", "places")}`,
     },
     preview: {
+        existing: "This card uses an existing record, so there is nothing to preview.",
         pickCard: "Pick a card to see its records.",
         runId: (id: string) => `Run ID ${id}`,
         reroll: "Reroll",
@@ -164,6 +282,11 @@ export const en = {
     problems: {
         none: "No problems. The plan can run.",
         label: "Problems",
+        warningTag: "Warning",
+        warnings: {
+            "many-records": (records: number, limit: number) =>
+                `This plan creates ${records.toLocaleString("en-US")} records, more than ${limit.toLocaleString("en-US")}. The run takes a while: check the counts and the “for each” lookups. It can still start.`,
+        },
         issues: {
             "metadata-failed": () => "The table's metadata could not be loaded.",
             "unknown-column": (c) => `The column “${c}” does not exist in this environment.`,
@@ -175,9 +298,12 @@ export const en = {
             "lookup-target": (c) => `The lookup “${c}” cannot point to this table in this environment.`,
             "required-lookup": (c) => `The required lookup “${c}” is not set.`,
             "no-prefix-column": () => "The table has no writable text column for the run prefix.",
-            "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix TDG-…-.`,
+            "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix ${RUN_PREFIX_START}…-.`,
+            "existing-incomplete": () => "Choose the column and value that find the existing record.",
+            "bad-reference": (c) =>
+                `“${c}” uses a value of a parent record that does not exist: the lookup must be bound on this card, and the parent must fill that column.`,
             "too-many-records": () =>
-                `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count: counts multiply along lookups.`,
+                `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count or the factor: counts multiply along lookups.`,
         } satisfies Record<IssueCode, (column: string) => string>,
     },
     planProblems: {
@@ -188,9 +314,13 @@ export const en = {
         "self-reference": "A card cannot point to itself.",
         cycle: "This connection would form a loop. Parents are created before their children.",
         "no-free-lookup": "This card has no free lookup to this table.",
+        "not-bound": "This lookup is not bound to a card.",
         "not-editable": "This column does not take a fixed value.",
         "invalid-value": "The value does not fit this column.",
         "invalid-status": "This status reason does not belong to this status.",
+        "existing-record": "A card for an existing record has no values, status or lookups of its own.",
+        "not-existing-record": "This card does not stand for an existing record.",
+        "has-lookups": "Unbind the lookups of this card first: an existing record keeps the lookups it has.",
         "invalid-json": "The file is not valid JSON.",
         "wrong-format": "The file is not a testdata collection.",
         "unsupported-version": "This collection comes from a newer version of the tool.",
@@ -200,9 +330,25 @@ export const en = {
     } satisfies Record<PlanProblem["code"], string>,
     run: {
         start: "Start run",
+        existing: "existing",
+        /** Why "Start run" does nothing; shown next to the button. */
+        blocked: {
+            noCards: "No cards yet.",
+            notConnected: "Not connected.",
+            loading: "Loading metadata …",
+            problems: (n: number) => `${n} ${plural(n, "problem", "problems")}: open Problems`,
+            running: "A run is in progress.",
+        },
+        prefixLabel: "Run prefix",
+        prefixHint: "Every record name starts with it; cleanup finds the records by it.",
+        copyPrefix: "Copy run prefix",
+        prefixCopied: "Copied",
+        prefixCopyFailed: "Copy failed",
         confirmTitle: "Create records?",
         /** The text before and after the environment name, which the dialog shows in bold in between. */
-        confirmBody: (total: number): [before: string, after: string] => [`${total} ${plural(total, "record", "records")} will be created in `, "."],
+        confirmBody: (total: number): [before: string, after: string] => [`${total} ${recordNoun(total)} will be created in `, "."],
+        manyRecords: (records: number, limit: number) =>
+            `This run creates ${records.toLocaleString("en-US")} records, more than ${limit.toLocaleString("en-US")}.`,
         /** The line under a long record list: how many records are not listed. */
         more: (n: number) => `… and ${n} more`,
         cancel: "Cancel",
@@ -210,6 +356,8 @@ export const en = {
         idle: "No run yet. “Start run” creates the records of the preview.",
         phases: { running: "Running", failed: "Failed", aborted: "Aborted", done: "Done" },
         progress: (created: number, total: number) => `${created} of ${total} created`,
+        progressLabel: "Run progress",
+        cleanUpRun: "Clean up this run",
         abort: "Abort run",
         interrupted: (reason: string) => `The run was interrupted: ${reason}`,
         failuresLabel: "Errors",
@@ -238,7 +386,7 @@ export const en = {
     },
     library: {
         empty: "No collection saved yet.",
-        emptyHint: "Save the plan with Save (Ctrl+S). It stays here after you close the tool.",
+        emptyHint: "Save the plan on the canvas as a collection with Save (Ctrl+S). It stays here after you close the tool.",
         searchLabel: "Search collections",
         noMatch: "No collection matches the search.",
         listLabel: "Saved collections",
@@ -257,6 +405,8 @@ export const en = {
         discardWarning: "Unsaved changes will be lost.",
         discardAndStartNew: "Discard and start new",
         discardAndOpen: "Discard and open",
+        saveAndStartNew: "Save and start new",
+        saveAndOpen: "Save and open",
         damaged: (n: number) =>
             `${n} saved ${plural(n, "entry", "entries")} could not be read. ${plural(n, "It stays", "They stay")} in the library untouched.`,
         problems: {
@@ -279,6 +429,17 @@ export const en = {
     cleanup: {
         noCards: "No cards on the canvas yet.",
         intro: "One bulk delete job per table, in this order.",
+        scopeAll: (pattern: string) => `Scope: all runs, names starting with ${pattern}`,
+        scopeRun: (pattern: string) => `Scope: this run only, names starting with ${pattern}`,
+        copyAll: "Copy all",
+        copyAllLabel: "Copy all FetchXML queries",
+        helpTitle: "How to run this in Dynamics 365",
+        help: [
+            "Open Settings > Data Management > Bulk Record Deletion and choose New.",
+            "In the query step pick the table and add the condition shown below: the column “begins with” the prefix. Advanced Find or a FetchXML tool accepts the FetchXML itself.",
+            "Check the matching records in the result list before you start the job.",
+            "Create one job per table, in the order listed: records that point to others go first. The tool itself never deletes anything.",
+        ],
         scopeLabel: "Which records",
         lastRun: (id: string) => `Last run ${id}`,
         allRuns: "All runs",

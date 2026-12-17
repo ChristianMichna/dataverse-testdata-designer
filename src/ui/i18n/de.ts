@@ -1,12 +1,19 @@
 import type { Messages } from "./en";
-import { MAX_RECORDS_PER_CARD } from "../../core/plan";
+import { MAX_RECORDS_PER_CARD, RUN_PREFIX_START } from "../../core/plan";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
+
+/** "Datensatz" or "Datensätze": the one wording of the noun, used wherever the UI counts records. */
+const recordNoun = (n: number) => plural(n, "Datensatz", "Datensätze");
+
+/** "A", "A und B", "A, B und C". */
+const listOf = (items: readonly string[]) => new Intl.ListFormat("de", { type: "conjunction" }).format(items);
 
 export const de: Messages = {
     languageCode: 1031,
     languageName: "Deutsch",
     notConnected: "Nicht verbunden",
+    recordNoun,
     settings: {
         open: "Einstellungen",
         title: "Einstellungen",
@@ -17,9 +24,9 @@ export const de: Messages = {
         dark: "Dunkel",
         close: "Schließen",
     },
-    defaults: { collection: "Neue Collection", scenario: "Szenario 1", copyOf: (name: string) => `${name} (Kopie)` },
+    defaults: { collection: "Neue Sammlung", scenario: "Szenario 1", copyOf: (name: string) => `${name} (Kopie)` },
 
-    fileDialogs: { collectionType: "Testdata-Collection", importTitle: "Collection importieren" },
+    fileDialogs: { collectionType: "Testdata-Sammlung", importTitle: "Sammlung importieren" },
     explorer: {
         label: "Tabellen-Explorer",
         heading: "Tabellen",
@@ -33,6 +40,7 @@ export const de: Messages = {
         listLabel: "Tabellen",
         addToCanvas: (table) => `${table} zur Fläche hinzufügen`,
         addTitle: "Zur Fläche hinzufügen",
+        listHint: "Die Pfeiltasten wechseln zwischen den Tabellen. Eingabe oder + legt die Tabelle auf die Fläche, die Leertaste zeigt ihre Spalten.",
         noMatch: (query) => `Keine Tabelle passt zu „${query}“.`,
         solutionLabel: "Lösung",
         allSolutions: "Alle Lösungen",
@@ -45,21 +53,76 @@ export const de: Messages = {
     canvas: {
         label: "Plan",
         empty: "Zieh eine Tabelle aus der Liste hierher oder nutze „+“ neben ihrem Namen.",
+        fitView: "Ansicht einpassen",
+        fitViewTitle: "Alle Karten anzeigen",
+    },
+    undo: {
+        undo: "Rückgängig",
+        redo: "Wiederholen",
+        restore: "Wiederherstellen",
+        undoTitle: "Rückgängig (Strg+Z)",
+        redoTitle: "Wiederholen (Strg+Umschalt+Z)",
+        removed: (n) => (n === 1 ? "Karte entfernt" : `${n} Karten entfernt`),
     },
     card: {
         label: (name) => `Karte ${name}`,
         remove: "Karte entfernen",
-        nameRow: "Name",
+        nameRow: "Bezeichnung",
         nameLabel: "Name der Karte",
         count: "Anzahl",
-        countPer: (parent) => `Anzahl je ${parent}`,
+        countTotal: recordNoun,
+        countTitle: "Wie viele Datensätze diese Karte anlegt.",
+        countLimit: (min, max) => `${min} bis ${max.toLocaleString("de-DE")}`,
+        countClamped: (entered, used) => `„${entered}“ liegt außerhalb des Limits, übernommen wurde ${used.toLocaleString("de-DE")}.`,
+        countPer: (parents) => `je ${parents.join(" × ")}`,
+        countPerTitle: (parents) =>
+            parents.length === 1
+                ? `Legt Datensätze für jeden Datensatz von ${parents[0] ?? ""} an.`
+                : `Legt Datensätze für jede Kombination aus ${listOf(parents)} an.`,
+        nameTitle: "Nur der Name dieser Karte auf der Fläche. Er wird nicht nach Dataverse geschrieben.",
+        statusTitle: "Der Status, in dem die Datensätze nach dem Anlegen landen.",
+        columnsHeading: "Verweise und Felder jedes Datensatzes",
         status: "Status",
         statusDefault: "Standard",
         lookupsFailed: "Verweise konnten nicht geladen werden.",
         lookupsLabel: "Verweise",
+        requiredTag: "Pflicht",
         unknownLookup: "unbekannt",
         unknownLookupTitle: "Diese Spalte gibt es in dieser Umgebung nicht.",
-        perParent: "je",
+        chipEach: "je",
+        chipEachTitle: "Legt Datensätze für jeden Datensatz der Karte an, auf die dieser Verweis zeigt.",
+        chipSpread: "verteilt",
+        chipSpreadTitle: "Ändert die Anzahl nicht: die Datensätze der Karte, auf die dieser Verweis zeigt, werden der Reihe nach vergeben.",
+        forEachLabel: "Angelegt für jeden",
+        forEachHint:
+            "Hake die Verweise an, für deren Datensätze diese Karte je Datensatz anlegt. Die übrigen verteilen ihre Datensätze der Reihe nach auf die Datensätze dieser Karte.",
+        forEachOption: (parent, lookup) => `${parent} · ${lookup}`,
+        forEachIf: (total, truncated) =>
+            truncated ? `→ mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de-DE")} Datensätze` : `→ ${total.toLocaleString("de-DE")} ${recordNoun(total)}`,
+        forEachResultLabel: "Ergebnis",
+        forEachResultNone: (total) => `Nichts ist angehakt: feste Anzahl von ${total.toLocaleString("de-DE")} ${recordNoun(total)}.`,
+        forEachResult: (parents, count, combinations, total, matching, truncated) => {
+            const sum = parents.map((p) => `${p.label} (${p.total.toLocaleString("de-DE")})`).join(" × ");
+            const n = (v: number) => v.toLocaleString("de-DE");
+            // Die Zahl ist nur eine Untergrenze: das Tool hört auf zu zählen, sobald die Karte über dem Limit liegt.
+            if (truncated) return `${sum}${matching ? ", nur passende" : ""}: mehr als ${n(MAX_RECORDS_PER_CARD)} Datensätze`;
+            return matching
+                ? `${sum}, nur passende: ${n(combinations)} ${plural(combinations, "Kombination", "Kombinationen")} × ${n(count)} = ${n(total)} ${recordNoun(total)}`
+                : `${sum} × ${n(count)} = ${n(total)} ${recordNoun(total)}`;
+        },
+        forEachShared: (cards) => `Es werden nur Kombinationen angelegt, deren Datensätze zum selben Datensatz von ${listOf(cards)} gehören.`,
+        helpEach: (count, parent, combined) =>
+            combined
+                ? `Legt ${count} ${recordNoun(count)} für jeden Datensatz von ${parent} an, in jeder Kombination mit den anderen „je“-Verweisen.`
+                : `Legt ${count} ${recordNoun(count)} für jeden Datensatz von ${parent} an.`,
+        helpSpread: (parent, total) => `Die Datensätze nutzen die ${total.toLocaleString("de-DE")} ${recordNoun(total)} von ${parent} der Reihe nach.`,
+        legendLabel: "Verweislinien",
+        legendEach: "Je",
+        legendEachText: "jeder Datensatz der Elternkarte bekommt eigene Kinder.",
+        legendSpread: "Verteilt",
+        legendSpreadText: "die Kinder nutzen die Datensätze der Elternkarte der Reihe nach.",
+        edgeEach: (count) => (count === null ? "je" : `je ×${count}`),
+        edgeSpread: "verteilt",
         unlink: (lookup) => `Verweis ${lookup} lösen`,
         unlinkTitle: "Verweis lösen",
         addLookup: "Verweis hinzufügen",
@@ -67,6 +130,9 @@ export const de: Messages = {
         pickTarget: (lookup) => `Ziel von ${lookup}`,
         pickTargetPlaceholder: "Karte …",
         needCard: (tables) => `Erst Karte hinzufügen: ${tables}`,
+        portIn: (card) => `Verweisziel von ${card}`,
+        portOut: (card) => `Verweisanfang von ${card}`,
+        portLookup: (lookup) => `Anschluss des Verweises ${lookup}`,
         dropPortTitle: "Karte hier ablegen, um den Verweis zu belegen",
         dragPortTitle: "Auf eine Verweiszeile ziehen, um sie zu belegen",
         fieldsLabel: "Felder der Karte",
@@ -74,43 +140,79 @@ export const de: Messages = {
         addFieldPlaceholder: "Feld hinzufügen …",
         removeField: (column) => `Feld ${column} entfernen`,
         removeFieldTitle: "Feld entfernen",
+        lookupOpen: "nicht verknüpft",
+        existingToggle: "Vorhandenen Datensatz verwenden",
+        existingTitle:
+            "Die Karte steht für einen Datensatz, den es in der Umgebung schon gibt, zum Beispiel eine Preisliste oder eine Währung. Dafür wird nichts angelegt, und das Aufräumen lässt ihn in Ruhe.",
+        existingBadge: "vorhanden",
+        existingColumn: "Suchen nach",
+        existingColumnPlaceholder: "Spalte …",
+        existingValue: "Wert",
+        existingNotChosen: "noch nicht gewählt",
+        existingFirst: "Es wird der erste passende Datensatz verwendet.",
+        statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {
-        nameLabel: "Name der Collection",
+        nameLabel: "Name der Sammlung",
         size: (cards, links, records) =>
-            `${cards} ${plural(cards, "Karte", "Karten")} · ${links} ${plural(links, "Verweis", "Verweise")} · ${records} ${plural(records, "Datensatz", "Datensätze")}`,
+            `${cards} ${plural(cards, "Karte", "Karten")} · ${links} ${plural(links, "Verweis", "Verweise")} · ${records} ${recordNoun(records)}`,
         import: "Importieren",
         export: "Exportieren",
+        dataLocaleLabel: "Sprache der erzeugten Werte",
+        dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
+        scaleLabel: "Faktor für die Anzahl der Datensätze",
         save: "Speichern",
         unsaved: "Ungespeicherte Änderungen",
+        warning: "Warnung",
+        manyRecordsTitle: (records, limit) =>
+            `Dieser Plan legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}. Siehe Probleme.`,
+        saveAndImport: "Speichern und importieren",
         importTitle: "Plan ersetzen?",
         importBody: "Der Plan auf der Fläche hat ungespeicherte Änderungen. Das Importieren einer Datei ersetzt ihn.",
         importDiscard: "Verwerfen und importieren",
     },
-    layout: { explorerEdge: "Breite des Tabellen-Explorers", dockEdge: "Höhe des unteren Bereichs" },
+    layout: {
+        explorerEdge: "Breite des Tabellen-Explorers",
+        dockEdge: "Höhe des unteren Bereichs",
+        hideExplorer: "Tabellen ausblenden (Strg+B)",
+        showExplorer: "Tabellen einblenden (Strg+B)",
+        hideDock: "Unteren Bereich ausblenden (Strg+J)",
+        showDock: "Unteren Bereich einblenden (Strg+J)",
+        inspectorEdge: "Breite des Inspectors",
+        hideInspector: "Inspector ausblenden (Strg+Alt+B)",
+        showInspector: "Inspector einblenden (Strg+Alt+B)",
+    },
+    inspector: {
+        label: "Inspector",
+        empty: "Wähle eine Karte auf der Fläche, um hier Anzahl, Status, Verweise und Felder zu bearbeiten.",
+        several: (shown: string, count: number) => `${count} Karten sind ausgewählt. Angezeigt wird ${shown}.`,
+        lookups: "Verweise",
+        noLookups: "Diese Tabelle hat keine Verweise.",
+        fields: "Felder",
+    },
     dock: {
         label: "Dock",
         tabsLabel: "Dock-Reiter",
         tabs: {
-            fields: "Felder",
+            columns: "Spalten",
             problems: "Probleme",
             preview: "Datenvorschau",
             run: "Lauf",
             runLog: "Letzte Läufe",
             cleanup: "Aufräumen",
-            library: "Collections",
+            library: "Sammlungen",
         },
     },
-    fields: {
-        pickTable: "Wähle links eine Tabelle, um ihre Felder zu sehen.",
-        loading: "Felder werden geladen …",
-        loadFailed: "Die Felder konnten nicht geladen werden.",
+    columns: {
+        pickTable: "Wähle links eine Tabelle, um ihre Spalten zu sehen.",
+        loading: "Spalten werden geladen …",
+        loadFailed: "Die Spalten konnten nicht geladen werden.",
         reload: "Erneut laden",
         searchLabel: "Spalte suchen",
         filterAll: "Alle",
         filterRequired: "Pflicht",
         filterLookups: "Lookups",
-        tableLabel: (table) => `Felder von ${table}`,
+        tableLabel: (table) => `Spalten von ${table}`,
         columnHeader: "Spalte",
         displayNameHeader: "Anzeigename",
         typeHeader: "Typ",
@@ -123,6 +225,14 @@ export const de: Messages = {
         viaLookup: "über Verweis",
         onCard: "an der Karte",
         valueFor: (column) => `Wert für ${column}`,
+        dateHint:
+            "Datum als JJJJ-MM-TT oder relativ zum Lauf in UTC: today, today+14d, today-3m, today+1y, now+2h. range(today-30d, today) wählt ein zufälliges Datum zwischen zwei Daten, a | b eines von mehreren. Ein Datumsfeld erscheint, sobald der Wert ein Kalenderdatum ist.",
+        textHint:
+            "{n} ist die Nummer des Datensatzes, {verweis.spalte} ein Wert des übergeordneten Datensatzes (z. B. {customerid.name}). a | b*3 | c wählt eines von mehreren, ein Wert mit *3 dreimal so oft. faker(city) wählt eine Art Fake-Text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence.",
+        numberHint:
+            "Eine Zahl mit Dezimalpunkt. seq(100, 5) zählt 100, 105, 110 …, range(10, 99) wählt eine zufällige Zahl, 5 | 10*4 eines von mehreren, ein Wert mit *4 viermal so oft.",
+        choicesHint: (options) => `Optionen, getrennt durch ;: ${options}. Eine nicht genannte Option bleibt abgewählt.`,
+        several: (list) => `Eines von: ${list}`,
         automatic: "automatisch",
         empty: "leer",
     },
@@ -147,6 +257,7 @@ export const de: Messages = {
         decimals: (places) => `${places} Nachkommastellen`,
     },
     preview: {
+        existing: "Diese Karte verwendet einen vorhandenen Datensatz, daher gibt es nichts zur Vorschau.",
         pickCard: "Wähle eine Karte, um ihre Datensätze zu sehen.",
         runId: (id) => `Lauf-ID ${id}`,
         reroll: "Neu würfeln",
@@ -156,6 +267,11 @@ export const de: Messages = {
     problems: {
         none: "Keine Probleme. Der Plan kann laufen.",
         label: "Probleme",
+        warningTag: "Warnung",
+        warnings: {
+            "many-records": (records, limit) =>
+                `Dieser Plan legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}. Der Lauf dauert eine Weile: prüfe die Anzahlen und die „je“-Verweise. Er kann trotzdem starten.`,
+        },
         issues: {
             "metadata-failed": () => "Die Metadaten der Tabelle konnten nicht geladen werden.",
             "unknown-column": (c) => `Die Spalte „${c}“ gibt es in dieser Umgebung nicht.`,
@@ -167,9 +283,12 @@ export const de: Messages = {
             "lookup-target": (c) => `Der Verweis „${c}“ kann in dieser Umgebung nicht auf diese Tabelle zeigen.`,
             "required-lookup": (c) => `Der Pflicht-Verweis „${c}“ ist nicht belegt.`,
             "no-prefix-column": () => "Die Tabelle hat keine beschreibbare Textspalte für das Lauf-Präfix.",
-            "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix TDG-…- aufzunehmen.`,
+            "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix ${RUN_PREFIX_START}…- aufzunehmen.`,
+            "existing-incomplete": () => "Wähle Spalte und Wert, mit denen der vorhandene Datensatz gefunden wird.",
+            "bad-reference": (c) =>
+                `„${c}“ nutzt einen Wert eines übergeordneten Datensatzes, den es nicht gibt: Der Verweis muss an dieser Karte gebunden sein und der übergeordnete Datensatz muss diese Spalte füllen.`,
             "too-many-records": () =>
-                `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl: Anzahlen multiplizieren sich entlang der Lookups.`,
+                `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl oder den Faktor: Anzahlen multiplizieren sich entlang der Lookups.`,
         },
     },
     planProblems: {
@@ -180,26 +299,46 @@ export const de: Messages = {
         "self-reference": "Eine Karte kann nicht auf sich selbst verweisen.",
         cycle: "Diese Verbindung würde einen Kreis bilden. Eltern werden vor ihren Kindern angelegt.",
         "no-free-lookup": "Diese Karte hat keinen freien Verweis auf diese Tabelle.",
+        "not-bound": "Dieser Verweis ist mit keiner Karte verknüpft.",
         "not-editable": "Diese Spalte bekommt keinen festen Wert.",
         "invalid-value": "Der Wert passt nicht zu dieser Spalte.",
         "invalid-status": "Dieser Statusgrund gehört nicht zu diesem Status.",
+        "existing-record": "Eine Karte für einen vorhandenen Datensatz hat keine eigenen Werte, keinen Status und keine Verweise.",
+        "not-existing-record": "Diese Karte steht nicht für einen vorhandenen Datensatz.",
+        "has-lookups": "Löse zuerst die Verweise dieser Karte: ein vorhandener Datensatz behält seine Verweise.",
         "invalid-json": "Die Datei ist kein gültiges JSON.",
-        "wrong-format": "Die Datei ist keine Testdata-Collection.",
-        "unsupported-version": "Diese Collection stammt aus einer neueren Version des Tools.",
-        "invalid-content": "Die Collection ist beschädigt und wurde nicht geladen.",
+        "wrong-format": "Die Datei ist keine Testdata-Sammlung.",
+        "unsupported-version": "Diese Sammlung stammt aus einer neueren Version des Tools.",
+        "invalid-content": "Die Sammlung ist beschädigt und wurde nicht geladen.",
         "save-failed": "Die Datei konnte nicht gespeichert werden.",
         "open-failed": "Die Datei konnte nicht geöffnet werden.",
     },
     run: {
         start: "Lauf starten",
+        existing: "vorhanden",
+        blocked: {
+            noCards: "Noch keine Karten.",
+            notConnected: "Nicht verbunden.",
+            loading: "Metadaten werden geladen …",
+            problems: (n) => `${n} ${plural(n, "Problem", "Probleme")}: Probleme öffnen`,
+            running: "Ein Lauf ist im Gange.",
+        },
+        prefixLabel: "Lauf-Präfix",
+        prefixHint: "Jeder Datensatzname beginnt damit; das Aufräumen findet die Datensätze darüber.",
+        copyPrefix: "Lauf-Präfix kopieren",
+        prefixCopied: "Kopiert",
+        prefixCopyFailed: "Kopieren fehlgeschlagen",
         confirmTitle: "Datensätze anlegen?",
-        confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${plural(total, "Datensatz", "Datensätze")} angelegt.`],
+        confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${recordNoun(total)} angelegt.`],
+        manyRecords: (records, limit) => `Dieser Lauf legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}.`,
         more: (n) => `… und ${n} weitere`,
         cancel: "Abbrechen",
         create: "Anlegen",
         idle: "Noch kein Lauf. „Lauf starten“ legt die Datensätze der Vorschau an.",
         phases: { running: "Läuft", failed: "Fehlgeschlagen", aborted: "Abgebrochen", done: "Fertig" },
         progress: (created, total) => `${created} von ${total} angelegt`,
+        progressLabel: "Fortschritt des Laufs",
+        cleanUpRun: "Diesen Lauf aufräumen",
         abort: "Lauf abbrechen",
         interrupted: (reason) => `Der Lauf wurde unterbrochen: ${reason}`,
         failuresLabel: "Fehler",
@@ -227,13 +366,13 @@ export const de: Messages = {
         saveFailed: (reason) => `Das Laufprotokoll konnte nicht gespeichert werden und ist nach einem Neustart weg: ${reason}`,
     },
     library: {
-        empty: "Noch keine Collection gespeichert.",
-        emptyHint: "Speichere den Plan mit Speichern (Strg+S). Er bleibt hier erhalten, auch wenn du das Tool schließt.",
-        searchLabel: "Collections durchsuchen",
-        noMatch: "Keine Collection passt zur Suche.",
-        listLabel: "Gespeicherte Collections",
+        empty: "Noch keine Sammlung gespeichert.",
+        emptyHint: "Speichere den Plan auf der Fläche mit Speichern (Strg+S) als Sammlung. Sie bleibt hier erhalten, auch wenn du das Tool schließt.",
+        searchLabel: "Sammlungen durchsuchen",
+        noMatch: "Keine Sammlung passt zur Suche.",
+        listLabel: "Gespeicherte Sammlungen",
         saveAsNew: "Als neue speichern",
-        newCollection: "Neue Collection",
+        newCollection: "Neue Sammlung",
         savedAt: (at) => `Gespeichert ${at.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}`,
         scenarios: (n) => `${n} Szenarien, das erste wird gezeigt`,
         current: "Auf der Fläche",
@@ -247,14 +386,16 @@ export const de: Messages = {
         discardWarning: "Ungespeicherte Änderungen gehen verloren.",
         discardAndStartNew: "Verwerfen und neu beginnen",
         discardAndOpen: "Verwerfen und öffnen",
+        saveAndStartNew: "Speichern und neu beginnen",
+        saveAndOpen: "Speichern und öffnen",
         damaged: (n) =>
             `${n} ${plural(n, "gespeicherter Eintrag konnte", "gespeicherte Einträge konnten")} nicht gelesen werden. ${plural(n, "Er bleibt", "Sie bleiben")} unverändert in der Bibliothek.`,
         problems: {
-            "load-failed": (detail) => `Die gespeicherten Collections konnten nicht gelesen werden, es wurde nichts geändert${detail ? `: ${detail}` : "."}`,
+            "load-failed": (detail) => `Die gespeicherten Sammlungen konnten nicht gelesen werden, es wurde nichts geändert${detail ? `: ${detail}` : "."}`,
             "save-failed": (detail) => `Speichern in der Bibliothek ist fehlgeschlagen${detail ? `: ${detail}` : "."}`,
-            "library-full": () => "Die Bibliothek ist voll. Lösche eine Collection, um eine neue zu speichern.",
-            "not-found": () => "Diese Collection ist nicht mehr in der Bibliothek.",
-            "export-failed": (detail) => `Die Collection konnte nicht exportiert werden${detail ? `: ${detail}` : "."}`,
+            "library-full": () => "Die Bibliothek ist voll. Lösche eine Sammlung, um eine neue zu speichern.",
+            "not-found": () => "Diese Sammlung ist nicht mehr in der Bibliothek.",
+            "export-failed": (detail) => `Die Sammlung konnte nicht exportiert werden${detail ? `: ${detail}` : "."}`,
         },
     },
     agent: {
@@ -269,6 +410,17 @@ export const de: Messages = {
     cleanup: {
         noCards: "Noch keine Karten auf der Fläche.",
         intro: "Ein Massenlöschauftrag je Tabelle, in dieser Reihenfolge.",
+        scopeAll: (pattern) => `Umfang: alle Läufe, Namen beginnen mit ${pattern}`,
+        scopeRun: (pattern) => `Umfang: nur dieser Lauf, Namen beginnen mit ${pattern}`,
+        copyAll: "Alle kopieren",
+        copyAllLabel: "Alle FetchXML-Abfragen kopieren",
+        helpTitle: "So führst du das in Dynamics 365 aus",
+        help: [
+            "Öffne Einstellungen > Datenverwaltung > Massenlöschung von Datensätzen und wähle Neu.",
+            "Wähle im Abfrageschritt die Tabelle und füge die unten gezeigte Bedingung hinzu: die Spalte „beginnt mit“ dem Präfix. Die erweiterte Suche oder ein FetchXML-Werkzeug nimmt das FetchXML direkt an.",
+            "Prüfe die gefundenen Datensätze in der Ergebnisliste, bevor du den Auftrag startest.",
+            "Lege je Tabelle einen Auftrag an, in der gezeigten Reihenfolge: Datensätze, die auf andere zeigen, zuerst. Das Tool selbst löscht nichts.",
+        ],
         scopeLabel: "Welche Datensätze",
         lastRun: (id) => `Letzter Lauf ${id}`,
         allRuns: "Alle Läufe",

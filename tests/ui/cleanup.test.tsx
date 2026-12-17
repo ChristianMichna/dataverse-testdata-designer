@@ -12,6 +12,7 @@ import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { bindLookup } from "../support/lookups";
 import { memoryFiles } from "../support/memoryFiles";
+import { editCard } from "../support/inspector";
 
 async function setup() {
     const user = userEvent.setup();
@@ -43,21 +44,45 @@ describe("cleanup tab", () => {
     });
 
     it("lists the tables in delete order with a query for every run before the first run", async () => {
-        const { user, add, card, openCleanup, steps } = await setup();
+        const { user, add, openCleanup, steps } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
-        await bindLookup(user, await card("Anfrage"), "Kunde", "Kontakt");
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kontakt");
         await openCleanup();
 
         expect(steps().map((li) => within(li).getByRole("heading").textContent)).toEqual(["1. Anfrage", "2. Kontakt"]);
         expect(steps()[1]?.textContent).toContain('value="TDG-%"');
     });
 
-    it("narrows the queries to the last run and copies one", async () => {
-        const { user, copied, add, card, openCleanup, steps } = await setup();
+    it("says its scope before the first run and shows the steps for D365", async () => {
+        const { add, openCleanup } = await setup();
         await add("Kontakt");
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await openCleanup();
+
+        expect(screen.getByText("Umfang: alle Läufe, Namen beginnen mit TDG-%")).toBeTruthy();
+        const help = screen.getByText("So führst du das in Dynamics 365 aus");
+        expect(within(help.closest("details") as HTMLElement).getAllByRole("listitem")).toHaveLength(4);
+    });
+
+    it("copies every query at once, in delete order", async () => {
+        const { user, copied, add, openCleanup } = await setup();
+        await add("Kontakt");
+        await add("Anfrage");
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kontakt");
+        await openCleanup();
+        await user.click(screen.getByRole("button", { name: "Alle FetchXML-Abfragen kopieren" }));
+
+        expect(copied).toHaveLength(1);
+        expect(copied[0]).toMatch(/^<!-- 1\. new_anfrage -->\n<fetch>[\s\S]*<!-- 2\. contact -->\n<fetch>/);
+        expect(screen.getByRole("button", { name: "Alle FetchXML-Abfragen kopieren" }).textContent).toBe("Kopiert");
+    });
+
+    it("narrows the queries to the last run and copies one", async () => {
+        const { user, copied, add, openCleanup, steps } = await setup();
+        await add("Kontakt");
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
         await user.click(screen.getByRole("button", { name: "Anlegen" }));
         await screen.findByText("1 von 1 angelegt");
@@ -65,6 +90,7 @@ describe("cleanup tab", () => {
         await openCleanup();
 
         expect(screen.getByRole("radio", { name: `Letzter Lauf ${runId}` })).toHaveProperty("checked", true);
+        expect(screen.getByText(`Umfang: nur dieser Lauf, Namen beginnen mit TDG-${runId}-%`)).toBeTruthy();
         await user.click(within(steps()[0] as HTMLElement).getByRole("button", { name: "FetchXML für Kontakt kopieren" }));
         expect(copied).toEqual([expect.stringContaining(`value="TDG-${runId}-%"`)]);
         await user.click(screen.getByRole("radio", { name: "Alle Läufe" }));
@@ -75,7 +101,7 @@ describe("cleanup tab", () => {
     it("keeps the queries of the last run when the plan changes afterwards", async () => {
         const { user, add, card, openCleanup, steps } = await setup();
         await add("Kontakt");
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
         await user.click(screen.getByRole("button", { name: "Anlegen" }));
         await screen.findByText("1 von 1 angelegt");

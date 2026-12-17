@@ -20,6 +20,8 @@ export interface RawEnvironment {
     solutions?: Raw[] | undefined;
     /** Rows of the solutioncomponent table (componenttype 1 is a table). */
     solutionComponents?: Raw[] | undefined;
+    /** Rows that already exist in tables of the environment, by table logical name; the writer starts with them too. */
+    records?: Record<string, Raw[]> | undefined;
 }
 
 const tables = [
@@ -29,6 +31,13 @@ const tables = [
     entityDefinition({ logicalName: "lead", displayName: "Lead", entitySetName: "leads", primaryName: "fullname", objectTypeCode: 4 }),
     entityDefinition({ logicalName: "systemuser", displayName: "Benutzer", entitySetName: "systemusers", primaryName: "fullname", objectTypeCode: 8 }),
     entityDefinition({ logicalName: "team", displayName: "Team", entitySetName: "teams", objectTypeCode: 9 }),
+    entityDefinition({
+        logicalName: "transactioncurrency",
+        displayName: "Währung",
+        entitySetName: "transactioncurrencies",
+        primaryName: "currencyname",
+        objectTypeCode: 9105,
+    }),
     entityDefinition({ logicalName: "incident", displayName: "Fall", entitySetName: "incidents", primaryName: "title", objectTypeCode: 112 }),
     entityDefinition({ logicalName: "product", displayName: "Produkt", entitySetName: "products", objectTypeCode: 1024 }),
     entityDefinition({ logicalName: "pricelevel", displayName: "Price List", entitySetName: "pricelevels", labelInOtherLanguage: true, objectTypeCode: 1022 }),
@@ -95,6 +104,7 @@ const attributes: Record<string, Raw[]> = {
         A.text("websiteurl", "Website", 200, { format: "Url" }),
         A.integer("numberofemployees", "Mitarbeiter", 0, 1000000000),
         A.money("revenue", "Jahresumsatz"),
+        A.lookup("transactioncurrencyid", "Währung", ["transactioncurrency"]),
         A.globalChoice("industrycode", "Branche", [
             [1, "Buchhaltung"],
             [2, "Landwirtschaft"],
@@ -234,6 +244,11 @@ const attributes: Record<string, Raw[]> = {
     ],
     systemuser: [...minimal("systemuserid", null, "Benutzer"), A.text("fullname", "Vollständiger Name", 200, { primaryName: true, create: false })],
     team: minimal("teamid", "name", "Team"),
+    transactioncurrency: [
+        A.id("transactioncurrencyid", "Währung"),
+        A.text("currencyname", "Währungsname", 100, { primaryName: true, required: "ApplicationRequired" }),
+        A.text("isocurrencycode", "ISO-Code", 5, { required: "ApplicationRequired" }),
+    ],
     opportunity: [
         ...minimal("opportunityid", "name", "Verkaufschance"),
         A.customer("customerid", "Potenzieller Kunde"),
@@ -361,6 +376,15 @@ const relationships: Raw[] = [
         referencedNav: "account_parent_account",
     }),
     ownerRel("account", "accounts"),
+    rel({
+        schemaName: "transactioncurrency_account",
+        referencingEntity: "account",
+        referencingAttribute: "transactioncurrencyid",
+        referencedEntity: "transactioncurrency",
+        referencedAttribute: "transactioncurrencyid",
+        referencingNav: "transactioncurrencyid",
+        referencedNav: "transactioncurrency_account",
+    }),
     ...customerRels("contact", "contacts", "parentcustomerid"),
     ownerRel("contact", "contacts"),
     // Custom lookups: the navigation property follows the lookup's SchemaName, not its logical name.
@@ -490,4 +514,13 @@ export const demoEnvironment: RawEnvironment = {
     relationships,
     solutions,
     solutionComponents,
+    records: {
+        systemuser: [{ systemuserid: "00000000-0000-4000-8000-0000000000b1", fullname: "Anna Admin" }],
+        team: [{ teamid: "00000000-0000-4000-8000-0000000000c1", name: "Vertrieb" }],
+        transactioncurrency: [{ transactioncurrencyid: "00000000-0000-4000-8000-0000000000d1", currencyname: "Euro", isocurrencycode: "EUR" }],
+        pricelevel: [
+            { pricelevelid: "00000000-0000-4000-8000-0000000000a1", name: "Standardpreisliste" },
+            { pricelevelid: "00000000-0000-4000-8000-0000000000a2", name: "O'Brien's Preise" },
+        ],
+    },
 };

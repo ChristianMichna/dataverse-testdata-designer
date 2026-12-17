@@ -26,8 +26,9 @@ const LOOKUP_ROW_HEIGHT = 40;
 const FIELD_ROW_HEIGHT = 32;
 const CARD_GAP = 40;
 
-/** A plain value means a fixed value, `{ pattern }` a pattern; the full form `{ kind, … }` stays as it is. */
+/** A plain value means a fixed value, a list one of several values (`[{ value, weight }]` or plain values), `{ pattern }` a pattern; the full form `{ kind, … }` stays as it is. */
 function completeField(value: unknown): unknown {
+    if (Array.isArray(value)) return { kind: "list", items: value.map((item: unknown) => (isObject(item) ? item : { value: item })) };
     if (isObject(value)) return "kind" in value || typeof value.pattern !== "string" ? value : { kind: "pattern", pattern: value.pattern };
     return { kind: "fixed", value };
 }
@@ -55,34 +56,50 @@ function completeNodes(nodes: readonly unknown[]): { nodes: unknown[]; placed: S
     return { nodes: completed, placed };
 }
 
-/** The first lookup of a card says how many records per parent, further ones hand records out, as on the canvas. */
+/**
+ * The first lookup of a card (to a card that creates records) says how many records per parent, further ones hand records out,
+ * as on the canvas. An edge can say `mode: "perParent"` itself, on several edges of a card: every combination is created.
+ */
 function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
     if (edges === undefined) return [];
     if (!Array.isArray(edges)) return edges;
     const tableOf = new Map(nodes.filter(isObject).map((n) => [n.id, n.table]));
     const perParent = new Set<unknown>();
+    const existing = new Set(nodes.filter(isObject).flatMap((n) => (n.existing === undefined ? [] : [n.id])));
     return edges.map((edge: unknown, index) => {
         if (!isObject(edge)) return edge;
-        const mode = edge.mode ?? (perParent.has(edge.from) ? "assign" : "perParent");
-        if (mode === "perParent") perParent.add(edge.from);
+        const mode = edge.mode ?? (existing.has(edge.to) || perParent.has(edge.from) ? "assign" : "perParent");
+        if (mode === "perParent" && !existing.has(edge.to)) perParent.add(edge.from);
         // An edge to a missing card gets a stand-in table, so the reader reports the missing card.
         const targetTable = edge.targetTable ?? tableOf.get(edge.to) ?? String(edge.to);
         return { ...edge, id: edge.id ?? `e${String(index + 1)}`, targetTable, mode };
     });
 }
 
-/** Cards without a position go to the column of their plan level, so parents stand left of their children; a column stacks its cards without overlap. */
+/**
+ * Cards without a position go to the column of their plan level, so parents stand left of their children; a column stacks its
+ * cards without overlap. Cards for existing records stand in a first column of their own, and the levels move one column right.
+ */
 function layOut(scenario: Scenario, placed: ReadonlySet<string>): Scenario {
     const lookupRows = (nodeId: string) => scenario.edges.filter((edge) => edge.from === nodeId).length;
     const fieldRows = (nodeId: string) => Object.keys(scenario.nodes.find((n) => n.id === nodeId)?.fields ?? {}).length;
     const positions = new Map<string, { x: number; y: number }>();
-    buildPlan(scenario).forEach((level, column) => {
+    const stack = (nodeIds: readonly string[], column: number) => {
         let y = CANVAS_MARGIN;
-        for (const step of level) {
-            positions.set(step.nodeId, { x: CANVAS_MARGIN + column * COLUMN_SPACING, y });
-            y += CARD_HEIGHT + lookupRows(step.nodeId) * LOOKUP_ROW_HEIGHT + fieldRows(step.nodeId) * FIELD_ROW_HEIGHT + CARD_GAP;
+        for (const nodeId of nodeIds) {
+            positions.set(nodeId, { x: CANVAS_MARGIN + column * COLUMN_SPACING, y });
+            y += CARD_HEIGHT + lookupRows(nodeId) * LOOKUP_ROW_HEIGHT + fieldRows(nodeId) * FIELD_ROW_HEIGHT + CARD_GAP;
         }
-    });
+    };
+    const existing = scenario.nodes.filter((n) => n.existing).map((n) => n.id);
+    const shift = existing.length > 0 ? 1 : 0;
+    stack(existing, 0);
+    buildPlan(scenario).forEach((level, column) =>
+        stack(
+            level.map((step) => step.nodeId),
+            column + shift,
+        ),
+    );
     const nodes = scenario.nodes.map((node) => {
         const position = positions.get(node.id);
         return placed.has(node.id) || !position ? node : { ...node, position };
@@ -105,7 +122,17 @@ export function readAgentPlan(input: unknown): AgentPlanResult {
               format: "tdg-collection",
               version: 1,
               name: typeof input.name === "string" && input.name.trim() ? input.name : DEFAULT_NAME,
-              scenarios: [{ id: "s1", name: DEFAULT_NAME, nodes, edges: completeEdges(input.edges, Array.isArray(nodes) ? nodes : []) }],
+              scenarios: [
+                  {
+                      id: "s1",
+                      name: DEFAULT_NAME,
+                      nodes,
+                      edges: completeEdges(input.edges, Array.isArray(nodes) ? nodes : []),
+                      // Checked by parseCollection: a language or factor the tool does not know is an error, not ignored.
+                      locale: input.locale,
+                      scale: input.scale,
+                  },
+              ],
           };
     const parsed = parseCollection(JSON.stringify(document));
     if (!parsed.ok) return { ok: false, error: parsed.detail.replace("collection.scenarios[0]", "plan") };

@@ -4,8 +4,22 @@
  * it finds: a code for the user and a technical detail with the path in the file.
  */
 import { isLogicalName } from "../metadata";
-import { brokenPlanRule, MAX_COUNT, MIN_COUNT } from "./commands";
-import type { Collection, FieldSetting, PlanEdge, PlanNode, Scenario, TargetStatus } from "./model";
+import { brokenPlanRule, MAX_COUNT, MAX_SCALE, MIN_COUNT } from "./commands";
+import {
+    DATA_LOCALES,
+    DEFAULT_LOCALE,
+    FAKER_CATEGORIES,
+    isFakerCategory,
+    type Collection,
+    type ExistingRecord,
+    type FieldSetting,
+    type FixedValue,
+    type ListItem,
+    type PlanEdge,
+    type PlanNode,
+    type Scenario,
+    type TargetStatus,
+} from "./model";
 
 export function createCollection(name: string, scenarios: Scenario[]): Collection {
     return { format: "tdg-collection", version: 1, name, scenarios };
@@ -70,16 +84,50 @@ function whole(record: Json, key: string, path: string): number {
     return value;
 }
 
+const isFixed = (value: unknown): value is FixedValue =>
+    typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
+
+function readItem(value: unknown, path: string): ListItem {
+    const item = object(value, path);
+    if (!isFixed(item.value)) throw new ShapeError(`${path}.value must be a text, number or true/false`);
+    // A weight is optional in a file written by hand.
+    const weight = item.weight === undefined ? 1 : finite(item, "weight", path);
+    if (weight <= 0) throw new ShapeError(`${path}.weight must be greater than 0`);
+    return { value: item.value, weight };
+}
+
+function readEnd(record: Json, key: string, path: string): string | number {
+    const end = record[key];
+    if (typeof end !== "string" && !(typeof end === "number" && Number.isFinite(end))) throw new ShapeError(`${path}.${key} must be a number or a date`);
+    return end;
+}
+
 function readField(value: unknown, path: string): FieldSetting {
     const field = object(value, path);
-    if (field.kind === "pattern") return { kind: "pattern", pattern: text(field, "pattern", path) };
-    if (field.kind === "generated") return { kind: "generated" };
-    if (field.kind !== "fixed") throw new ShapeError(`${path}.kind must be "fixed", "pattern" or "generated"`);
-    const fixed = field.value;
-    if (typeof fixed !== "string" && typeof fixed !== "boolean" && !(typeof fixed === "number" && Number.isFinite(fixed))) {
-        throw new ShapeError(`${path}.value must be a text, number or true/false`);
+    switch (field.kind) {
+        case "pattern":
+            return { kind: "pattern", pattern: text(field, "pattern", path) };
+        case "generated":
+            return { kind: "generated" };
+        case "list": {
+            if (!Array.isArray(field.items)) throw new ShapeError(`${path}.items must be a list`);
+            return { kind: "list", items: field.items.map((item: unknown, index) => readItem(item, `${path}.items[${String(index)}]`)) };
+        }
+        case "sequence":
+            return { kind: "sequence", start: finite(field, "start", path), step: finite(field, "step", path) };
+        case "range":
+            return { kind: "range", min: readEnd(field, "min", path), max: readEnd(field, "max", path) };
+        case "faker": {
+            const category = text(field, "category", path);
+            if (!isFakerCategory(category)) throw new ShapeError(`${path}.category must be one of ${FAKER_CATEGORIES.join(", ")}`);
+            return { kind: "faker", category };
+        }
+        case "fixed":
+            if (!isFixed(field.value)) throw new ShapeError(`${path}.value must be a text, number or true/false`);
+            return { kind: "fixed", value: field.value };
+        default:
+            throw new ShapeError(`${path}.kind must be "fixed", "pattern", "list", "sequence", "range", "faker" or "generated"`);
     }
-    return { kind: "fixed", value: fixed };
 }
 
 /** Files written before fields and status existed have neither; both default to "nothing chosen". */
@@ -94,6 +142,19 @@ function readStatus(value: unknown, path: string): TargetStatus | null {
     return { state: whole(status, "state", path), reason: whole(status, "reason", path) };
 }
 
+function readExisting(value: unknown, path: string): ExistingRecord | undefined {
+    if (value === undefined) return undefined;
+    const existing = object(value, path);
+    // An AI may leave a part out; a file written by the tool always has both.
+    const column = existing.column ?? null;
+    const found = existing.value ?? null;
+    if (column !== null && (typeof column !== "string" || !isLogicalName(column))) throw new ShapeError(`${path}.column must be a column logical name or null`);
+    if (found !== null && typeof found !== "string" && typeof found !== "boolean" && !(typeof found === "number" && Number.isFinite(found))) {
+        throw new ShapeError(`${path}.value must be a text, number, true/false or null`);
+    }
+    return { column, value: found };
+}
+
 function readNode(value: unknown, path: string): PlanNode {
     const node = object(value, path);
     const position = object(node.position, `${path}.position`);
@@ -103,6 +164,7 @@ function readNode(value: unknown, path: string): PlanNode {
     if (!Number.isInteger(count) || count < MIN_COUNT || count > MAX_COUNT) {
         throw new ShapeError(`${path}.count must be a whole number from ${MIN_COUNT} to ${MAX_COUNT}`);
     }
+    const existing = readExisting(node.existing, `${path}.existing`);
     return {
         id: text(node, "id", path),
         table: logicalName(node, "table", path, "table"),
@@ -111,6 +173,7 @@ function readNode(value: unknown, path: string): PlanNode {
         position: { x: finite(position, "x", `${path}.position`), y: finite(position, "y", `${path}.position`) },
         fields: readFields(node.fields, `${path}.fields`),
         status: readStatus(node.status, `${path}.status`),
+        ...(existing ? { existing } : {}),
     };
 }
 
@@ -130,6 +193,22 @@ function readEdge(value: unknown, path: string, nodeIds: ReadonlySet<string>): P
     return result;
 }
 
+/** Language and scale are optional; files written before they existed have neither. */
+function readOptions(scenario: Json, path: string): Pick<Scenario, "locale" | "scale"> {
+    const options: Pick<Scenario, "locale" | "scale"> = {};
+    if (scenario.locale !== undefined) {
+        const locale = DATA_LOCALES.find((l) => l === scenario.locale);
+        if (!locale) throw new ShapeError(`${path}.locale must be one of ${DATA_LOCALES.join(", ")}`);
+        if (locale !== DEFAULT_LOCALE) options.locale = locale;
+    }
+    if (scenario.scale !== undefined) {
+        const scale = whole(scenario, "scale", path);
+        if (scale < 1 || scale > MAX_SCALE) throw new ShapeError(`${path}.scale must be a whole number from 1 to ${MAX_SCALE}`);
+        if (scale !== 1) options.scale = scale;
+    }
+    return options;
+}
+
 function readScenario(value: unknown, path: string): Scenario {
     const scenario = object(value, path);
     const nodes = list(scenario, "nodes", path).map((n, i) => readNode(n, `${path}.nodes[${i}]`));
@@ -138,7 +217,7 @@ function readScenario(value: unknown, path: string): Scenario {
     const edges = list(scenario, "edges", path).map((e, i) => readEdge(e, `${path}.edges[${i}]`, ids));
     const bound = new Set(edges.map((e) => `${e.from}/${e.column}`));
     if (bound.size !== edges.length) throw new ShapeError(`${path}.edges binds a lookup column twice`);
-    const result = { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges };
+    const result: Scenario = { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges, ...readOptions(scenario, path) };
     const broken = brokenPlanRule(result);
     if (broken) throw new ShapeError(`${path}: ${broken}`);
     return result;

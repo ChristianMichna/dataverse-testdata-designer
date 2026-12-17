@@ -3,11 +3,23 @@
  * against the metadata of the target environment. Collections may come from another
  * environment, so nothing here trusts what the file says.
  */
-import { isLookupRequired, type TableDetail } from "../metadata";
-import { fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
+import { isLookupRequired, isRequired, type TableDetail } from "../metadata";
+import {
+    editableKind,
+    fillReferences,
+    fitsColumn,
+    fitsSearchValue,
+    maxLengthOf,
+    PATTERN_NUMBER,
+    patternReferences,
+    statusChoices,
+    statusPath,
+    type PatternReference,
+} from "./fields";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
-import type { FieldSetting, PlanNode, Scenario } from "./model";
+import type { ExistingRecord, FieldSetting, PlanNode, Scenario } from "./model";
 import { recordTotals } from "./planner";
+import { MAX_RECORDS_PER_CARD } from "./structure";
 
 export type IssueCode =
     | "metadata-failed"
@@ -21,14 +33,9 @@ export type IssueCode =
     | "required-lookup"
     | "no-prefix-column"
     | "prefix-too-long"
-    | "too-many-records";
-
-/**
- * Most records one card may create in a run (a limit per card on purpose: it stops the multiplication). Counts multiply along per-parent lookups, so a few
- * harmless-looking cards can add up to millions; Dataverse's request limits make a run that big
- * pointless, and generating it would exhaust the memory of the tool.
- */
-export const MAX_RECORDS_PER_CARD = 10_000;
+    | "too-many-records"
+    | "existing-incomplete"
+    | "bad-reference";
 
 export interface Issue {
     nodeId: string;
@@ -39,12 +46,36 @@ export interface Issue {
 
 /** The longest text a setting produces for a card with `total` records; null for non-text values. */
 function longestText(setting: FieldSetting, total: number): number | null {
-    if (setting.kind === "generated") return null;
-    if (setting.kind === "pattern") return setting.pattern.replaceAll(PATTERN_NUMBER, String(total)).length;
-    return typeof setting.value === "string" ? setting.value.length : null;
+    if (setting.kind === "pattern") return fillReferences(setting.pattern, () => "").replaceAll(PATTERN_NUMBER, String(total)).length;
+    return setting.kind === "fixed" && typeof setting.value === "string" ? setting.value.length : null;
 }
 
-function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, total: number): Issue[] {
+/** A card for an existing record needs a column of the table and a value that fits it; nothing else is written for it. */
+function existingIssues(node: PlanNode, detail: TableDetail, existing: ExistingRecord): Issue[] {
+    const issue = (code: IssueCode, column: string | null = null): Issue[] => [{ nodeId: node.id, code, column }];
+    if (existing.column === null || existing.value === null) return issue("existing-incomplete");
+    const column = detail.columns.find((c) => c.logicalName === existing.column);
+    if (!column) return issue("unknown-column", existing.column);
+    return fitsSearchValue(column, existing.value) ? [] : issue("invalid-value", existing.column);
+}
+
+/**
+ * True when the parent record has a value for the column a pattern refers to: the card the lookup points to
+ * creates records, the table has the column, and the column is written (the card sets it, it is required, or
+ * it is the name that carries the run prefix). While the parent's metadata is still loading nothing is said.
+ */
+function resolvable(scenario: Scenario, node: PlanNode, reference: PatternReference, tables: Readonly<Record<string, TableDetail>>): boolean {
+    const edge = scenario.edges.find((e) => e.from === node.id && e.column === reference.lookup);
+    const parent = scenario.nodes.find((n) => n.id === edge?.to);
+    if (!parent || parent.existing) return false;
+    const detail = tables[parent.table];
+    if (!detail) return true;
+    const column = detail.columns.find((c) => c.logicalName === reference.column);
+    return !!column && editableKind(column) !== null && (reference.column in parent.fields || isRequired(column) || reference.column === prefixColumn(detail));
+}
+
+function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, total: number, tables: Readonly<Record<string, TableDetail>>): Issue[] {
+    if (node.existing) return existingIssues(node, detail, node.existing);
     const issues: Issue[] = [];
     const issue = (code: IssueCode, column: string | null = null) => issues.push({ nodeId: node.id, code, column });
     const prefix = prefixColumn(detail);
@@ -58,6 +89,14 @@ function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, tot
             continue;
         }
         if (!fitsColumn(column, setting)) {
+            issue("invalid-value", name);
+            continue;
+        }
+        if (setting.kind === "pattern") {
+            for (const reference of patternReferences(setting.pattern)) if (!resolvable(scenario, node, reference, tables)) issue("bad-reference", name);
+        }
+        // A sequence must still fit the column at the last record.
+        if (setting.kind === "sequence" && !fitsColumn(column, { kind: "fixed", value: setting.start + setting.step * (total - 1) })) {
             issue("invalid-value", name);
             continue;
         }
@@ -94,7 +133,7 @@ export function validateScenario(scenario: Scenario, tables: Readonly<Record<str
     const totals = recordTotals(scenario);
     return scenario.nodes.flatMap((node): Issue[] => {
         const detail = tables[node.table];
-        if (detail) return nodeIssues(scenario, node, detail, totals.get(node.id) ?? 0);
+        if (detail) return nodeIssues(scenario, node, detail, totals.get(node.id) ?? 0, tables);
         return failedTables.includes(node.table) ? [{ nodeId: node.id, code: "metadata-failed", column: null }] : [];
     });
 }

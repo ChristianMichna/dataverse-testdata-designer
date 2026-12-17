@@ -14,12 +14,11 @@ function Logo() {
 
 interface TopBarProps {
     environment: EnvironmentInfo | null;
-    collectionName: string;
     /** The run action on the right. */
     children: ReactNode;
 }
 
-export function TopBar({ environment, collectionName, children }: TopBarProps) {
+export function TopBar({ environment, children }: TopBarProps) {
     const m = useMessages();
     return (
         <header className="topbar">
@@ -27,8 +26,6 @@ export function TopBar({ environment, collectionName, children }: TopBarProps) {
                 <Logo />
                 Testdata Designer
             </p>
-            <span className="divider" />
-            <p className="crumb">{collectionName}</p>
             <div className="topbar-end">
                 <p className="env">
                     {environment?.stage && <span className="env-stage">{environment.stage}</span>}

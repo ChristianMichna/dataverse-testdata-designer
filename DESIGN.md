@@ -66,10 +66,10 @@ components:
 ## Overview
 
 "Werkbank Kompakt": a workbench on warm paper. Angular, gridded, dense and calm, made for experts who spend hours in
-it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout L03: table explorer on the
-left, canvas in the centre, a bottom dock with tabs (Felder, Probleme, Datenvorschau, Lauf, Aufräumen). The explorer's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
-double-click for the default). There is no right-hand inspector; record count and status are edited directly on the card. The header stays quiet: environment
-stage and name, plan actions, one primary action ("Lauf starten").
+it. The canvas is a measured work surface; cards sit on it like labelled parts. Layout (mockup V1, chosen 2026-12-16): table explorer on the
+left, canvas in the centre, an inspector on the right over the full height, a bottom dock under the canvas with tabs (Spalten, Probleme, Datenvorschau, Lauf, Letzte Läufe, Aufräumen, Sammlungen). The explorer's and the inspector's width and the dock's height are resizable like in VS Code (drag the border, arrow keys,
+double-click for the default), and all three areas collapse to a rail (Ctrl+B explorer, Ctrl+Alt+B inspector, Ctrl+J dock). The inspector edits the selected card: count, canvas name, status, lookups and fields. The words are fixed: "Columns" (DE "Spalten") are what a table has, listed in the bottom tab; "Fields" (DE "Felder") are the columns a card sets a value for (inspector, card). The saved artefact is a "collection" (DE "Sammlung"), what is on the canvas is the "plan". The card on the canvas is the overview and has no inputs. The header stays quiet: environment
+stage and name and one primary action ("Lauf starten"). The collection's name is not repeated there: it is only in the plan bar, where it is edited.
 
 These tokens describe the light theme "Werkbank". The dark theme "Werkbank Abend" maps the same roles in
 `src/ui/theme/themes/werkbank-abend.css`. Components only use role variables (`--bg`, `--surface`, `--accent` …);
@@ -116,23 +116,40 @@ Radius 0 everywhere. Lookup edges are orthogonal lines with small square ports.
 
 ## Components
 
-- **Node card:** heading (display name), mono logical name, count stepper and status on the card, alias label when
-  one table appears more than once. Below: lookup rows (a bound row reads "Lookup → card" with its port on the left
-  edge; an opened but unbound row is an open socket with a hollow port and a dropdown to choose the card), field rows
-  (name, compact value editor, remove) and two dashed "Add lookup" / "Add field" dropdowns. While a connection is
+- **Node card (overview, no inputs):** heading (display name or canvas label), mono logical name, the count as an
+  outlined multiplier badge ("×3 per Account", or "×1 per Account × Team"; the tooltip says "Creates records for each Account") and the remove button. Below, under the label "Lookups and fields of each
+  record", one row per lookup and per column the user chose: name and value in mono, or "automatic" / "not bound" in
+  muted italic. A bound lookup row reads "→ card" and a chip, "each" (solid) or "spread" (dashed outline), with a tooltip saying what it means (long names are cut and show in full as a tooltip), with its port on the left edge; an unbound row is an open socket with
+  a hollow port. A required lookup carries a `*` after its name (the word "required" is the tooltip and the screen reader text), so it is not told by colour alone. Ports look small but catch the pointer from a frame of 7 to 9px around them, and a link let go within 32px of a port still binds. A recessed footer shows the status the records end in, when one was chosen. While a connection is
   dragged, rows and cards that take it show the accent tint with a dashed accent outline and become one big drop
   target; the others step back to 0.75 opacity (never lower: text stays AA). The selected card keeps the accent
-  border and hard shadow, which nothing else uses.
-- **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name.
+  border and hard shadow, which nothing else uses. Several cards can be selected (Ctrl+click, Shift+drag a box, Ctrl+A);
+  Ctrl+C, Ctrl+V (at the mouse) and Ctrl+D copy them with the links among them and their links to cards that stay.
+- **Inspector:** the editor of the selected card (the last one when several are selected, with a note): title and
+  remove, then count, canvas label and status, then "Created for each" (see below), then "Lookups" (a bound row shows "→ card", its chip and a remove button, with one plain sentence under it that says what the lookup does: "Creates 2 records for every record of Account." or "Records take turns using the 4 records of Contact."; an
+  open row has a dropdown of the cards that fit; a dashed "Add lookup" dropdown) and "Fields" (name, compact value
+  editor, remove; a dashed "Add field" dropdown). A table without lookups says so under "Lookups" instead of leaving the heading empty. Empty state: one line asking to select a card.
+- **Created for each (inspector):** a fieldset after count, label and status (so Enter on a card still lands on the count field first). One checkbox per bound lookup that points to a card creating records, "Account · Customer", each with what the card would create in total if that box were switched ("→ 24 records", muted mono). Ticked lookups multiply the card's records: with one the count is per record of that parent, with several every combination is created, but where the ticked parents share an ancestor (both descend from the same account) only combinations that belong to the same ancestor record exist, and a hint names that card. The unticked bound lookups spread their parents' records across the card's records in turn. A recessed result line says how the number comes about ("Account (3) × Team (4), only matching ones: 6 combinations × 2 = 12 records"); nothing ticked means a fixed count. The first lookup bound on a card to a card that creates records is ticked by default; every later lookup starts unticked (it spreads), so binding one more lookup never changes a card's count. Unticking everything is a valid choice and stays when other lookups are bound or removed. Counting stops once a card is over the limit per card (it is blocked anyway): its option and result lines then say "more than 10,000 records" instead of a number.
+- **Canvas tools:** a small bordered strip at the bottom left of the canvas with Undo, Redo and "Fit view" (icon buttons, 28px). Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes the last change of the plan (not while typing in a field, where the browser's own undo wins). Removing cards shows a one-line "Card removed · Restore" notice at the bottom of the canvas for a few seconds. Delete and Backspace remove the selected cards, but only while the focus is on the canvas (or nowhere in particular), never on a tab, a list row or an inspector button. After "Restore" the focus moves to the canvas. The view fits the whole plan only on the first card and when a plan is loaded or imported; later a new card is panned into view with the zoom kept. Under `prefers-reduced-motion` the view jumps and CSS transitions are off.
+- **Explorer list:** search field, chips "Alle n" and "Eigene n", rows with display name and mono logical name. Each row ends in a "+" that is always visible in `muted` and turns accent on hover, focus and for the selected row; it sits beside the name, never over it. A double click on a row, Enter or "+" on a focused row adds the card; a click or Space only shows the table's columns.
+- **Links on the canvas:** 2px in `muted`, `accent` and 3px on hover and keyboard focus, an arrowhead (always `muted`, unaffected by hover, scales with the cards) at the card the lookup points to. They must keep 3:1 against the canvas in every theme (theme test). Two kinds, told by line style and by word, never by colour alone: "for each" (the card is created for each record of the parent) is solid in `ink` and labelled "for each ×2" (just "for each" when several lookups multiply); "spread across" (the parent's records are handed out in turn) is dashed in `muted` and labelled "spread". A small legend in the bottom right corner of the canvas (a sample line and a word each, the full sentence as tooltip) appears as soon as the plan has a link.
 - **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
   chevron, the list uses `surface`, the hard card shadow, an accent tint on the active entry and a bar on the chosen one.
-- **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right.
+- **Problems tab:** one row per problem (a button that selects its card), then the warnings: a static row with the alert icon and "Warning:" (today only "more than 1,000 records in total"); a warning never disables Start run and counts in the tab's number.
+- **Dock:** tabs only, counts as plain text, Probleme count in accent, selected node name small on the right. The tabs follow the ARIA tab pattern with automatic activation: the selected tab is the only tab stop, Left/Right (wrapping), Home and End select and focus a tab.
+- **Columns tab:** one fixed-height row per column (windowed), in the order name, display name, value (only while a card is selected), type, required, rules. The rules are a small info icon with the full text as tooltip, so the value editor fits without scrolling sideways with explorer and inspector open at 1280px.
+- **Keyboard:** Ctrl+B, Ctrl+J and Ctrl+Alt+B toggle the explorer, the bottom area and the inspector; F6 and Shift+F6 move the focus to the next or previous area (tables, canvas, inspector, bottom area); Enter on a focused card selects it and moves the focus to the inspector. The table list and the dock tabs are one tab stop each, arrows move inside them. The markup order, which is the tab order, is tables, plan bar, canvas, inspector, bottom area; the grid places them (see `.workspace`).
+- **Start run:** never a dead button. While it cannot run it stays focusable (`aria-disabled`) and a one-line reason shows on hover and focus ("No cards yet.", "Not connected.", "Loading metadata …", "N problems: open Problems"); a click with problems open the Problems tab. A plan over the warning limit never blocks the button. The confirmation adds a visible accent line "This run creates N records, more than 1,000." and shows the environment chip like the header, the run prefix `TDG-<RunID>-` with a copy button and the records per card.
+- **Plan bar:** name, then the plan numbers (cards, links, records) which never get cut off and, when the run creates more than 1,000 records (`MANY_RECORDS_WARNING_THRESHOLD` in core), turn into a warning: accent text, an alert icon, "Warning:" for screen readers and a tooltip, then Save, Import and Export. Unsaved changes are a small accent square after the numbers (tooltip and screen reader text "Unsaved changes"), not a phrase. A dialog that would discard unsaved work offers Cancel, "Discard and …" and the primary "Save and …".
+- **Run tab:** phase with an icon (check in `moss` when finished without failures, alert otherwise), a progress bar (`moss` when done), the progress text as a polite live region, the created records by their names, and "Clean up this run", which opens the Cleanup tab.
+- **Cleanup tab:** intro, "Copy all", a scope line (all runs `TDG-%` or this run's prefix), a collapsible "How to run this in Dynamics 365" and one FetchXML per table.
 - **Buttons:** primary in `rust`, secondary as outlined `rule` buttons, icon buttons 28px square.
 
 ## Do's and Don'ts
 
+- Placeholder text uses the `placeholder` role (AA on `bg`, `surface` and `surface-2`, checked by the theme test); the browser's own grey is switched off.
 - Do use role variables only; new colours go into every theme file and `THEME_ROLES`.
 - Do keep UI copy short and concrete in both languages ("Lauf starten" / "Start run", "Erneut laden" / "Reload").
 - Don't add rounded corners, soft shadows, gradients or decorative illustrations.
 - Don't use the accent for decoration; it marks action, selection and problems only.
-- Don't add a right-hand inspector or crowd the header with status information.
+- Don't crowd the header with status information, and don't put inputs back on the cards: they are the overview, the inspector edits.

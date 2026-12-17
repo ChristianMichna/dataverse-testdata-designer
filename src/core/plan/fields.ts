@@ -3,13 +3,14 @@
  * status. The column metadata decides what fits; nothing here knows table names.
  */
 import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
-import type { FieldSetting, TargetStatus } from "./model";
+import { isFakerCategory, type FieldSetting, type FixedValue, type TargetStatus } from "./model";
+import { isRelativeDate } from "./relativeDate";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
-export type EditableKind = "text" | "number" | "boolean" | "choice" | "date";
+export type EditableKind = "text" | "number" | "boolean" | "choice" | "choices" | "date";
 
-export function editableKind(column: ColumnInfo): EditableKind | null {
-    if (!column.isValidForCreate || column.attributeOf || column.isPrimaryId) return null;
+/** The kind of value a column holds, whether or not a record may be created with it; null for lookups, status and the like. */
+function valueKind(column: ColumnInfo): EditableKind | null {
     switch (column.type) {
         case "text":
         case "memo":
@@ -24,12 +25,39 @@ export function editableKind(column: ColumnInfo): EditableKind | null {
             return "boolean";
         case "choice":
             return "choice";
+        case "choices":
+            return "choices";
         case "datetime":
             return "date";
         default:
-            // Lookups come from edges, status from the card; multi-select, ids and others are generated or skipped.
+            // Lookups come from edges, status from the card; ids and others are generated or skipped.
             return null;
     }
+}
+
+export function editableKind(column: ColumnInfo): EditableKind | null {
+    if (!column.isValidForCreate || column.attributeOf || column.isPrimaryId) return null;
+    return valueKind(column);
+}
+
+/**
+ * True for the columns an existing record can be found by: text, number, yes/no and choice columns (no dates, long text,
+ * lookups or multi-select). The column need not take a value on create: a user is found by the full name, which cannot be written.
+ * The metadata does not say whether a read-only column can be filtered; if it cannot, the run reports the failed lookup.
+ */
+export function canFindBy(column: ColumnInfo): boolean {
+    const kind = valueKind(column);
+    return (
+        !column.attributeOf &&
+        !column.isPrimaryId &&
+        (kind === "text" || kind === "number" || kind === "boolean" || kind === "choice") &&
+        column.type !== "memo"
+    );
+}
+
+/** True when `value` can be searched for in the column. */
+export function fitsSearchValue(column: ColumnInfo, value: FixedValue): boolean {
+    return canFindBy(column) && fitsFixed(column, valueKind(column), value);
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,6 +70,30 @@ export const createsInvoice = (table: string, status: TargetStatus | null) => ta
 
 /** Marks where a pattern puts the record's number, e.g. "Müller {n}". */
 export const PATTERN_NUMBER = "{n}";
+
+/** A value of the parent record in a pattern: {lookup column.column of the parent}, e.g. "{new_kundeid.lastname}". */
+const PATTERN_REFERENCE = /\{([a-z0-9_]+)\.([a-z0-9_]+)\}/g;
+
+export interface PatternReference {
+    token: string;
+    /** The lookup column of the card that points to the parent. */
+    lookup: string;
+    /** The column of the parent whose value is used. */
+    column: string;
+}
+
+/** The parent values a pattern asks for. */
+export function patternReferences(pattern: string): PatternReference[] {
+    return [...pattern.matchAll(PATTERN_REFERENCE)].map(([token, lookup = "", column = ""]) => ({ token, lookup, column }));
+}
+
+/** Replaces each parent reference of a pattern with what `valueOf` says; the record number is not touched. */
+export function fillReferences(pattern: string, valueOf: (reference: PatternReference) => string): string {
+    return pattern.replace(PATTERN_REFERENCE, (token, lookup: string, column: string) => valueOf({ token, lookup, column }));
+}
+
+/** The most items a list setting holds; a list longer than that is a data file, not a setting. */
+const MAX_LIST_ITEMS = 500;
 
 /** A real calendar date and time: Date.parse alone accepts 30 February and rolls it over. */
 function isRealDate(value: string): boolean {
@@ -66,8 +118,39 @@ function fitsLength(column: ColumnInfo, text: string): boolean {
 export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
     const kind = editableKind(column);
     if (setting.kind === "generated") return kind !== null;
-    if (setting.kind === "pattern") return kind === "text" && fitsLength(column, setting.pattern.replaceAll(PATTERN_NUMBER, "1"));
-    const { value } = setting;
+    switch (setting.kind) {
+        case "pattern":
+            // A reference is as long as the parent's value, which is not known here; validation checks the reference itself.
+            return kind === "text" && fitsLength(column, fillReferences(setting.pattern, () => "").replaceAll(PATTERN_NUMBER, "1"));
+        case "list":
+            return fitsList(column, setting.items);
+        case "sequence":
+            return kind === "number" && Number.isFinite(setting.step) && fitsFixed(column, kind, setting.start) && fitsWhole(column, setting.step);
+        case "range":
+            return (kind === "number" || kind === "date") && fitsFixed(column, kind, setting.min) && fitsFixed(column, kind, setting.max);
+        case "faker":
+            return kind === "text" && isFakerCategory(setting.category);
+        case "fixed":
+            return fitsFixed(column, kind, setting.value);
+    }
+}
+
+function fitsList(column: ColumnInfo, items: readonly { value: FixedValue; weight: number }[]): boolean {
+    const kind = editableKind(column);
+    return (
+        kind !== null &&
+        items.length > 0 &&
+        items.length <= MAX_LIST_ITEMS &&
+        items.every((i) => Number.isFinite(i.weight) && i.weight > 0 && fitsFixed(column, kind, i.value))
+    );
+}
+
+/** A whole number where the column only holds whole numbers: a step of 0.5 would leave it. */
+function fitsWhole(column: ColumnInfo, value: number): boolean {
+    return (column.type !== "integer" && column.type !== "bigint") || Number.isInteger(value);
+}
+
+function fitsFixed(column: ColumnInfo, kind: EditableKind | null, value: FixedValue): boolean {
     switch (kind) {
         case "text":
             return typeof value === "string" && fitsLength(column, value);
@@ -77,11 +160,25 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
             return typeof value === "boolean";
         case "choice":
             return column.type === "choice" && column.options.some((o) => o.value === value);
+        case "choices":
+            return column.type === "choices" && fitsOptionSet(column.options, value);
         case "date":
-            return typeof value === "string" && column.type === "datetime" && (column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value);
+            if (typeof value !== "string" || column.type !== "datetime") return false;
+            return isRelativeDate(value) || ((column.dateOnly ? DATE : DATE_TIME).test(value) && isRealDate(value));
         case null:
             return false;
     }
+}
+
+/** The option values a multi-select value lists: "100000000,100000002", or one option given as a number. */
+export function splitOptionValues(value: FixedValue): string[] {
+    return typeof value === "number" ? [String(value)] : typeof value === "string" ? value.split(",") : [];
+}
+
+/** Each value once, each one of the column's options. */
+function fitsOptionSet(options: readonly { value: number }[], value: FixedValue): boolean {
+    const parts = splitOptionValues(value);
+    return parts.length > 0 && new Set(parts).size === parts.length && parts.every((p) => options.some((o) => String(o.value) === p));
 }
 
 function fitsNumber(column: ColumnInfo, value: number): boolean {

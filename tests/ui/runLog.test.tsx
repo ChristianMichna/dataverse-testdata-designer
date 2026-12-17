@@ -11,6 +11,7 @@ import { App } from "../../src/ui/App";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryPreferences } from "../support/memoryPreferences";
+import { editCard } from "../support/inspector";
 
 async function setup(preferences = memoryPreferences().preferences, writer = createFakeDataverseWriter(), board = memoryClipboard()) {
     const user = userEvent.setup();
@@ -29,13 +30,12 @@ async function setup(preferences = memoryPreferences().preferences, writer = cre
     );
     await screen.findByRole("list", { name: "Tabellen" });
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
-    const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
     const addContacts = async (count: number) => {
         await add("Kontakt");
-        const input = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        const input = within(await editCard(user, "Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(input);
         await user.type(input, `${String(count)}{Enter}`);
-        await within(await card("Kontakt")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
     };
     const run = async () => {
         await user.click(screen.getByRole("button", { name: "Lauf starten" }));
@@ -79,9 +79,11 @@ describe("run log tab", () => {
 
         const records = within(within(entry).getByRole("list", { name: "Kontakt" })).getAllByRole("listitem");
         expect(records).toHaveLength(2);
-        const [id, record] = [...writer.records][0] ?? ["", undefined];
-        const link = within(entry).getByRole("button", { name: `Link zu ${String(record?.values.lastname)} kopieren` });
-        await user.click(link);
+        // The generator may give two records the same name, so the record is picked by its position and identified by the id shown beside it.
+        const [first] = records as [HTMLElement];
+        const id = first.querySelector("code")?.textContent ?? "";
+        expect([...writer.records.keys()]).toContain(id);
+        await user.click(within(first).getByRole("button", { name: /^Link zu .* kopieren$/ }));
         expect(copied).toEqual([`https://contoso-dev.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=${id}`]);
         expect((await screen.findByRole("status")).textContent).toBe("Link kopiert");
     });

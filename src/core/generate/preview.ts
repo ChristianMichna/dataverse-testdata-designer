@@ -6,17 +6,20 @@
 import { isRequired, type TableDetail } from "../metadata";
 import {
     buildPlan,
+    DEFAULT_LOCALE,
     editableKind,
     fitsColumn,
-    PATTERN_NUMBER,
     prefixColumn,
     PREFIX_LENGTH,
-    recordTotals,
+    planStructure,
     RUN_ID_LENGTH,
     runPrefix,
+    type PatternReference,
     type PlanNode,
+    type PlanStructure,
     type Scenario,
 } from "../plan";
+import { settingValue } from "./setting";
 import { createFaker, generateValue, type GeneratedValue } from "./values";
 import { deriveSeed, integerIn, seededRandom } from "./random";
 
@@ -28,6 +31,11 @@ export function createRunId(seed: number): string {
     const random = seededRandom(deriveSeed(seed, "run-id"));
     return Array.from({ length: RUN_ID_LENGTH }, () => RUN_ID_ALPHABET[integerIn(random, 0, RUN_ID_ALPHABET.length - 1)]).join("");
 }
+
+/** The text every record of the run for this seed starts with (TDG-<RunID>-). */
+export const runPrefixOf = (seed: number): string => runPrefix(createRunId(seed));
+
+const recordKey = (ref: RecordRef) => `${ref.nodeId}#${String(ref.number)}`;
 
 interface RecordRef {
     nodeId: string;
@@ -59,18 +67,30 @@ function cardRecords(
     node: PlanNode,
     detail: TableDetail,
     total: number,
-    totals: Map<string, number>,
+    structure: PlanStructure,
     runId: string,
     options: PreviewOptions,
+    /** The records of the cards created before this one, by card id and record number: where a pattern finds its parent's values. */
+    made: ReadonlyMap<string, PreviewRecord>,
 ) {
     const random = seededRandom(deriveSeed(options.seed, node.id));
-    const faker = createFaker(random);
+    const locale = scenario.locale ?? DEFAULT_LOCALE;
+    const faker = createFaker(random, locale);
     const prefix = prefixColumn(detail);
     const columns = columnsToFill(node, detail, prefix);
     const edges = scenario.edges.filter((e) => e.from === node.id);
 
     return Array.from({ length: Math.min(total, options.maxPerCard ?? total) }, (_, index): PreviewRecord => {
         const number = index + 1;
+        // The structure knows which record of the other card each record points to: for each parent record or
+        // combination of parent records (the first records belong to the first one), or handed out in turn.
+        const links = Object.fromEntries(edges.map((e) => [e.column, { nodeId: e.to, number: structure.parentNumber(e, number) }]));
+        // The parent's value as designed: its run prefix is left off, because the record carries its own.
+        const reference = ({ lookup, column }: PatternReference) => {
+            const parent = links[lookup];
+            const value = String(parent ? (made.get(recordKey(parent))?.values[column] ?? "") : "");
+            return value.startsWith(runPrefix(runId)) ? value.slice(runPrefix(runId).length) : value;
+        };
         const values: Record<string, GeneratedValue> = {};
         for (const column of columns) {
             const name = column.logicalName;
@@ -78,21 +98,11 @@ function cardRecords(
             const room = name === prefix ? PREFIX_LENGTH : 0;
             const value =
                 setting && setting.kind !== "generated" && fitsColumn(column, setting)
-                    ? setting.kind === "pattern"
-                        ? setting.pattern.replaceAll(PATTERN_NUMBER, String(number))
-                        : setting.value
-                    : generateValue(column, random, faker, options.now, room);
+                    ? settingValue(column, setting, { random, faker, now: options.now, locale, number, room, reference })
+                    : generateValue(column, random, faker, options.now, room, locale);
             if (value === undefined) continue;
             values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
         }
-        const links = Object.fromEntries(
-            edges.map((e) => {
-                // Per parent: the first `count` records belong to parent 1, the next to parent 2, …
-                // Assigned: records of the other card are handed out in turn.
-                const parent = e.mode === "perParent" ? Math.floor(index / node.count) : index % (totals.get(e.to) ?? 1);
-                return [e.column, { nodeId: e.to, number: parent + 1 }];
-            }),
-        );
         return { nodeId: node.id, number, values, links };
     });
 }
@@ -104,13 +114,16 @@ export function previewRun(
     options: PreviewOptions,
 ): { runId: string; records: PreviewRecord[] } {
     const runId = createRunId(options.seed);
-    const totals = recordTotals(scenario);
+    const structure = planStructure(scenario);
+    const made = new Map<string, PreviewRecord>();
     const records = buildPlan(scenario)
         .flat()
         .flatMap((step) => {
             const node = scenario.nodes.find((n) => n.id === step.nodeId);
             const detail = tables[step.table];
-            return node && detail ? cardRecords(scenario, node, detail, step.total, totals, runId, options) : [];
+            const created = node && detail ? cardRecords(scenario, node, detail, step.total, structure, runId, options, made) : [];
+            for (const record of created) made.set(recordKey(record), record);
+            return created;
         });
     return { runId, records };
 }

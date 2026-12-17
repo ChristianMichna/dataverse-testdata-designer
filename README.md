@@ -13,6 +13,13 @@ and clean them up later with a bulk-delete job.
   an alias, and a table can have any number of lookups, including several to the same table.
 - Creates the records in dependency order, including any status and status reason and special state transitions.
 - Puts a run prefix `TDG-<RunID>-` in the primary name of every record and shows the FetchXML for a bulk-delete job.
+- Points records to ones that already exist: a card can stand for an existing record (a price list, a currency, a business unit) that the run finds by a column and a value. Nothing is created or cleaned up for it, and a missing record stops the run before anything is written.
+- Generates addresses that reach nobody: e-mail and web addresses end in `example.invalid`, phone numbers come from the ranges the authorities keep for fiction, so a flow or mailing that runs on test records has nobody to write to.
+- Fills dates relative to the day of the run: type `today`, `today+14d`, `today-3m`, `today+1y` or `now+2h` into a date column instead of a calendar date (days start at midnight UTC). A collection file that uses a language, a factor or a card for an existing record needs this version or newer; older versions ignore them (and would create a normal card instead of using the existing record).
+- Fills a column in more ways than one fixed value, typed into the value box of the field: `Open | Won*3 | Lost` picks one of several values (a value with `*3` three times as often), `seq(100, 5)` counts 100, 105, 110 … in number columns, `range(10, 99)` picks a random number, `range(today-30d, today)` a random date, `faker(city)` a kind of fake text (first and last names, company, city, street, zip code, country, e-mail, phone, web address, a word or a sentence), and `{n}` or `{customerid.name}` in a text puts the record number or a value of the parent record into it (the parent card has to fill that column). A collection file with these settings needs this version or newer. A text that contains `|` becomes a list unless it also has `{n}` or a parent value; a literal pipe cannot be typed as plain text (a plan file can hold it as a fixed value). Parent values are meant for text columns: a choice or yes/no column of the parent gives its code.
+- Multi-select columns take values: type the labels of the options separated by `;` (`Beratung; Schulung`); without a value they get a random, non-empty selection. The owner of a record (a user or a team) and its currency are lookups like any other: add a card for the existing user, team or currency (found by its name or ISO code) and connect it to the `ownerid` or `transactioncurrencyid` lookup. Users and teams can be found by their name although it cannot be written. Unverified in a live environment: owner and currency binding, and that a multi-select value is accepted as the comma-separated text.
+- Generates names and places in German (default), English or French per plan, and scales the number of records of a whole plan with one factor (the cards created per parent follow their parents).
+- Creates a card's records for each record of one lookup's parent, of several (every combination, but only those whose records share the same ancestor record) or of none, and warns, without blocking, when a run would create more than 1000 records. A collection file with several "for each" lookups on one card (edge `mode: "perParent"` on more than one edge) needs this version or newer; older versions refuse it instead of creating a different number of records.
 - Keeps your collections between sessions in the tab "Collections" (save, open, search, duplicate, delete) and exports and imports them as files that you share yourself.
 - Lets an AI assistant design and run a plan through the ToolBox MCP server (see below).
 
@@ -42,7 +49,7 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 
 - **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
   solution, changes no schema and writes no configuration.
-- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas, the collections you saved with Save or Ctrl+S (up to 200; the whole plan, including fixed field values and patterns you typed, never metadata or tokens) and the log of your last 20 runs
+- **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas and whether the table list and the bottom area are collapsed, the collections you saved with Save or Ctrl+S (up to 200; the whole plan, including fixed field values and patterns you typed, never metadata or tokens) and the log of your last 20 runs
   (run id, time, environment, the ids and names of the records each run created and error messages, which can quote values; never other column values or tokens).
   The tab "Recent runs" shows it.
 - **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
@@ -70,6 +77,26 @@ Then load the tool as usual (DEBUG panel > Local Development; a locally loaded t
 Scripts import `connectPptb` and `findToolFrame` from `scripts/pptb-cdp.mjs` and work with the returned Playwright
 frame. The port listens on the loopback address only, but any program on the machine can drive the ToolBox while it
 is open with it, so start it this way only for checks and restart it normally afterwards.
+
+## Share it with your team (private marketplace)
+
+The ToolBox desktop app can read a private marketplace source, so a team installs the tool without the public
+marketplace and without a review by the ToolBox team. Releases of this repository work as that source:
+
+1. Each release is a GitHub release with the archive `dataverse-testdata-designer-<version>.tar.gz`. Versions below 1.0.0
+   are marked as pre-release.
+2. [`registry.json`](registry.json) in this repository lists the current version and links the archive.
+3. Everyone in the team adds the source once in the ToolBox: Settings, Marketplace, Add private source, URL
+   `https://raw.githubusercontent.com/ChristianMichna/dataverse-testdata-designer/main/registry.json`. Then the tool shows up in the
+   Tools Marketplace; updates appear as an update badge.
+
+The VS Code extension of the ToolBox only knows the public marketplace; the private source works in the desktop app.
+The repository must be public: the ToolBox cannot sign in to a private source in v1, so the files are readable by anyone who knows the URLs.
+Before the first release exists, `registry.json` on `main` already lists a download that is not there yet; add the source only after the release is out.
+
+To publish a new version: raise `version` in `package.json`, run `npm run package` (builds, writes the archive to
+`release/` and updates `registry.json`), commit and merge both, then push the tag `v<version>`. The release workflow
+checks everything again, creates the GitHub release and attaches the archive.
 
 ## Development
 

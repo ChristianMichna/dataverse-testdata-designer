@@ -12,6 +12,7 @@ import { App } from "../../src/ui/App";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { bindLookup } from "../support/lookups";
+import { editCard } from "../support/inspector";
 
 async function setup(client: DataverseClient = createFakeDataverseClient()) {
     const user = userEvent.setup();
@@ -35,17 +36,17 @@ async function setup(client: DataverseClient = createFakeDataverseClient()) {
 
 describe("problems tab", () => {
     it("lists required lookups that are not bound and clears them once bound", async () => {
-        const { user, add, card, problemsTab } = await setup();
+        const { user, add, problemsTab } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" });
+        await within(await editCard(user, "Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" });
         expect(problemsTab().textContent).toBe("Probleme1");
 
         await user.click(problemsTab());
         const list = screen.getByRole("list", { name: "Probleme" });
         expect(within(list).getByRole("listitem").textContent).toContain("Anfrage: Der Pflicht-Verweis „Kunde“ ist nicht belegt.");
 
-        await bindLookup(user, await card("Anfrage"), "Kunde", "Kontakt");
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kontakt");
         expect(problemsTab().textContent).toBe("Probleme0");
         expect(screen.getByText("Keine Probleme. Der Plan kann laufen.")).toBeTruthy();
     });
@@ -61,38 +62,49 @@ describe("problems tab", () => {
                 return fake.getJson(url);
             },
         };
-        const { add, card, problemsTab } = await setup(slow);
+        const { user, add, card, problemsTab } = await setup(slow);
         await add("Anfrage");
         await card("Anfrage");
         expect(problemsTab().textContent).toBe("Probleme0");
         release();
-        await within(await card("Anfrage")).findByRole("combobox", { name: "Status" });
+        await within(await editCard(user, "Anfrage")).findByRole("combobox", { name: "Status" });
         expect(problemsTab().textContent).toBe("Probleme1");
     });
 
     it("selects the card of a problem", async () => {
-        const { user, add, card, problemsTab } = await setup();
+        const { user, add, problemsTab } = await setup();
         await add("Anfrage");
         await add("Kontakt");
-        await within(await card("Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" });
+        await within(await editCard(user, "Anfrage")).findByRole("combobox", { name: "Verweis hinzufügen" });
         await user.click(problemsTab());
         await user.click(within(screen.getByRole("list", { name: "Probleme" })).getByRole("button", { name: /Kunde/ }));
-        await user.click(screen.getByRole("tab", { name: /^Felder/ }));
-        expect(await screen.findByRole("table", { name: "Felder von Anfrage" })).toBeTruthy();
+        await user.click(screen.getByRole("tab", { name: /^Spalten/ }));
+        expect(await screen.findByRole("table", { name: "Spalten von Anfrage" })).toBeTruthy();
     });
 
     it("shows how many records the plan creates", async () => {
-        const { user, add, card } = await setup();
+        const { user, add } = await setup();
         await add("Kontakt");
         await add("Anfrage");
-        const anfrage = await card("Anfrage");
+        const anfrage = await editCard(user, "Anfrage");
         await bindLookup(user, anfrage, "Kunde", "Kontakt");
-        const count = within(await card("Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
+        const count = within(await editCard(user, "Kontakt")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(count);
         await user.type(count, "2{Enter}");
-        const perParent = within(anfrage).getByRole("spinbutton", { name: "Anzahl" });
+        const perParent = within(await editCard(user, "Anfrage")).getByRole("spinbutton", { name: "Anzahl" });
         await user.clear(perParent);
         await user.type(perParent, "3{Enter}");
         expect(screen.getByText(/2 Karten · 1 Verweis · 8 Datensätze/)).toBeTruthy();
+    });
+
+    it("tells in the inspector when the lookups of a card could not be loaded", async () => {
+        const fake = createFakeDataverseClient();
+        const offline: DataverseClient = {
+            getEnvironment: () => fake.getEnvironment(),
+            getJson: (url) => (url.includes("'contact'") ? Promise.reject(new Error("offline")) : fake.getJson(url)),
+        };
+        const { user, add } = await setup(offline);
+        await add("Kontakt");
+        expect(within(await editCard(user, "Kontakt")).getByText("Verweise konnten nicht geladen werden.")).toBeTruthy();
     });
 });

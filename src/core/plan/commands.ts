@@ -2,12 +2,24 @@
  * Plan commands: pure functions from one scenario to the next. The canvas, the keyboard
  * path and later the MCP tools all change a plan only through these.
  */
-import type { ColumnInfo, LookupInfo } from "../metadata";
-import { editableKind, fitsColumn, statusChoices } from "./fields";
-import type { CommandResult, FieldSetting, PlanEdge, PlanNode, Position, Scenario, TargetStatus } from "./model";
+import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
+import { canFindBy, editableKind, fitsColumn, fitsSearchValue, statusChoices } from "./fields";
+import {
+    DATA_LOCALES,
+    DEFAULT_LOCALE,
+    type CommandResult,
+    type FieldSetting,
+    type PlanEdge,
+    type PlanNode,
+    type Position,
+    type Scenario,
+    type TargetStatus,
+} from "./model";
 
 export const MIN_COUNT = 1;
 export const MAX_COUNT = 1000;
+/** Largest factor for the number of records; the limit per card still applies to the result. */
+export const MAX_SCALE = 1000;
 
 export function emptyScenario(name = "Scenario 1"): Scenario {
     return { id: "s1", name, nodes: [], edges: [] };
@@ -24,15 +36,16 @@ export function addNode(scenario: Scenario, table: string, position: Position): 
 }
 
 /**
- * After edges were removed: a node that lost its perParent edge but still has others lets the
- * first remaining one take over, so "count per parent" never silently turns into "count in total".
+ * After edges were removed: a card that lost its last "for each" lookup but still has others lets the first remaining
+ * one take over, so "count per parent" never silently turns into "count in total". A card that had none to begin with
+ * (the user chose "none") stays as it is.
  */
-function keepPerParent(edges: readonly PlanEdge[]): PlanEdge[] {
-    return edges.map((e, i) => {
-        if (e.mode === "perParent") return e;
-        const fromEdges = edges.filter((o) => o.from === e.from);
-        const takesOver = !fromEdges.some((o) => o.mode === "perParent") && edges.findIndex((o) => o.from === e.from) === i;
-        return takesOver ? { ...e, mode: "perParent" } : e;
+function keepPerParent(before: readonly PlanEdge[], after: readonly PlanEdge[], nodes: readonly PlanNode[]): PlanEdge[] {
+    const existing = new Set(nodes.filter((n) => n.existing).map((n) => n.id));
+    const multiplies = (edges: readonly PlanEdge[], from: string) => edges.some((e) => e.from === from && e.mode === "perParent" && !existing.has(e.to));
+    return after.map((e) => {
+        if (e.mode === "perParent" || existing.has(e.to) || !multiplies(before, e.from) || multiplies(after, e.from)) return e;
+        return after.find((o) => o.from === e.from && !existing.has(o.to)) === e ? { ...e, mode: "perParent" } : e;
     });
 }
 
@@ -40,7 +53,11 @@ export function removeNode(scenario: Scenario, nodeId: string): Scenario {
     return {
         ...scenario,
         nodes: scenario.nodes.filter((n) => n.id !== nodeId),
-        edges: keepPerParent(scenario.edges.filter((e) => e.from !== nodeId && e.to !== nodeId)),
+        edges: keepPerParent(
+            scenario.edges,
+            scenario.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
+            scenario.nodes,
+        ),
     };
 }
 
@@ -52,10 +69,62 @@ export function moveNode(scenario: Scenario, nodeId: string, position: Position)
     return updateNode(scenario, nodeId, { position });
 }
 
-/** Clamps to MIN_COUNT..MAX_COUNT and whole numbers. */
+const isExisting = (scenario: Scenario, nodeId: string) => scenario.nodes.some((n) => n.id === nodeId && n.existing);
+
+/**
+ * Makes a card stand for one existing record (or a normal card again). A card with bound lookups cannot become
+ * one, because an existing record keeps the lookups it has. Switching on twice changes nothing; switching off
+ * gives a plain card with count 1.
+ */
+export function markExisting(scenario: Scenario, nodeId: string, on: boolean): CommandResult {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, error: "unknown-node" };
+    if (on) {
+        if (node.existing) return { ok: true, scenario };
+        if (scenario.edges.some((e) => e.from === nodeId)) return { ok: false, error: "has-lookups" };
+        return { ok: true, scenario: updateNode(scenario, nodeId, { existing: { column: null, value: null }, count: 1, fields: {}, status: null }) };
+    }
+    const plain = { ...node };
+    delete plain.existing;
+    return { ok: true, scenario: { ...scenario, nodes: scenario.nodes.map((n) => (n.id === nodeId ? plain : n)) } };
+}
+
+/** Names the column and value that find the existing record; a column without a value is a choice not finished yet. Only text, number, yes/no and choice columns can. */
+export function setExistingFilter(scenario: Scenario, nodeId: string, column: ColumnInfo, value: string | number | boolean | null): CommandResult {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, error: "unknown-node" };
+    if (!node.existing) return { ok: false, error: "not-existing-record" };
+    if (!canFindBy(column)) return { ok: false, error: "not-editable" };
+    if (value !== null && !fitsSearchValue(column, value)) return { ok: false, error: "invalid-value" };
+    return { ok: true, scenario: updateNode(scenario, nodeId, { existing: { column: column.logicalName, value } }) };
+}
+
+/** The count a typed number stands for: a whole number from MIN_COUNT to MAX_COUNT; anything that is not a number becomes MIN_COUNT. */
+export function clampCount(count: number): number {
+    return Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(Number.isFinite(count) ? count : MIN_COUNT)));
+}
+
+/** Sets how many records the card creates (a card for an existing record stays at 1); the number is corrected by clampCount. */
 export function setCount(scenario: Scenario, nodeId: string, count: number): Scenario {
-    const clamped = Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(Number.isFinite(count) ? count : MIN_COUNT)));
-    return updateNode(scenario, nodeId, { count: clamped });
+    if (isExisting(scenario, nodeId)) return scenario;
+    return updateNode(scenario, nodeId, { count: clampCount(count) });
+}
+
+/** Sets the language of the generated values; a language the tool does not know changes nothing. */
+export function setLocale(scenario: Scenario, locale: string): Scenario {
+    const known = DATA_LOCALES.find((l) => l === locale);
+    if (!known) return scenario;
+    const next = { ...scenario };
+    delete next.locale;
+    return known === DEFAULT_LOCALE ? next : { ...next, locale: known };
+}
+
+/** Sets the factor for the number of records; anything but a whole number from 1 to MAX_SCALE changes nothing. */
+export function setScale(scenario: Scenario, scale: number): Scenario {
+    if (!Number.isInteger(scale) || scale < 1 || scale > MAX_SCALE) return scenario;
+    const next = { ...scenario };
+    delete next.scale;
+    return scale === 1 ? next : { ...next, scale };
 }
 
 export function setAlias(scenario: Scenario, nodeId: string, alias: string): Scenario {
@@ -66,6 +135,7 @@ export function setAlias(scenario: Scenario, nodeId: string, alias: string): Sce
 export function setField(scenario: Scenario, nodeId: string, column: ColumnInfo, setting: FieldSetting | null): CommandResult {
     const node = scenario.nodes.find((n) => n.id === nodeId);
     if (!node) return { ok: false, error: "unknown-node" };
+    if (node.existing) return { ok: false, error: "existing-record" };
     if (!editableKind(column)) return { ok: false, error: "not-editable" };
     if (setting === null) {
         const fields = Object.fromEntries(Object.entries(node.fields).filter(([name]) => name !== column.logicalName));
@@ -85,6 +155,7 @@ export function clearField(scenario: Scenario, nodeId: string, column: string): 
 /** Sets the status a card's records end in; null keeps the status of a new record. */
 export function setStatus(scenario: Scenario, nodeId: string, status: TargetStatus | null, columns: readonly ColumnInfo[]): CommandResult {
     if (!scenario.nodes.some((n) => n.id === nodeId)) return { ok: false, error: "unknown-node" };
+    if (isExisting(scenario, nodeId)) return { ok: false, error: "existing-record" };
     if (status && !statusChoices(columns).some((c) => c.state === status.state && c.reason === status.reason)) return { ok: false, error: "invalid-status" };
     return { ok: true, scenario: updateNode(scenario, nodeId, { status }) };
 }
@@ -109,6 +180,11 @@ function reaches(edges: readonly PlanEdge[], start: string, goal: string): boole
  */
 export function brokenPlanRule(scenario: Scenario): string | null {
     const tableOf = new Map(scenario.nodes.map((n) => [n.id, n.table]));
+    for (const n of scenario.nodes) {
+        if (n.existing && (n.count !== 1 || n.status !== null || Object.keys(n.fields).length > 0))
+            return `node ${n.id} stands for an existing record, so it has no count, fields or status`;
+        if (n.existing && scenario.edges.some((e) => e.from === n.id)) return `node ${n.id} stands for an existing record, so its lookups cannot be bound`;
+    }
     for (const e of scenario.edges) {
         if (e.from === e.to) return `edge ${e.id} points to its own node`;
         if (tableOf.get(e.to) !== e.targetTable) return `edge ${e.id} has targetTable "${e.targetTable}" but its node is "${tableOf.get(e.to) ?? ""}"`;
@@ -121,21 +197,22 @@ export function brokenPlanRule(scenario: Scenario): string | null {
         )
             return `edge ${e.id} closes a cycle`;
     }
-    const perParent = scenario.edges.filter((e) => e.mode === "perParent").map((e) => e.from);
-    const twice = perParent.find((from, i) => perParent.indexOf(from) !== i);
-    return twice ? `node ${twice} has more than one perParent edge` : null;
+    return null;
 }
 
 /**
  * Binds the lookup `column` of node `from` to node `to`. Each lookup column holds at most one
- * edge, so binding it again replaces the old edge. The first edge of a node decides its count
- * per parent; further edges assign records. When that edge goes, the next one takes over. Cycles are refused because parents are created first.
+ * edge, so binding it again replaces the old edge (and keeps its mode). The first edge of a node to a card that creates
+ * records becomes its "for each" lookup, which decides its count per parent; further edges assign records until the user
+ * changes that (setMultipliers), so a choice of "none" stays when another lookup is bound. When the last "for each" edge goes, the next one takes over. A lookup to a card for an existing
+ * record never multiplies. Cycles are refused because parents are created first.
  */
 export function connect(scenario: Scenario, edge: { from: string; column: string; to: string }, lookupsOfFrom: readonly LookupInfo[]): CommandResult {
     const from = scenario.nodes.find((n) => n.id === edge.from);
     const to = scenario.nodes.find((n) => n.id === edge.to);
     if (!from || !to) return { ok: false, error: "unknown-node" };
     if (from.id === to.id) return { ok: false, error: "self-reference" };
+    if (from.existing) return { ok: false, error: "existing-record" };
     const lookup = lookupsOfFrom.find((l) => l.column === edge.column);
     if (!lookup) return { ok: false, error: "not-a-lookup" };
     if (!lookup.targets.some((t) => t.table === to.table)) return { ok: false, error: "wrong-target" };
@@ -143,15 +220,19 @@ export function connect(scenario: Scenario, edge: { from: string; column: string
     const others = scenario.edges.filter((e) => !(e.from === from.id && e.column === edge.column));
     if (reaches(others, to.id, from.id)) return { ok: false, error: "cycle" };
 
-    const hasPerParent = others.some((e) => e.from === from.id && e.mode === "perParent");
+    // A new lookup multiplies only on a card that has no other lookup to a card creating records yet: the choice the user made
+    // for that card (a lookup ticked, or none) stays, so binding one more lookup never changes the card's count.
+    const hasOther = others.some((e) => e.from === from.id && !isExisting(scenario, e.to));
     const replaced = scenario.edges.find((e) => e.from === from.id && e.column === edge.column);
+    // A rebound lookup keeps what it did; only a lookup that could not multiply before (it pointed to an existing record) is decided anew.
+    const mode: PlanEdge["mode"] = to.existing ? "assign" : replaced && !isExisting(scenario, replaced.to) ? replaced.mode : hasOther ? "assign" : "perParent";
     const next: PlanEdge = {
         id: replaced?.id ?? nextId("e", scenario.edges),
         from: from.id,
         to: to.id,
         column: edge.column,
         targetTable: to.table,
-        mode: hasPerParent ? "assign" : "perParent",
+        mode,
     };
     // A rebound column keeps its place, so the order of a node's edges stays what the user built.
     const edges = replaced ? scenario.edges.map((e) => (e === replaced ? next : e)) : [...scenario.edges, next];
@@ -172,7 +253,29 @@ export function connectFirstFree(scenario: Scenario, from: string, to: string, l
 }
 
 export function disconnect(scenario: Scenario, from: string, column: string): Scenario {
-    return { ...scenario, edges: keepPerParent(scenario.edges.filter((e) => !(e.from === from && e.column === column))) };
+    return {
+        ...scenario,
+        edges: keepPerParent(
+            scenario.edges,
+            scenario.edges.filter((e) => !(e.from === from && e.column === column)),
+            scenario.nodes,
+        ),
+    };
+}
+
+/**
+ * Chooses the lookups a card's records are created "for each" parent record of; the card's other bound lookups spread
+ * the records of their parents across the card's records in turn. An empty list means no multiplier: the count is a plain total.
+ * Only lookups that are bound to a card that creates records can be chosen.
+ */
+export function setMultipliers(scenario: Scenario, nodeId: string, columns: readonly string[]): CommandResult {
+    if (!scenario.nodes.some((n) => n.id === nodeId)) return { ok: false, error: "unknown-node" };
+    const bound = scenario.edges.filter((e) => e.from === nodeId);
+    const chosen = bound.filter((e) => columns.includes(e.column));
+    if (columns.some((c) => !chosen.some((e) => e.column === c))) return { ok: false, error: "not-bound" };
+    if (chosen.some((e) => isExisting(scenario, e.to))) return { ok: false, error: "existing-record" };
+    const edges = scenario.edges.map((e): PlanEdge => (e.from !== nodeId ? e : { ...e, mode: chosen.includes(e) ? "perParent" : "assign" }));
+    return { ok: true, scenario: { ...scenario, edges } };
 }
 
 export interface LookupChoice {
@@ -197,21 +300,75 @@ export interface LookupRow extends Omit<LookupChoice, "lookup"> {
     column: string;
     /** Null when the environment has no such lookup. */
     lookup: LookupInfo | null;
+    /** A record cannot be created without it; its row is always there and an empty one cannot be closed. */
+    required: boolean;
 }
 
 /**
- * The lookups a card shows, top to bottom: first the ones the user opened (bound or not, in the order they
- * were opened), then edges the user never opened, such as those of an imported plan. Without metadata only
+ * The lookups a card shows, top to bottom: the required ones (a record cannot be created without them, so they
+ * are always there), then the ones the user opened (bound or not, in the order they were opened), then edges
+ * the user never opened, such as those of an imported plan. Without metadata only
  * edges have rows. Opened columns the environment does not know and that hold no edge are left out.
  */
 export function lookupRows(scenario: Scenario, nodeId: string, lookups: readonly LookupInfo[] | undefined, shown: readonly string[]): LookupRow[] {
     const choices = lookupChoices(scenario, nodeId, lookups ?? []);
     const edges = scenario.edges.filter((e) => e.from === nodeId);
-    const columns = [...new Set([...shown, ...edges.map((e) => e.column)])];
+    const required = (lookups ?? []).filter(isLookupRequired).map((l) => l.column);
+    const columns = [...new Set([...required, ...shown, ...edges.map((e) => e.column)])];
     return columns.flatMap((column): LookupRow[] => {
         const choice = choices.find((c) => c.lookup.column === column);
-        if (choice) return [{ ...choice, column }];
+        if (choice) return [{ ...choice, column, required: isLookupRequired(choice.lookup) }];
         const edge = edges.find((e) => e.column === column);
-        return edge ? [{ column, lookup: null, candidates: [], current: edge }] : [];
+        return edge ? [{ column, lookup: null, required: false, candidates: [], current: edge }] : [];
     });
+}
+
+/** Cards taken off a plan to put them on it again, here or later: their settings and the lookups they hold. */
+export interface CardClip {
+    nodes: PlanNode[];
+    /** Every edge that starts at a copied card, also those pointing to cards that were not copied. */
+    edges: PlanEdge[];
+}
+
+/** Takes the cards with these ids and the edges that start at them. Ids that no card has are ignored. */
+export function copyCards(scenario: Scenario, nodeIds: readonly string[]): CardClip {
+    const nodes = scenario.nodes.filter((n) => nodeIds.includes(n.id));
+    const copied = new Set(nodes.map((n) => n.id));
+    return { nodes, edges: scenario.edges.filter((e) => copied.has(e.from)) };
+}
+
+/**
+ * Puts the cards of a clip on the plan under new ids, moved by `offset`. Links between the copied cards
+ * point to the copies. A link to a card that was not copied stays if that card is still there (a copied
+ * request still points to the same customer), else it is dropped. Nothing ever points to a copy from
+ * outside, so no cycle can arise. `copies` pairs every original id of the clip with the id of its copy.
+ */
+export function pasteCards(scenario: Scenario, clip: CardClip, offset: Position): { scenario: Scenario; copies: Array<{ from: string; to: string }> } {
+    // nextId only reads the ids, so the copies made so far are listed as bare ids to keep it from handing one out twice.
+    const taken: Array<{ id: string }> = [...scenario.nodes];
+    const copies = clip.nodes.map((node) => {
+        const to = nextId("n", taken);
+        taken.push({ id: to });
+        return { from: node.id, to };
+    });
+    const renamed = new Map(copies.map((c) => [c.from, c.to]));
+    const nodes = clip.nodes.map((n, i) => ({
+        ...n,
+        id: copies[i]?.to ?? n.id,
+        fields: { ...n.fields },
+        position: { x: n.position.x + offset.x, y: n.position.y + offset.y },
+    }));
+    const edges: PlanEdge[] = [...scenario.edges];
+    // Every edge the copies would have, also those that are dropped: a copy that loses its "for each" lookup lets the next one take over.
+    const wished: PlanEdge[] = [...scenario.edges];
+    for (const edge of clip.edges) {
+        const from = renamed.get(edge.from);
+        const to = renamed.get(edge.to) ?? edge.to;
+        const stays = renamed.has(edge.to) || scenario.nodes.some((n) => n.id === edge.to && n.table === edge.targetTable);
+        if (from === undefined) continue;
+        wished.push({ ...edge, id: nextId("e", wished), from, to });
+        if (stays) edges.push({ ...edge, id: nextId("e", edges), from, to });
+    }
+    const allNodes = [...scenario.nodes, ...nodes];
+    return { scenario: { ...scenario, nodes: allNodes, edges: keepPerParent(wished, edges, allNodes) }, copies };
 }

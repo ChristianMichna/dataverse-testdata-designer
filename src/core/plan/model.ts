@@ -14,21 +14,77 @@ export interface PlanNode {
     table: string;
     /** Name shown on the card when the same table appears more than once, e.g. "Vermittler". */
     alias: string | null;
-    /** Records to create: in total, or per parent record when the node has a perParent edge. */
+    /** Records to create: in total, or per parent record (or per combination of parent records) when the node has perParent edges. */
     count: number;
     position: Position;
     /** Values the user chose per column. Columns without an entry are generated when required, else left out of the record. */
     fields: Record<string, FieldSetting>;
     /** The status the records end in; null keeps the status Dataverse gives a new record. */
     status: TargetStatus | null;
+    /**
+     * Set when the card stands for one record that already exists in the environment instead of creating
+     * records: the run looks it up by this column and value (the first match) and binds the records that
+     * point to the card to it. Such a card has count 1, no fields, no status and no lookups of its own,
+     * and a cleanup never touches it.
+     */
+    existing?: ExistingRecord;
+}
+
+/** How an existing record is found. Both parts are empty until the user has chosen them. */
+export interface ExistingRecord {
+    column: string | null;
+    value: string | number | boolean | null;
+}
+
+/** What a "faker" setting can produce; the generator maps each to a kind of fake text. */
+export const FAKER_CATEGORIES = [
+    "firstName",
+    "lastName",
+    "fullName",
+    "company",
+    "jobTitle",
+    "city",
+    "street",
+    "zipCode",
+    "country",
+    "email",
+    "phone",
+    "url",
+    "word",
+    "sentence",
+] as const;
+export type FakerCategory = (typeof FAKER_CATEGORIES)[number];
+export const isFakerCategory = (value: unknown): value is FakerCategory => FAKER_CATEGORIES.includes(value as FakerCategory);
+
+/** A value a column can be given directly. */
+export type FixedValue = string | number | boolean;
+
+/** One entry of a "list" setting; an entry with weight 3 is picked three times as often as one with weight 1. */
+export interface ListItem {
+    value: FixedValue;
+    weight: number;
 }
 
 /**
- * A fixed value, a text pattern where {n} becomes the record's number within the card, or "generated":
- * the column is on the card and the generator picks the value. Only columns with a setting (and the
+ * How the values of one column are made for the records of a card. Only columns with a setting (and the
  * required ones) are written to a record.
+ *  - fixed: the same value for every record.
+ *  - pattern: text where {n} becomes the record's number within the card and {lookup.column} the value
+ *    of that column on the parent record the lookup points to, e.g. "Anfrage {n} von {kunde.lastname}".
+ *  - list: one of several values, by weight.
+ *  - sequence: start, start + step, start + 2 * step, … (number columns).
+ *  - range: a random number or date between two ends, both included (number and date columns).
+ *  - faker: a kind of fake text (text columns).
+ *  - generated: the column is on the card and the generator picks the value.
  */
-export type FieldSetting = { kind: "fixed"; value: string | number | boolean } | { kind: "pattern"; pattern: string } | { kind: "generated" };
+export type FieldSetting =
+    | { kind: "fixed"; value: FixedValue }
+    | { kind: "pattern"; pattern: string }
+    | { kind: "list"; items: ListItem[] }
+    | { kind: "sequence"; start: number; step: number }
+    | { kind: "range"; min: string | number; max: string | number }
+    | { kind: "faker"; category: FakerCategory }
+    | { kind: "generated" };
 
 /** statecode and statuscode; the reason must belong to the state. */
 export interface TargetStatus {
@@ -38,8 +94,10 @@ export interface TargetStatus {
 
 /**
  * An edge points from the record holding the lookup (`from`) to the record it refers to (`to`).
- * perParent: `from` records are created for each `to` record. assign: `to` records are handed out
- * to the `from` records in turn, without changing the count.
+ * perParent ("for each"): `from` records are created for each `to` record. A card may have several such edges: every
+ * combination of the parents' records is created, as far as the parents agree on the ancestors they share (see
+ * structure.ts). assign ("spread"): `to` records are handed out to the `from` records in turn, without changing the count.
+ * Files written before several "for each" lookups were possible have at most one per card and read as before.
  */
 export interface PlanEdge {
     id: string;
@@ -51,11 +109,20 @@ export interface PlanEdge {
     mode: "perParent" | "assign";
 }
 
+/** Languages of the generated names and places. German is the default and is not written to the file. */
+export const DATA_LOCALES = ["de", "en", "fr"] as const;
+export type DataLocale = (typeof DATA_LOCALES)[number];
+export const DEFAULT_LOCALE: DataLocale = "de";
+
 export interface Scenario {
     id: string;
     name: string;
     nodes: PlanNode[];
     edges: PlanEdge[];
+    /** Language of the generated values; absent means German. */
+    locale?: DataLocale;
+    /** Factor for the count of every card that is not created per parent; absent means 1. */
+    scale?: number;
 }
 
 export interface Collection {
@@ -74,8 +141,12 @@ export type PlanError =
     | "self-reference"
     | "cycle"
     | "no-free-lookup"
+    | "not-bound"
     | "not-editable"
     | "invalid-value"
-    | "invalid-status";
+    | "invalid-status"
+    | "existing-record"
+    | "not-existing-record"
+    | "has-lookups";
 
 export type CommandResult = { ok: true; scenario: Scenario } | { ok: false; error: PlanError };
