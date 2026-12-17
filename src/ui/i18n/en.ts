@@ -3,7 +3,7 @@
  * satisfies `Messages`, so the compiler names every text a new translation is still missing.
  * Texts with values are functions. Wording that needs a plural form decides it inside the language.
  */
-import { MAX_RECORDS_PER_CARD, type IssueCode } from "../../core/plan";
+import { MAX_RECORDS_PER_CARD, RUN_PREFIX_START, type IssueCode } from "../../core/plan";
 import type { PlanProblem } from "../../app/planStore";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
@@ -220,7 +220,7 @@ export const en = {
             "lookup-target": (c) => `The lookup “${c}” cannot point to this table in this environment.`,
             "required-lookup": (c) => `The required lookup “${c}” is not set.`,
             "no-prefix-column": () => "The table has no writable text column for the run prefix.",
-            "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix TDG-…-.`,
+            "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix ${RUN_PREFIX_START}…-.`,
             "too-many-records": () =>
                 `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count: counts multiply along lookups.`,
         } satisfies Record<IssueCode, (column: string) => string>,
@@ -340,8 +340,8 @@ export const en = {
     cleanup: {
         noCards: "No cards on the canvas yet.",
         intro: "One bulk delete job per table, in this order.",
-        scopeAll: "Scope: all runs, names starting with TDG-%",
-        scopeRun: (prefix: string) => `Scope: this run only, names starting with ${prefix}%`,
+        scopeAll: (pattern: string) => `Scope: all runs, names starting with ${pattern}`,
+        scopeRun: (pattern: string) => `Scope: this run only, names starting with ${pattern}`,
         copyAll: "Copy all",
         copyAllLabel: "Copy all FetchXML queries",
         helpTitle: "How to run this in Dynamics 365",

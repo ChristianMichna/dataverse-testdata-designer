@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
-import { cleanupQueries, runPrefix } from "../../core/plan";
+import { cleanupQueries, runPrefixPattern } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { useMessages } from "../i18n/useMessages";
 
@@ -69,7 +69,7 @@ export function CleanupPanel({ plan, run, clipboard, tableName }: CleanupPanelPr
                     </div>
                 )}
             </div>
-            <p className="cleanup-scope-note">{ofLastRun ? m.scopeRun(runPrefix(lastRunId)) : m.scopeAll}</p>
+            <p className="cleanup-scope-note">{ofLastRun ? m.scopeRun(runPrefixPattern(lastRunId)) : m.scopeAll(runPrefixPattern(null))}</p>
             <details className="cleanup-help">
                 <summary>{m.helpTitle}</summary>
                 <ol>

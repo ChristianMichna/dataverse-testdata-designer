@@ -4,7 +4,7 @@
  */
 import { createRunId, previewRun } from "../generate";
 import { loadTableDetail, type TableDetail } from "../metadata";
-import { buildPlan, MAX_RECORDS_PER_CARD, validateScenario, type Issue, type IssueCode, type Scenario } from "../plan";
+import { buildPlan, MAX_RECORDS_PER_CARD, RUN_ID_LENGTH, runPrefix, validateScenario, type Issue, type IssueCode, type Scenario } from "../plan";
 import type { DataverseClient } from "../ports";
 
 interface CheckOptions {
@@ -56,7 +56,7 @@ const PROBLEM_TEXT: Record<IssueCode, (table: string, column: string) => string>
     "lookup-target": (t, c) => `Lookup "${c}" on "${t}" cannot point to that table.`,
     "required-lookup": (t, c) => `Lookup "${c}" on "${t}" is required: add an edge for it.`,
     "no-prefix-column": (t) => `"${t}" has no writable text column for the run prefix.`,
-    "prefix-too-long": (_t, c) => `The value for "${c}" is too long to leave room for the run prefix TDG-XXXXX-.`,
+    "prefix-too-long": (_t, c) => `The value for "${c}" is too long to leave room for the run prefix ${runPrefix("X".repeat(RUN_ID_LENGTH))}.`,
     "too-many-records": (t) =>
         `The card of "${t}" would create more than ${String(MAX_RECORDS_PER_CARD)} records in one run: lower a count, per-parent counts multiply.`,
 };

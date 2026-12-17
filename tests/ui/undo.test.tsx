@@ -1,9 +1,9 @@
 /**
  * Undo and redo on the canvas: keyboard shortcuts, the offer after removing a card, and the keys that delete cards.
  */
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
@@ -31,6 +31,10 @@ async function setup() {
     const cards = () => within(canvas()).queryAllByRole("group", { name: /^Karte/ });
     return { user, add, cards };
 }
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe("undo and redo", () => {
     it("brings back a removed card with Ctrl+Z and removes it again with Ctrl+Shift+Z", async () => {
@@ -61,7 +65,26 @@ describe("undo and redo", () => {
         expect(screen.queryByText("Karte entfernt")).toBeNull();
     });
 
-    it("has undo and redo buttons in the plan bar that follow the history", async () => {
+    it("offers to restore again for a later removal after the first offer timed out", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const { user, add } = await setup();
+        const remove = async (name: string) =>
+            user.click(await within(await screen.findByRole("group", { name: `Karte ${name}` })).findByRole("button", { name: "Karte entfernen" }));
+        await add("Kontakt");
+        await remove("Kontakt");
+        expect(screen.getByText("Karte entfernt")).toBeTruthy();
+        act(() => {
+            vi.advanceTimersByTime(9000);
+        });
+        expect(screen.queryByText("Karte entfernt")).toBeNull();
+
+        // A change in between starts the count of removals over in the plan's history; the next removal must still be announced.
+        await add("Anfrage");
+        await remove("Anfrage");
+        expect(screen.getByText("Karte entfernt")).toBeTruthy();
+    });
+
+    it("has undo and redo buttons in the canvas tools that follow the history", async () => {
         const { user, add, cards } = await setup();
         expect(screen.getByRole("button", { name: "Rückgängig" })).toHaveProperty("disabled", true);
         await add("Kontakt");
@@ -111,5 +134,29 @@ describe("deleting cards with the keyboard", () => {
         await user.click(within(inspector).getByRole("textbox", { name: "Name der Karte" }));
         await user.keyboard("{Backspace}{Delete}");
         expect(cards()).toHaveLength(1);
+    });
+});
+
+describe("keys behind an open dialog", () => {
+    it("leave the cards alone while the run confirmation is open", async () => {
+        const { user, add, cards } = await setup();
+        await add("Kontakt");
+        await within(await editCard(user, "Kontakt")).findByRole("combobox", { name: "Status" });
+        await user.click(screen.getByRole("button", { name: "Lauf starten" }));
+        expect(await screen.findByRole("dialog")).toBeTruthy();
+
+        await user.keyboard("{Delete}{Backspace}");
+        expect(cards()).toHaveLength(1);
+        // Copy, paste and duplicate would add cards; undo would take the only card away.
+        await user.keyboard("{Control>}c{/Control}{Control>}v{/Control}{Control>}d{/Control}");
+        expect(cards()).toHaveLength(1);
+        await user.keyboard("{Control>}z{/Control}");
+        expect(cards()).toHaveLength(1);
+
+        // Closed again, the same keys work.
+        await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+        await editCard(user, "Kontakt");
+        await user.keyboard("{Delete}");
+        expect(cards()).toHaveLength(0);
     });
 });

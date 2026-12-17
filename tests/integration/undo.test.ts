@@ -103,4 +103,36 @@ describe("undo and redo", () => {
         expect(store.getState().scenario.nodes).toEqual([]);
         expect(store.getState().past).toEqual([]);
     });
+
+    it("leaves the lookup rows the user opened as they are, also those opened after the step that is undone", async () => {
+        const store = await setup();
+        store.getState().showLookup("n2", "new_kundeid");
+        store.getState().setCount("n2", 3);
+        store.getState().showLookup("n2", "new_vermittlerid");
+        store.getState().undo();
+        expect(store.getState().scenario.nodes[1]?.count).toBe(1);
+        expect(store.getState().shownLookups).toEqual({ n2: ["new_kundeid", "new_vermittlerid"] });
+        store.getState().redo();
+        expect(store.getState().shownLookups).toEqual({ n2: ["new_kundeid", "new_vermittlerid"] });
+    });
+
+    it("drops the opened rows of a card that is gone, so a new card with the same id starts without them", async () => {
+        const store = await setup();
+        store.getState().showLookup("n2", "new_kundeid");
+        store.getState().undo();
+        expect(store.getState().scenario.nodes.map((n) => n.id)).toEqual(["n1"]);
+        expect(store.getState().shownLookups).toEqual({});
+        await store.getState().addTable("new_anfrage");
+        expect(store.getState().scenario.nodes.map((n) => n.id)).toEqual(["n1", "n2"]);
+        expect(store.getState().shownLookups).toEqual({});
+    });
+
+    it("makes closing an empty lookup row no step of the history", async () => {
+        const store = await setup();
+        store.getState().showLookup("n2", "new_kundeid");
+        const steps = store.getState().past.length;
+        store.getState().hideLookup("n2", "new_kundeid");
+        expect(store.getState().past).toHaveLength(steps);
+        expect(store.getState().shownLookups).toEqual({});
+    });
 });

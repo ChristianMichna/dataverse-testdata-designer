@@ -1,5 +1,5 @@
 import type { Messages } from "./en";
-import { MAX_RECORDS_PER_CARD } from "../../core/plan";
+import { MAX_RECORDS_PER_CARD, RUN_PREFIX_START } from "../../core/plan";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
@@ -212,7 +212,7 @@ export const de: Messages = {
             "lookup-target": (c) => `Der Verweis „${c}“ kann in dieser Umgebung nicht auf diese Tabelle zeigen.`,
             "required-lookup": (c) => `Der Pflicht-Verweis „${c}“ ist nicht belegt.`,
             "no-prefix-column": () => "Die Tabelle hat keine beschreibbare Textspalte für das Lauf-Präfix.",
-            "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix TDG-…- aufzunehmen.`,
+            "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix ${RUN_PREFIX_START}…- aufzunehmen.`,
             "too-many-records": () =>
                 `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl: Anzahlen multiplizieren sich entlang der Lookups.`,
         },
@@ -329,8 +329,8 @@ export const de: Messages = {
     cleanup: {
         noCards: "Noch keine Karten auf der Fläche.",
         intro: "Ein Massenlöschauftrag je Tabelle, in dieser Reihenfolge.",
-        scopeAll: "Umfang: alle Läufe, Namen beginnen mit TDG-%",
-        scopeRun: (prefix) => `Umfang: nur dieser Lauf, Namen beginnen mit ${prefix}%`,
+        scopeAll: (pattern) => `Umfang: alle Läufe, Namen beginnen mit ${pattern}`,
+        scopeRun: (pattern) => `Umfang: nur dieser Lauf, Namen beginnen mit ${pattern}`,
         copyAll: "Alle kopieren",
         copyAllLabel: "Alle FetchXML-Abfragen kopieren",
         helpTitle: "So führst du das in Dynamics 365 aus",

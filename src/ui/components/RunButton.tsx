@@ -4,10 +4,11 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import type { EnvironmentInfo } from "../../core/ports";
-import { createRunId } from "../../core/generate";
-import { recordTotals, runPrefix, totalRecords } from "../../core/plan";
+import { runPrefixOf } from "../../core/generate";
+import { recordTotals, totalRecords } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { recordNames } from "../recordNames";
+import { runBlocker } from "../runBlocker";
 import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
 
@@ -61,21 +62,10 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
         });
     const reasonId = useId();
     const [prefixCopy, setPrefixCopy] = useState<"idle" | "copied" | "failed">("idle");
-    const prefix = runPrefix(createRunId(seed));
+    const prefix = runPrefixOf(seed);
     // Why the button does nothing, in the order the user can fix it.
-    const blocked = running
-        ? m.run.blocked.running
-        : !environment
-          ? m.run.blocked.notConnected
-          : scenario.nodes.length === 0
-            ? m.run.blocked.noCards
-            : !loaded
-              ? m.run.blocked.loading
-              : problems > 0
-                ? m.run.blocked.problems(problems)
-                : total === 0
-                  ? m.run.blocked.noCards
-                  : null;
+    const blocker = runBlocker({ running, connected: environment !== null, cards: scenario.nodes.length, loaded, problems, records: total });
+    const blocked = blocker === null ? null : blocker === "problems" ? m.run.blocked.problems(problems) : m.run.blocked[blocker];
 
     const openDialog = () => {
         // Render the content first, so Cancel exists to be focused. showModal would focus the first

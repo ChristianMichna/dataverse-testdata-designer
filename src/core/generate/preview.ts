@@ -29,6 +29,9 @@ export function createRunId(seed: number): string {
     return Array.from({ length: RUN_ID_LENGTH }, () => RUN_ID_ALPHABET[integerIn(random, 0, RUN_ID_ALPHABET.length - 1)]).join("");
 }
 
+/** The text every record of the run for this seed starts with (TDG-<RunID>-). */
+export const runPrefixOf = (seed: number): string => runPrefix(createRunId(seed));
+
 interface RecordRef {
     nodeId: string;
     /** 1-based number of the record within its card. */

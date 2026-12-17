@@ -266,3 +266,66 @@ describe("collections tab", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 });
+
+describe("saving first, when saving fails", () => {
+    /** Preferences that work until `breakIt` is called, then refuse every write. */
+    function breakable() {
+        const { preferences } = memoryPreferences();
+        let broken = false;
+        return {
+            preferences: {
+                get: (key: string) => preferences.get(key),
+                set: (key: string, value: unknown) => (broken ? Promise.reject(new Error("disk full")) : preferences.set(key, value)),
+            } satisfies Preferences,
+            breakIt: () => {
+                broken = true;
+            },
+        };
+    }
+    const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" });
+
+    it("keeps the plan when 'Speichern und neu beginnen' cannot save", async () => {
+        const { preferences, breakIt } = breakable();
+        const { user, add, rename, openTab, canvas } = await setup(preferences);
+        await add("Kontakt");
+        await rename("Vertrieb");
+        await openTab();
+        breakIt();
+        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Speichern und neu beginnen" }));
+        expect((await screen.findByRole("alert")).textContent).toMatch(/fehlgeschlagen/);
+        expect(nameField().value).toBe("Vertrieb");
+        expect(within(canvas()).getByRole("group", { name: /^Karte Kontakt/ })).toBeTruthy();
+    });
+
+    it("keeps the plan when 'Speichern und öffnen' cannot save", async () => {
+        const { preferences, breakIt } = breakable();
+        const { user, add, rename, openTab, canvas } = await setup(preferences);
+        await add("Kontakt");
+        await rename("Vertrieb");
+        await user.click(screen.getByRole("button", { name: "Speichern" }));
+        await openTab();
+        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await add("Firma");
+        await rename("Support");
+        breakIt();
+        await user.click(within(await screen.findByRole("listitem", { name: "Vertrieb" })).getByRole("button", { name: "Öffnen" }));
+        await user.click(screen.getByRole("button", { name: "Speichern und öffnen" }));
+        expect((await screen.findByRole("alert")).textContent).toMatch(/fehlgeschlagen/);
+        expect(nameField().value).toBe("Support");
+        expect(within(canvas()).getByRole("group", { name: /^Karte Firma/ })).toBeTruthy();
+    });
+
+    it("keeps the plan when 'Speichern und importieren' cannot save", async () => {
+        const golden = readFileSync(resolve("tests/golden/collection.v1.json"), "utf8");
+        const { preferences, breakIt } = breakable();
+        const { user, add, rename } = await setup(preferences, memoryFiles(golden));
+        await add("Kontakt");
+        await rename("Mein Entwurf");
+        breakIt();
+        await user.click(screen.getByRole("button", { name: "Importieren" }));
+        await user.click(screen.getByRole("button", { name: "Speichern und importieren" }));
+        expect((await screen.findByRole("alert")).textContent).toMatch(/fehlgeschlagen/);
+        expect(nameField().value).toBe("Mein Entwurf");
+    });
+});

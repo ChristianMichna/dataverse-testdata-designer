@@ -10,15 +10,13 @@ import { Icon } from "../components/Icon";
 import { UndoNotice } from "../components/UndoNotice";
 import { useMessages } from "../i18n/useMessages";
 import { motionDuration } from "../motion";
-import { useCardShortcuts, useUndoShortcuts } from "./cardShortcuts";
+import { useCardShortcuts, useDeleteShortcut, useUndoShortcuts } from "./cardShortcuts";
 import { orderedSelection } from "./orderedSelection";
+import { revealShift } from "./revealShift";
 import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
 
 const nodeTypes = { table: TableCard };
-
-/** Space kept between a card that was panned into view and the edge of the canvas, in pixels. */
-const REVEAL_MARGIN = 24;
 
 /** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
 const lookupColumnOf = (c: { sourceHandle?: string | null }) => (c.sourceHandle && c.sourceHandle !== "out" ? c.sourceHandle : null);
@@ -45,6 +43,7 @@ function Flow({ store, displayName }: CanvasProps) {
     const mousePosition = useCallback((): Position | null => (mouse.current ? screenToFlowPosition(mouse.current) : null), [screenToFlowPosition]);
     useCardShortcuts(store, mousePosition);
     useUndoShortcuts(store);
+    useDeleteShortcut(store);
     // The whole plan is shown when it is loaded, imported or gets its first card. After that the view stays where the
     // user put it: a new card is only panned into view (the zoom is kept), so the canvas never jumps under the cursor.
     const known = useRef<{ ids: Set<string>; revision: number } | null>(null);
@@ -63,26 +62,14 @@ function Flow({ store, displayName }: CanvasProps) {
         const area = stage.current?.getBoundingClientRect();
         if (!area) return;
         const { x, y, zoom } = getViewport();
-        // The new cards' box on screen, then the smallest shift that brings all of it in view with some margin.
-        const boxes = added.flatMap((id) => {
+        // The smallest shift that brings all of the new cards into view with some margin.
+        const cards = added.flatMap((id) => {
             const node = getInternalNode(id);
-            if (!node) return [];
-            const { width = 240, height = 120 } = node.measured;
-            const left = node.internals.positionAbsolute.x * zoom + x;
-            const top = node.internals.positionAbsolute.y * zoom + y;
-            return [{ left, top, right: left + width * zoom, bottom: top + height * zoom }];
+            return node
+                ? [{ x: node.internals.positionAbsolute.x, y: node.internals.positionAbsolute.y, width: node.measured.width, height: node.measured.height }]
+                : [];
         });
-        if (boxes.length === 0) return;
-        const box = {
-            left: Math.min(...boxes.map((b) => b.left)),
-            top: Math.min(...boxes.map((b) => b.top)),
-            right: Math.max(...boxes.map((b) => b.right)),
-            bottom: Math.max(...boxes.map((b) => b.bottom)),
-        };
-        const shift = (low: number, high: number, size: number) =>
-            low < REVEAL_MARGIN ? REVEAL_MARGIN - low : high > size - REVEAL_MARGIN ? Math.max(size - REVEAL_MARGIN - high, REVEAL_MARGIN - low) : 0;
-        const dx = shift(box.left, box.right, area.width);
-        const dy = shift(box.top, box.bottom, area.height);
+        const { dx, dy } = revealShift(cards, { x, y, zoom }, area);
         if (dx !== 0 || dy !== 0) void setViewport({ x: x + dx, y: y + dy, zoom }, { duration: motionDuration(200) });
     }, [nodeIds, revision, fitView, setViewport, getViewport, getInternalNode]);
     const labels = useMemo(() => cardLabels(scenario, displayName), [scenario, displayName]);
@@ -175,9 +162,8 @@ function Flow({ store, displayName }: CanvasProps) {
                 if (column !== null) state.connect(c.source, column, c.target);
                 else state.connectAny(c.source, c.target);
             }}
-            // Both keys delete the selected cards (not while typing: React Flow ignores keys in fields and in `.nokey` areas).
-            deleteKeyCode={["Backspace", "Delete"]}
-            onNodesDelete={(deleted) => state.removeNodes(deleted.map((n) => n.id))}
+            // Delete and Backspace are handled by useDeleteShortcut, which also stays out of dialogs.
+            deleteKeyCode={null}
             onDragOver={(e) => {
                 if (e.dataTransfer.types.includes(TABLE_DRAG_TYPE)) {
                     e.preventDefault();

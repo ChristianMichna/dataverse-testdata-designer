@@ -116,6 +116,27 @@ describe("card configuration", () => {
         expect(within(inspector).getByText("1 bis 1.000")).toBeTruthy();
     });
 
+    it("drops the hint about a corrected count when the change is undone or another card is chosen", async () => {
+        const { user, add } = await setup();
+        await add("Kontakt");
+        await add("Firma");
+        const inspector = await editCard(user, "Kontakt");
+        const count = within(inspector).getByRole("spinbutton", { name: "Anzahl" });
+        await user.clear(count);
+        await user.type(count, "5000{Enter}");
+        expect(within(inspector).getByRole("status")).toBeTruthy();
+        await user.keyboard("{Control>}z{/Control}");
+        expect(within(inspector).queryByRole("status")).toBeNull();
+
+        await user.clear(count);
+        await user.type(count, "5000{Enter}");
+        expect(within(inspector).getByRole("status")).toBeTruthy();
+        await editCard(user, "Firma");
+        expect(within(inspector).queryByRole("status")).toBeNull();
+        await editCard(user, "Kontakt");
+        expect(within(inspector).queryByRole("status")).toBeNull();
+    });
+
     it("writes the unit of the count in the singular for one record", async () => {
         const { user, add, card } = await setup();
         await add("Kontakt");

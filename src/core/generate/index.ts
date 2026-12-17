@@ -1,2 +1,2 @@
-export { createRunId, previewRun, type PreviewRecord } from "./preview";
+export { createRunId, previewRun, runPrefixOf, type PreviewRecord } from "./preview";
 export type { GeneratedValue } from "./values";

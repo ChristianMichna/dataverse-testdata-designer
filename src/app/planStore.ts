@@ -51,11 +51,11 @@ interface Clipboard {
     pastes: number;
 }
 
-/** What undo restores: the plan and the lookup rows the user opened (the view of the cards). Names and selection are not history. */
-interface Snapshot {
-    scenario: Scenario;
-    shownLookups: Record<string, string[]>;
-}
+/**
+ * What undo restores: the plan. Names, selection and the lookup rows the user opened are not history (opening an empty
+ * row is no step of its own, so restoring an older view of the rows could close one the user just opened).
+ */
+type Snapshot = Scenario;
 
 /** How many steps undo can go back. */
 const HISTORY_LIMIT = 100;
@@ -185,6 +185,8 @@ export interface PlanDefaults {
 
 export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults) {
     return createStore<PlanState>()((set, get) => {
+        /** Counts the removals of this store and is never reset, so a removal id is never used twice (edit() clears `removed`). */
+        let removals = 0;
         /**
          * Loads the metadata of tables. With `reload`, tables that are already known are read again and
          * replaced (a failed reload keeps the old entry). A load that finishes after the language of the
@@ -204,19 +206,15 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
         }
 
         /**
-         * Applies a change of the plan or of the opened lookups and remembers the state before it for undo. A change
-         * that leaves both as they were (a card dropped where it already is) is applied without a history entry.
+         * Applies a change and remembers the plan before it for undo. A change that leaves the plan as it was (a card
+         * dropped where it already is, an empty lookup row closed) is applied without a history entry.
          */
         function edit(update: (s: PlanState) => Partial<PlanState>): void {
             set((s) => {
                 const patch = update(s);
-                const changes =
-                    (patch.scenario !== undefined && JSON.stringify(patch.scenario) !== JSON.stringify(s.scenario)) ||
-                    (patch.shownLookups !== undefined && JSON.stringify(patch.shownLookups) !== JSON.stringify(s.shownLookups));
+                const changes = patch.scenario !== undefined && JSON.stringify(patch.scenario) !== JSON.stringify(s.scenario);
                 const base: Partial<PlanState> = { removed: null, ...patch };
-                return changes
-                    ? { ...base, past: [...s.past, { scenario: s.scenario, shownLookups: s.shownLookups }].slice(-HISTORY_LIMIT), future: [] }
-                    : base;
+                return changes ? { ...base, past: [...s.past, s.scenario].slice(-HISTORY_LIMIT), future: [] } : base;
             });
         }
 
@@ -226,13 +224,15 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                 const target = s[from][s[from].length - 1];
                 if (!target) return s;
                 const known = new Set(s.scenario.nodes.map((n) => n.id));
-                const restored = target.scenario.nodes.map((n) => n.id).filter((id) => !known.has(id));
-                const still = s.selection.filter((id) => target.scenario.nodes.some((n) => n.id === id));
+                const restored = target.nodes.map((n) => n.id).filter((id) => !known.has(id));
+                const still = s.selection.filter((id) => target.nodes.some((n) => n.id === id));
+                // The rows the user opened stay as they are, for the cards that are still there: ids are reused, so rows of a card that is gone must not move to a new one.
+                const stays = new Set(target.nodes.map((n) => n.id));
                 return {
-                    scenario: target.scenario,
-                    shownLookups: target.shownLookups,
+                    scenario: target,
+                    shownLookups: Object.fromEntries(Object.entries(s.shownLookups).filter(([id]) => stays.has(id))),
                     [from]: s[from].slice(0, -1),
-                    [to]: [...s[to], { scenario: s.scenario, shownLookups: s.shownLookups }],
+                    [to]: [...s[to], s.scenario],
                     // Bringing a card back selects it, so the user sees what came back.
                     ...selectionOf(restored.length > 0 ? restored : still),
                     removed: null,
@@ -357,7 +357,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
                     ...selectionOf(s.selection.filter((id) => !present.includes(id))),
                     shownLookups: present.reduce(without, s.shownLookups),
                     problem: null,
-                    removed: { id: (s.removed?.id ?? 0) + 1, count: present.length },
+                    removed: { id: ++removals, count: present.length },
                 }));
             },
             undo() {
