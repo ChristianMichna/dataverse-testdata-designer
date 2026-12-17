@@ -19,7 +19,7 @@ const recordName = (event: RunEvent, labels: Record<string, string>) => `${label
 const createdName = (event: CreatedEvent, labels: Record<string, string>) => event.name ?? recordName(event, labels);
 
 function failureText(event: FailureEvent, m: Messages["run"], labels: Record<string, string>): string {
-    if (event.outcome === "skipped") return m.skipped;
+    if (event.outcome === "skipped") return event.link ? m.linksGivenUp(event.link.relationship) : m.skipped;
     if (event.link)
         return m.linkFailed(
             `${labels[event.link.otherNodeId] ?? event.link.otherNodeId} ${String(event.link.otherNumber)}`,

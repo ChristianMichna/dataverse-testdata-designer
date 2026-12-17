@@ -315,6 +315,7 @@ export const en = {
         progress: (created: number, total: number) => `${created} of ${total} created`,
         progressWithLinks: (created: number, total: number, links: number) =>
             `${created} of ${total} created · ${links} ${plural(links, "link", "links")} made`,
+        linksGivenUp: (relationship: string) => `the remaining links through ${relationship} were not tried after repeated failures.`,
         linkFailed: (other: string, relationship: string, reason: string) => `could not link to ${other} through ${relationship}: ${reason}`,
         progressLabel: "Run progress",
         cleanUpRun: "Clean up this run",

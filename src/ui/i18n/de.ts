@@ -303,6 +303,7 @@ export const de: Messages = {
         progress: (created, total) => `${created} von ${total} angelegt`,
         progressWithLinks: (created, total, links) =>
             `${created} von ${total} angelegt · ${links} ${plural(links, "Verknüpfung", "Verknüpfungen")} hergestellt`,
+        linksGivenUp: (relationship) => `die übrigen Verknüpfungen über ${relationship} wurden nach wiederholten Fehlern nicht mehr versucht.`,
         linkFailed: (other, relationship, reason) => `Verknüpfung mit ${other} über ${relationship} fehlgeschlagen: ${reason}`,
         progressLabel: "Fortschritt des Laufs",
         cleanUpRun: "Diesen Lauf aufräumen",

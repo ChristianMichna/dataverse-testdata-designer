@@ -28,6 +28,7 @@ export function runAnswer(run: FinishedRun): AgentToolResult {
     const result = {
         runId,
         created: run.result?.created ?? run.created.length,
+        associated: run.result?.associated ?? 0,
         failed: run.result?.failed ?? failed,
         skipped: run.result?.skipped ?? run.failures.filter((e) => e.outcome === "skipped").length,
         aborted: run.result?.aborted ?? false,
@@ -38,7 +39,13 @@ export function runAnswer(run: FinishedRun): AgentToolResult {
         failures: run.failures.slice(0, LISTED_FAILURES).map((e) => ({
             node: e.nodeId,
             number: e.number,
-            message: e.outcome === "failed" ? e.message : "skipped because a record it links to was not created",
+            ...(e.link ? { link: { relationship: e.link.relationship, otherNode: e.link.otherNodeId, otherNumber: e.link.otherNumber } } : {}),
+            message:
+                e.outcome === "failed"
+                    ? e.message
+                    : e.link
+                      ? `the remaining links through ${e.link.relationship} were not tried after repeated failures`
+                      : "skipped because a record it links to was not created",
         })),
         failuresTruncated: run.failures.length > LISTED_FAILURES,
         cleanup: cleanupQueries(scenario, tables, runId),

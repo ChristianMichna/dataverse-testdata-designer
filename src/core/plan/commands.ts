@@ -242,6 +242,13 @@ export function brokenPlanRule(scenario: Scenario): string | null {
         )
             return `edge ${e.id} closes a cycle`;
     }
+    const linked = new Set<string>();
+    for (const a of scenario.associations ?? []) {
+        const pair = [a.from, a.to].sort().join("|");
+        const key = `${a.relationship}|${pair}`;
+        if (linked.has(key)) return `association ${a.id} links the same two nodes through ${a.relationship} again`;
+        linked.add(key);
+    }
     const perParent = scenario.edges.filter((e) => e.mode === "perParent").map((e) => e.from);
     const twice = perParent.find((from, i) => perParent.indexOf(from) !== i);
     return twice ? `node ${twice} has more than one perParent edge` : null;

@@ -140,7 +140,7 @@ describe("running a plan with associations", () => {
         expect(writer.associations[0]).toMatchObject({ table: "new_anfrage", relationship: "new_anfrage_product", otherTable: "product" });
     });
 
-    it("skips a pair when one of its records was not created, and says so", async () => {
+    it("leaves out a pair when one of its records was not created (the failed record is the one reported)", async () => {
         const writer = createFakeDataverseWriter();
         writer.failNext("product", "Boom");
         const events: RunEvent[] = [];
@@ -192,11 +192,26 @@ describe("associations in a collection file", () => {
     it("gives up on a relationship after ten refused links instead of failing every pair", async () => {
         const writer = createFakeDataverseWriter();
         for (let i = 0; i < 30; i++) writer.failNext("new_anfrage", "Refused", "associate");
-        const result = await executeRun(plan(5, 5), tables, writer, { seed: 1, now });
+        const events: RunEvent[] = [];
+        const result = await executeRun(plan(5, 5), tables, writer, { seed: 1, now, onEvent: (e) => events.push(e) });
+        // One entry says why the rest was not tried.
+        expect(events.filter((e) => e.outcome === "skipped")).toEqual([
+            expect.objectContaining({ link: expect.objectContaining({ relationship: "new_anfrage_product" }) as unknown }),
+        ]);
         // Links already under way (up to four) still finish and fail; every other pair is skipped.
         expect(result.associated).toBe(0);
         expect(result.failed).toBeGreaterThanOrEqual(10);
         expect(result.failed).toBeLessThan(15);
         expect(result.failed + result.skipped).toBe(25);
+    });
+
+    it("refuses a file that links the same two cards through the same relationship twice, in either direction", () => {
+        const s = plan(1, 1);
+        const doubled = {
+            ...s,
+            associations: [...(s.associations ?? []), { id: "a2", from: "n3", to: "n2", relationship: "new_anfrage_product", mode: "all" as const }],
+        };
+        const parsed = parseCollection(serializeCollection(createCollection("Doppelt", [doubled])));
+        expect(parsed).toMatchObject({ ok: false, detail: expect.stringContaining("again") as unknown });
     });
 });

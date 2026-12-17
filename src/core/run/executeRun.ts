@@ -25,7 +25,8 @@ export type CreatedEvent = RecordRef & { outcome: "created"; id: string };
  * What happened to one record. A failed record has an id when it was created and only its
  * status steps failed; it stays in Dataverse and the records pointing to it are still created.
  */
-export type FailureEvent = (RecordRef & { outcome: "failed"; message: string; id?: string; link?: LinkRef }) | (RecordRef & { outcome: "skipped" });
+export type FailureEvent =
+    (RecordRef & { outcome: "failed"; message: string; id?: string; link?: LinkRef }) | (RecordRef & { outcome: "skipped"; link?: LinkRef });
 
 /** The record a failed link was meant to reach, and the relationship it goes through; `message` is the reason Dataverse gave. */
 interface LinkRef {
@@ -181,15 +182,19 @@ export async function executeRun(
 
     /** Links the pairs of one association; a pair whose records were not both created is left out, and a refused link is a failure of the `from` record. */
     async function link(association: PlanAssociation) {
-        const from = nodes.get(association.from) as PlanNode;
-        const to = nodes.get(association.to) as PlanNode;
+        const from = nodes.get(association.from);
+        const to = nodes.get(association.to);
+        // The plan is validated before it runs, so both ends exist; a plan that bypassed that has nothing to link.
+        if (!from || !to) return;
         const prefix = prefixColumn(tables[from.table] as TableDetail);
         const nameOf = (number: number) => {
             const record = prefix ? records.find((r) => r.nodeId === from.id && r.number === number) : undefined;
             return record && prefix ? String(record.values[prefix]) : null;
         };
+        const linkRef = (otherNumber: number): LinkRef => ({ relationship: association.relationship, otherNodeId: to.id, otherNumber });
         const pairs = associationPairs(scenario, association);
         let failures = 0;
+        let gaveUp = false;
         await inParallel(
             pairs,
             PARALLEL_REQUESTS,
@@ -198,6 +203,9 @@ export async function executeRun(
                 if (!id || !otherId) return;
                 if (failures >= MAX_LINK_FAILURES) {
                     result.skipped++;
+                    // One entry per relationship says why the rest was not tried; the count above has all of them.
+                    if (!gaveUp) options.onEvent?.({ nodeId: from.id, number: pair.from, name: nameOf(pair.from), outcome: "skipped", link: linkRef(pair.to) });
+                    gaveUp = true;
                     return;
                 }
                 try {
@@ -212,7 +220,7 @@ export async function executeRun(
                         name: nameOf(pair.from),
                         outcome: "failed",
                         message: messageOf(error),
-                        link: { relationship: association.relationship, otherNodeId: to.id, otherNumber: pair.to },
+                        link: linkRef(pair.to),
                     });
                 }
             },

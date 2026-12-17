@@ -36,6 +36,14 @@ describe("PPTB Dataverse client", () => {
         expect(urls).toEqual(["EntityDefinitions?$select=LogicalName"]);
     });
 
+    it("says clearly that a host without association support cannot link records", async () => {
+        const noop = () => Promise.resolve({ id: "x" });
+        const writer = createPptbDataverseWriter({ create: noop, update: () => Promise.resolve(), execute: () => Promise.resolve({}) } as never);
+        await expect(
+            writer.associate({ table: "team", id: "t", relationship: "teammembership_association", otherTable: "systemuser", otherId: "u" }),
+        ).rejects.toThrow("This host cannot link records");
+    });
+
     it("creates, updates, associates and runs actions through the host and returns the id the host reports", async () => {
         const calls: unknown[][] = [];
         const writer = createPptbDataverseWriter({
