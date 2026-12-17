@@ -48,6 +48,7 @@ export interface DataverseWriter {
      * transaction, so a rejection means that no record of it was created: a run sends the records of a rejected
      * batch one by one and relies on that. Elastic tables may keep part of a batch, which would make the single
      * requests create some records twice; the live write contract checks the standard-table behaviour.
+     * Like every writer method it must not rely on `this`: the run takes it out of the object.
      */
     createMany?: (table: string, records: Array<Record<string, unknown>>) => Promise<string[]>;
     /** Only on hosts that can do it (PPTB updateMultiple): every record holds the table's id column and the values to set. */

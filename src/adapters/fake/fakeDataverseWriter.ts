@@ -155,6 +155,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
     }
 
     /** Records Dataverse rejects once when sent alone, by body: what a planted failure of a batch turns into, so sending the records one by one finds the bad one. */
+    // Keyed by the body, so only that exact record fails; the entry goes when it has failed once. Meant for one planted failure per test.
     const rejected = new Map<string, string>();
 
     function takeFailure(method: FakeRequest["method"], table: string) {
