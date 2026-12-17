@@ -4,8 +4,8 @@
  * it finds: a code for the user and a technical detail with the path in the file.
  */
 import { isLogicalName } from "../metadata";
-import { brokenPlanRule, MAX_COUNT, MIN_COUNT } from "./commands";
-import type { Collection, FieldSetting, PlanEdge, PlanNode, Scenario, TargetStatus } from "./model";
+import { brokenPlanRule, MAX_COUNT, MAX_SCALE, MIN_COUNT } from "./commands";
+import { DATA_LOCALES, DEFAULT_LOCALE, type Collection, type FieldSetting, PlanEdge, PlanNode, Scenario, TargetStatus } from "./model";
 
 export function createCollection(name: string, scenarios: Scenario[]): Collection {
     return { format: "tdg-collection", version: 1, name, scenarios };
@@ -130,6 +130,22 @@ function readEdge(value: unknown, path: string, nodeIds: ReadonlySet<string>): P
     return result;
 }
 
+/** Language and scale are optional; files written before they existed have neither. */
+function readOptions(scenario: Json, path: string): Pick<Scenario, "locale" | "scale"> {
+    const options: Pick<Scenario, "locale" | "scale"> = {};
+    if (scenario.locale !== undefined) {
+        const locale = DATA_LOCALES.find((l) => l === scenario.locale);
+        if (!locale) throw new ShapeError(`${path}.locale must be one of ${DATA_LOCALES.join(", ")}`);
+        if (locale !== DEFAULT_LOCALE) options.locale = locale;
+    }
+    if (scenario.scale !== undefined) {
+        const scale = whole(scenario, "scale", path);
+        if (scale < 1 || scale > MAX_SCALE) throw new ShapeError(`${path}.scale must be a whole number from 1 to ${MAX_SCALE}`);
+        if (scale !== 1) options.scale = scale;
+    }
+    return options;
+}
+
 function readScenario(value: unknown, path: string): Scenario {
     const scenario = object(value, path);
     const nodes = list(scenario, "nodes", path).map((n, i) => readNode(n, `${path}.nodes[${i}]`));
@@ -138,7 +154,7 @@ function readScenario(value: unknown, path: string): Scenario {
     const edges = list(scenario, "edges", path).map((e, i) => readEdge(e, `${path}.edges[${i}]`, ids));
     const bound = new Set(edges.map((e) => `${e.from}/${e.column}`));
     if (bound.size !== edges.length) throw new ShapeError(`${path}.edges binds a lookup column twice`);
-    const result = { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges };
+    const result: Scenario = { id: text(scenario, "id", path), name: text(scenario, "name", path), nodes, edges, ...readOptions(scenario, path) };
     const broken = brokenPlanRule(result);
     if (broken) throw new ShapeError(`${path}: ${broken}`);
     return result;

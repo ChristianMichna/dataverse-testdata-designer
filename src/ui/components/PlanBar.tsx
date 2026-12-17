@@ -1,11 +1,12 @@
 import { useMemo, useRef } from "react";
 import { useStore } from "zustand";
-import { totalRecords } from "../../core/plan";
+import { DATA_LOCALES, DEFAULT_LOCALE, MAX_SCALE, totalRecords } from "../../core/plan";
 import type { LibraryStore } from "../../app/libraryStore";
 import type { PlanStore } from "../../app/planStore";
 import { useMessages } from "../i18n/useMessages";
 import { useUnsavedChanges } from "../useUnsavedChanges";
 import { DraftInput } from "./DraftInput";
+import { Select } from "./Select";
 
 /** The row under the header: collection name, plan size, import and export. */
 export function PlanBar({ store, library }: { store: PlanStore; library: LibraryStore }) {
@@ -35,6 +36,24 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
     return (
         <div className="planbar">
             <DraftInput className="planbar-name" aria-label={m.planBar.nameLabel} value={name} onCommit={(text) => actions.rename(text)} />
+            <Select
+                className="planbar-locale"
+                label={m.planBar.dataLocaleLabel}
+                value={scenario.locale ?? DEFAULT_LOCALE}
+                options={DATA_LOCALES.map((locale) => ({ value: locale, label: m.planBar.dataLocales[locale] }))}
+                onChange={(locale) => actions.setLocale(locale)}
+            />
+            <label className="planbar-scale" title={m.planBar.scaleLabel}>
+                <span aria-hidden="true">×</span>
+                <DraftInput
+                    type="number"
+                    min={1}
+                    max={MAX_SCALE}
+                    aria-label={m.planBar.scaleLabel}
+                    value={String(scenario.scale ?? 1)}
+                    onCommit={(text) => actions.setScale(Number(text))}
+                />
+            </label>
             <span className="planbar-size">{m.planBar.size(cards, links, records)}</span>
             {unsaved && <span className="planbar-unsaved">{m.planBar.unsaved}</span>}
             {libraryProblem && (

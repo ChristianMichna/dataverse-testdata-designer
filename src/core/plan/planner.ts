@@ -12,7 +12,10 @@ export interface PlanStep {
     total: number;
 }
 
-/** Records per card in the whole run: its count, times the parent's total for a per-parent lookup. */
+/**
+ * Records per card in the whole run: its count, times the parent's total for a per-parent lookup.
+ * The plan's scale factor multiplies the cards that have no such parent, so a chain grows evenly.
+ */
 export function recordTotals(scenario: Scenario): Map<string, number> {
     const totals = new Map<string, number>();
     const totalOf = (nodeId: string): number => {
@@ -20,7 +23,7 @@ export function recordTotals(scenario: Scenario): Map<string, number> {
         if (known !== undefined) return known;
         const count = scenario.nodes.find((n) => n.id === nodeId)?.count ?? 0;
         const perParent = scenario.edges.find((e) => e.from === nodeId && e.mode === "perParent");
-        const result = perParent ? count * totalOf(perParent.to) : count;
+        const result = perParent ? count * totalOf(perParent.to) : count * (scenario.scale ?? 1);
         totals.set(nodeId, result);
         return result;
     };

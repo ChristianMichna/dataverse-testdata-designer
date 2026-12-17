@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { isRequired, type ColumnInfo } from "../../core/metadata";
-import { editableKind, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
+import { editableKind, isRelativeDate, PATTERN_NUMBER, type FieldSetting } from "../../core/plan";
 import type { Messages } from "../i18n";
 import { useMessages } from "../i18n/useMessages";
 import { DraftInput } from "./DraftInput";
@@ -42,6 +41,8 @@ interface DateValueProps {
     dateOnly: boolean;
     className: string;
     label: string;
+    /** Says that a relative date such as today+14d is allowed. */
+    hint: string;
     placeholder: string;
     value: string;
     onCommit: (text: string) => void;
@@ -49,21 +50,20 @@ interface DateValueProps {
 }
 
 /**
- * A date input that says what empty means. A native date input cannot show a placeholder (it shows the
- * browser's mask), so an empty one is a text input with the placeholder until it gets the focus.
+ * A date input that says what empty means and takes relative dates. A native date input cannot show a
+ * placeholder (it shows the browser's mask) and cannot hold text like "today+14d", so it is a text input
+ * while it is empty or relative, and the browser's date picker once the value is a calendar date.
  */
-function DateValue({ dateOnly, className, label, placeholder, value, onCommit, commitOnUnmount }: DateValueProps) {
-    const [focused, setFocused] = useState(false);
+function DateValue({ dateOnly, className, label, hint, placeholder, value, onCommit, commitOnUnmount }: DateValueProps) {
     return (
         <DraftInput
             commitOnUnmount={commitOnUnmount}
-            type={focused || value !== "" ? (dateOnly ? "date" : "datetime-local") : "text"}
+            type={value !== "" && !isRelativeDate(value) ? (dateOnly ? "date" : "datetime-local") : "text"}
             className={className}
             aria-label={label}
+            title={hint}
             placeholder={placeholder}
             value={value}
-            onFocus={() => setFocused(true)}
-            onLeave={() => setFocused(false)}
             onCommit={onCommit}
         />
     );
@@ -118,6 +118,7 @@ export function FieldValue({ column, setting, onChange, className = "field-input
                     dateOnly={column.type === "datetime" && column.dateOnly}
                     className={className}
                     label={label}
+                    hint={m.dateHint}
                     placeholder={placeholder}
                     value={current}
                     onCommit={(text) => (text === "" ? onChange(null) : fixed(text))}

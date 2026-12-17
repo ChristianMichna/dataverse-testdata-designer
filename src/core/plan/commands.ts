@@ -4,10 +4,12 @@
  */
 import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
 import { editableKind, fitsColumn, statusChoices } from "./fields";
-import type { CommandResult, FieldSetting, PlanEdge, PlanNode, Position, Scenario, TargetStatus } from "./model";
+import { DATA_LOCALES, DEFAULT_LOCALE, type CommandResult, type FieldSetting, PlanEdge, PlanNode, Position, Scenario, TargetStatus } from "./model";
 
 export const MIN_COUNT = 1;
 export const MAX_COUNT = 1000;
+/** Largest factor for the number of records; the limit per card still applies to the result. */
+export const MAX_SCALE = 1000;
 
 export function emptyScenario(name = "Scenario 1"): Scenario {
     return { id: "s1", name, nodes: [], edges: [] };
@@ -56,6 +58,23 @@ export function moveNode(scenario: Scenario, nodeId: string, position: Position)
 export function setCount(scenario: Scenario, nodeId: string, count: number): Scenario {
     const clamped = Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(Number.isFinite(count) ? count : MIN_COUNT)));
     return updateNode(scenario, nodeId, { count: clamped });
+}
+
+/** Sets the language of the generated values; a language the tool does not know changes nothing. */
+export function setLocale(scenario: Scenario, locale: string): Scenario {
+    const known = DATA_LOCALES.find((l) => l === locale);
+    if (!known) return scenario;
+    const next = { ...scenario };
+    delete next.locale;
+    return known === DEFAULT_LOCALE ? next : { ...next, locale: known };
+}
+
+/** Sets the factor for the number of records; anything but a whole number from 1 to MAX_SCALE changes nothing. */
+export function setScale(scenario: Scenario, scale: number): Scenario {
+    if (!Number.isInteger(scale) || scale < 1 || scale > MAX_SCALE) return scenario;
+    const next = { ...scenario };
+    delete next.scale;
+    return scale === 1 ? next : { ...next, scale };
 }
 
 export function setAlias(scenario: Scenario, nodeId: string, alias: string): Scenario {

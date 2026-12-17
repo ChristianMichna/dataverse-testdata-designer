@@ -3,9 +3,9 @@
  * precision and options. Realistic German names and places come from Faker, driven by our
  * seeded Random. Column names only pick a fitting kind of text; no table is special-cased.
  */
-import { base, de, Faker } from "@faker-js/faker";
+import { base, de, en, fr, Faker } from "@faker-js/faker";
 import type { ColumnInfo } from "../metadata";
-import { editableKind, maxLengthOf } from "../plan";
+import { DEFAULT_LOCALE, editableKind, maxLengthOf, type DataLocale } from "../plan";
 import { integerIn, type Random } from "./random";
 
 export type GeneratedValue = string | number | boolean;
@@ -15,9 +15,33 @@ const NUMBER_WINDOW = 1000;
 const DATE_WINDOW_DAYS = 30;
 const DAY_MS = 86_400_000;
 
-export function createFaker(random: Random): Faker {
-    return new Faker({ locale: [de, base], randomizer: { next: () => random.next(), seed: () => undefined } });
+const LOCALES = { de, en, fr } as const;
+
+export function createFaker(random: Random, locale: DataLocale = DEFAULT_LOCALE): Faker {
+    return new Faker({ locale: [LOCALES[locale], base], randomizer: { next: () => random.next(), seed: () => undefined } });
 }
+
+/**
+ * Values that can never reach a real person: e-mail and web addresses under the reserved top-level
+ * domain .invalid (RFC 2606), phone numbers from the ranges the authorities keep for fiction. A flow
+ * or a mailing that runs on the test records then has nobody to write to.
+ */
+const FICTIONAL_PHONE: Record<DataLocale, (faker: Faker) => string> = {
+    de: (f) => `030 23125 ${f.string.numeric(3)}`,
+    en: (f) => `+1 555 01${f.string.numeric(2)}`,
+    fr: (f) => `01 99 00 ${f.string.numeric(2)} ${f.string.numeric(2)}`,
+};
+
+/** Lower-case letters, digits and hyphens only, so any name makes a valid host or user name. */
+const slug = (text: string, fallback: string) =>
+    text
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || fallback;
+
+const safeEmail = (faker: Faker) => `${slug(faker.person.firstName(), "user")}.${slug(faker.person.lastName(), "test")}@example.invalid`;
+const safeUrl = (faker: Faker) => `https://${slug(faker.word.noun(), "site")}.example.invalid`;
 
 /** Text that fits the column's name and format; the first matching rule wins. */
 const TEXT_RULES: Array<{ match: RegExp; make: (faker: Faker) => string }> = [
@@ -30,11 +54,11 @@ const TEXT_RULES: Array<{ match: RegExp; make: (faker: Faker) => string }> = [
     { match: /country|\bland\b/, make: (f) => f.location.country() },
 ];
 
-function textValue(column: ColumnInfo, faker: Faker): string {
+function textValue(column: ColumnInfo, faker: Faker, locale: DataLocale): string {
     const format = column.type === "text" ? column.format : null;
-    if (format === "Email") return faker.internet.email().toLowerCase();
-    if (format === "Phone") return faker.phone.number();
-    if (format === "Url") return faker.internet.url();
+    if (format === "Email") return safeEmail(faker);
+    if (format === "Phone") return FICTIONAL_PHONE[locale](faker);
+    if (format === "Url") return safeUrl(faker);
     if (column.type === "memo") return faker.lorem.sentences(2);
     const name = `${column.logicalName} ${column.displayName}`.toLowerCase();
     const rule = TEXT_RULES.find((r) => r.match.test(name));
@@ -67,11 +91,18 @@ function dateValue(column: ColumnInfo, random: Random, now: Date): string | unde
  * A value for one record, or undefined for columns that take no value (lookups, status,
  * read-only and system columns). `room` shortens text, e.g. to leave space for the run prefix.
  */
-export function generateValue(column: ColumnInfo, random: Random, faker: Faker, now: Date, room = 0): GeneratedValue | undefined {
+export function generateValue(
+    column: ColumnInfo,
+    random: Random,
+    faker: Faker,
+    now: Date,
+    room = 0,
+    locale: DataLocale = DEFAULT_LOCALE,
+): GeneratedValue | undefined {
     switch (editableKind(column)) {
         case "text": {
             const max = maxLengthOf(column);
-            const text = textValue(column, faker);
+            const text = textValue(column, faker, locale);
             return max === null ? text : text.slice(0, Math.max(0, max - room)).trimEnd();
         }
         case "number":
