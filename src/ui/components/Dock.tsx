@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 import type { ExplorerStore } from "../../app/explorerStore";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -134,7 +134,14 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
     return (
         <section className="dock" aria-label={m.label} data-area="dock">
             <div className="dock-bar">
-                <div ref={tabsBox} className="dock-tabs">
+                <div
+                    ref={tabsBox}
+                    className="dock-tabs"
+                    // What all tabs need (a pixel more, against rounding): the row asks for this much, so the context name gives way before a tab moves into the menu.
+                    style={
+                        natural ? ({ "--dock-tabs-natural": `${Math.ceil(natural.widths.reduce((sum, w) => sum + w, 0)) + 1}px` } as CSSProperties) : undefined
+                    }
+                >
                     <div ref={tabList} role="tablist" aria-label={m.tabsLabel} onKeyDown={onTabKeyDown}>
                         {tabs.map((t, i) =>
                             shown.includes(i) ? (

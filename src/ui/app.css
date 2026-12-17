@@ -1576,7 +1576,9 @@
     .dock-tabs {
         position: relative;
         display: flex;
-        flex: 1 1 0;
+
+        /* It asks for the width all tabs need (set from the measured copy), the context name beside it shrinks first. */
+        flex: 1 0.001 var(--dock-tabs-natural, 0px);
         min-width: 0;
 
         & [role="tablist"] {
@@ -1654,15 +1656,16 @@
     }
 
     .dock-context {
-        flex: 0 1 auto;
+        /* Gives way to the tabs: a shrink factor far above the tabs' one makes it shrink first, down to a few letters. */
+        flex: 0 1000 auto;
         max-width: 140px;
+        min-width: 40px;
         margin-left: auto;
         align-self: center;
         padding: 0 8px;
         font-size: 12px;
         font-weight: 600;
         white-space: nowrap;
-        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
     }

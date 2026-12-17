@@ -197,6 +197,38 @@ describe("a window under 1100 px", () => {
         expect(inspectorRail().getAttribute("aria-expanded")).toBe("false");
     });
 
+    it("closes the drawer when Shift+Tab moves the focus from its rail to the cards under it", async () => {
+        const { user, addCard } = await setup({ width: 960 });
+        await addCard("Kontakt");
+        await editCard(user, "Kontakt");
+        const panel = screen.getByRole("complementary", { name: "Inspector" });
+        // Backwards through the drawer: its head, then the rail button in front of it. Both keep it open.
+        for (let step = 0; step < 40 && document.activeElement !== inspectorRail(); step++) {
+            await user.tab({ shift: true });
+            if (document.activeElement !== inspectorRail()) expect(panel.contains(document.activeElement)).toBe(true);
+        }
+        expect(document.activeElement).toBe(inspectorRail());
+        expect(countField()).not.toBeNull();
+        await user.tab({ shift: true });
+        expect(countField()).toBeNull();
+        expect(inspectorRail().getAttribute("aria-expanded")).toBe("false");
+        expect(document.activeElement).not.toBe(document.body);
+        expect(screen.getByRole("main", { name: "Plan" }).contains(document.activeElement)).toBe(true);
+    });
+
+    it("closes the drawer when Tab moves the focus on past its last control", async () => {
+        const { user, addCard } = await setup({ width: 960 });
+        await addCard("Kontakt");
+        await editCard(user, "Kontakt");
+        const panel = screen.getByRole("complementary", { name: "Inspector" });
+        for (let step = 0; step < 80 && countField() !== null; step++) {
+            await user.tab();
+            if (countField() !== null) expect(panel.contains(document.activeElement)).toBe(true);
+        }
+        expect(countField()).toBeNull();
+        expect(document.activeElement).not.toBe(document.body);
+    });
+
     it("reaches the inspector with F6 (it opens) and closes it again when F6 moves on", async () => {
         const { user, addCard } = await setup({ width: 1000 });
         await addCard("Kontakt");
@@ -253,9 +285,51 @@ describe("a window under 900 px", () => {
         const { user } = await setup({ width: 800 });
         await user.click(explorerRail());
         await user.type(screen.getByRole("searchbox", { name: "Tabelle suchen" }), "kon");
-        await user.keyboard("{Escape}");
+        await user.click(explorerRail());
+        expect(tablesList()).toBeNull();
         await user.click(explorerRail());
         expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Tabelle suchen" }).value).toBe("kon");
+    });
+
+    it("lets Escape in the search field first clear the text, and close the flyout with the next one", async () => {
+        const { user } = await setup({ width: 800 });
+        await user.click(explorerRail());
+        const search = screen.getByRole<HTMLInputElement>("searchbox", { name: "Tabelle suchen" });
+        await user.type(search, "kon");
+        await user.keyboard("{Escape}");
+        expect(search.value).toBe("");
+        expect(tablesList()).not.toBeNull();
+        await user.keyboard("{Escape}");
+        expect(tablesList()).toBeNull();
+        expect(document.activeElement).toBe(explorerRail());
+    });
+
+    it("closes the flyout when Tab moves the focus out of it, so it never hides what has the focus", async () => {
+        const { user } = await setup({ width: 800 });
+        await user.keyboard("{Control>}b{/Control}");
+        const flyout = tablesList()!.closest("aside")!;
+        expect(flyout.contains(document.activeElement)).toBe(true);
+        // Backwards stays inside (the search field and the filters are in front of the list) ...
+        await user.tab({ shift: true });
+        expect(flyout.contains(document.activeElement)).toBe(true);
+        expect(tablesList()).not.toBeNull();
+        // ... and forwards past the list leaves it: the next control is the plan bar's.
+        await user.tab();
+        await user.tab();
+        expect(tablesList()).toBeNull();
+        expect(document.activeElement).not.toBe(document.body);
+        expect(flyout.contains(document.activeElement)).toBe(false);
+        expect(explorerRail().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("keeps the flyout open while the focus moves between its rail button and its content", async () => {
+        const { user } = await setup({ width: 800 });
+        await user.click(explorerRail());
+        // The rail button is in front of the flyout in the tab order; Shift+Tab out of the search field reaches it.
+        explorerRail().focus();
+        await user.tab();
+        expect(tablesList()).not.toBeNull();
+        expect(tablesList()!.closest("aside")!.contains(document.activeElement)).toBe(true);
     });
 
     it("walks the areas with F6: the flyout opens for the tables and closes when the focus moves on", async () => {
@@ -326,6 +400,24 @@ describe("the plan bar", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Datei" }));
     });
 
+    it("leaves the File menu with Tab: it closes and the focus continues from the button, not from the page's start", async () => {
+        const { user } = await setup({ width: 1280, planBar: 700 });
+        const file = screen.getByRole("button", { name: "Datei" });
+        await user.click(file);
+        await user.tab();
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement).not.toBe(file);
+        expect(file.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        await user.click(file);
+        await user.tab({ shift: true });
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement).not.toBe(file);
+        expect(file.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    });
+
     it("keeps the 1.000-record warning in the compact bar", async () => {
         const { user, addCard } = await setup({ width: 1280, planBar: 700 });
         await addCard("Kontakt");
@@ -388,6 +480,21 @@ describe("the dock", () => {
         expect(document.activeElement).toBe(selected);
         expect(tabNames()).toEqual(["Spalten", "Probleme", "Aufräumen"]);
         expect(screen.getByRole("button", { name: /^Weitere Reiter \(4\)/ })).toBeTruthy();
+    });
+
+    it("leaves the overflow menu with Tab like any menu: the focus continues from its button", async () => {
+        tabWidths();
+        const { user } = await setup({ width: 1280, tabs: 360 });
+        const more = screen.getByRole("button", { name: /^Weitere Reiter/ });
+        await user.click(more);
+        await user.tab({ shift: true });
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(document.activeElement).not.toBe(document.body);
+        expect(more.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+        await user.click(more);
+        await user.tab();
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(more.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it("keeps the tab pattern: one tab stop and the arrows walk through all tabs, also the ones in the menu", async () => {

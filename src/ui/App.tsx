@@ -199,6 +199,29 @@ export function App({
         };
     }, [overlay, hideOverlay]);
 
+    // An overlay must not hide what has the keyboard focus (WCAG 2.2 focus not obscured): when Tab or Shift+Tab moves the focus out
+    // of it and out of its rail, it closes. A click is left alone (the user sees what they click, and the card that is clicked
+    // with the drawer open opens it for that card), and so are menus and lists drawn outside the overlay and dialogs.
+    useEffect(() => {
+        if (overlay === null) return;
+        let byKeyboard = false;
+        const keyed = () => (byKeyboard = true);
+        const pointed = () => (byKeyboard = false);
+        const moved = (event: FocusEvent) => {
+            if (!byKeyboard || !(event.target instanceof Element) || dialogOpen()) return;
+            if (event.target.closest(`[data-overlay="${overlay}"], [data-rail="${overlay}"], [role="menu"], [role="listbox"]`)) return;
+            hideOverlay();
+        };
+        document.addEventListener("keydown", keyed, true);
+        document.addEventListener("pointerdown", pointed, true);
+        document.addEventListener("focusin", moved);
+        return () => {
+            document.removeEventListener("keydown", keyed, true);
+            document.removeEventListener("pointerdown", pointed, true);
+            document.removeEventListener("focusin", moved);
+        };
+    }, [overlay, hideOverlay]);
+
     // F6, Enter on a card and the like reach a rail's area by opening it, and leave it by closing it again.
     useEffect(() => {
         const hooksFor = (area: OverlayArea, overlaid: boolean) =>

@@ -168,6 +168,12 @@ export function Explorer({ store, onAdd, open, flyout = false, onToggle, onDragF
                             placeholder={m.searchLabel}
                             value={state.query}
                             onChange={(e) => state.setQuery(e.target.value)}
+                            onKeyDown={(event) => {
+                                // In the flyout the first Escape only clears the text; the next one closes the flyout.
+                                if (event.key !== "Escape" || !flyout || state.query === "") return;
+                                event.preventDefault();
+                                state.setQuery("");
+                            }}
                         />
                     </label>
                     {state.solutions.length > 0 && (

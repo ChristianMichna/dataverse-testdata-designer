@@ -41,7 +41,7 @@ interface Placement {
 /**
  * A button that opens a menu of commands (ARIA menu button pattern): Enter, Space or the down arrow open it and focus the
  * first command, the arrows, Home and End move, Enter or Space run the command, Escape closes it and gives the focus back
- * to the button, Tab closes it. It is drawn inside the themed app like the dropdown (the page itself has no theme) and
+ * to the button, Tab closes it too and goes on from the button. It is drawn inside the themed app like the dropdown (the page itself has no theme) and
  * placed from the button, so a scrolled or clipped area cannot cut it off.
  */
 export function MenuButton({ label, items, children, className = "", title, align = "start" }: MenuButtonProps) {
@@ -132,7 +132,9 @@ export function MenuButton({ label, items, children, className = "", title, alig
                 close(true);
                 break;
             case "Tab":
-                close(false);
+                // The focus goes back to the button and Tab then moves on from there (the menu is drawn at the end of the app,
+                // so closing it with the focus in it would drop the focus onto the page and restart the tab order).
+                close(true);
                 return;
             default:
                 return;

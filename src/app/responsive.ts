@@ -4,6 +4,8 @@
  * window is a derived state, so the layout the user saved for a wide window is never overwritten by it.
  */
 
+import { EXPLORER_WIDTH, INSPECTOR_WIDTH } from "./layoutStore";
+
 /** Below this window width the inspector is a rail and its content opens as a drawer over the canvas. */
 const INSPECTOR_DRAWER_BELOW = 1100;
 /** Below this window width the table explorer is a rail too, and opens as a flyout over the canvas. */
@@ -46,12 +48,15 @@ interface WidthDefaults {
     narrow: number;
 }
 
-export const EXPLORER_DEFAULTS: WidthDefaults = { initial: 240, narrow: 208 };
-export const INSPECTOR_DEFAULTS: WidthDefaults = { initial: 316, narrow: 280 };
+// The initial sizes are the layout store's: one place says what "the default" is.
+export const EXPLORER_DEFAULTS: WidthDefaults = { initial: EXPLORER_WIDTH.initial, narrow: 208 };
+export const INSPECTOR_DEFAULTS: WidthDefaults = { initial: INSPECTOR_WIDTH.initial, narrow: 280 };
 
 /**
  * The width to draw: what the user chose, but the default (also what "restore the default size" returns to) is a bit
  * narrower while the window is under 1280 px, so the canvas keeps its room. A size the user set is never touched.
+ * The default is told apart by its value alone, so a size the user drags to exactly the default value counts as the
+ * default too and is drawn at the narrow default in a window under 1280 px (a difference of a few pixels).
  */
 export function sideWidth(stored: number, windowWidth: number | null, defaults: WidthDefaults): number {
     return stored === defaults.initial && windowWidth !== null && windowWidth < FULL_SIZE_FROM ? defaults.narrow : stored;
