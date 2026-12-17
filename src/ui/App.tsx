@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { createAgentSession } from "../app/agentSession";
 import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
+import { createMetadataCache } from "../app/metadataCache";
 import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore } from "../app/layoutStore";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
@@ -64,9 +65,10 @@ export function App({
 }: AppProps) {
     const [locale, setLocale] = useState(initialLocale);
     const [appearance, setAppearance] = useState(initialAppearance);
-    const { details, explorer, plan, run, cleanup, log, library, agent, layout } = useMemo(() => {
+    const { details, explorer, metadata, plan, run, cleanup, log, library, agent, layout } = useMemo(() => {
         // Only the start language counts here: a later change moves the names over (see the effect below), the plan stays.
         const details = createTableDetails(client, CATALOGS[initialLocale].languageCode);
+        const metadata = preferences && createMetadataCache(preferences);
         const plan = createPlanStore(details, files, CATALOGS[initialLocale].defaults);
         const run = createRunStore(writer, plan, undefined, client);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
@@ -75,7 +77,8 @@ export function App({
         return {
             library,
             details,
-            explorer: createExplorerStore(client, details),
+            explorer: createExplorerStore(client, details, metadata),
+            metadata,
             layout: createLayoutStore(preferences),
             plan,
             run,
@@ -110,6 +113,9 @@ export function App({
         void explorer.getState().load();
         void plan.getState().refreshTables();
     }, [locale, details, plan, explorer]);
+
+    // A table read a moment ago is saved on its delay; a window that closes sooner must not lose it.
+    useEffect(() => () => void metadata?.flush(), [metadata]);
 
     useEffect(() => {
         void layout.getState().restore();

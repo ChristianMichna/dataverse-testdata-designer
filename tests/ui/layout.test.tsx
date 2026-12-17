@@ -170,7 +170,11 @@ describe("resizable areas", () => {
 
         it("does not overwrite a size the user changed while the saved one was still loading", async () => {
             let release: (value: unknown) => void = () => undefined;
-            const slow: Preferences = { get: () => new Promise((resolve) => (release = resolve)), set: () => Promise.resolve() };
+            // Only the layout is slow; the saved metadata asks the same preferences for its own key.
+            const slow: Preferences = {
+                get: (key) => (key === "layout" ? new Promise((resolve) => (release = resolve)) : Promise.resolve(undefined)),
+                set: () => Promise.resolve(),
+            };
             const { user } = await renderApp(slow);
             explorerEdge().focus();
             await user.keyboard("{ArrowRight}");
