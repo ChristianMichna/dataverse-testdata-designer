@@ -20,6 +20,7 @@ import { associationCount, MAX_ASSOCIATIONS } from "./associations";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
 import type { ExistingRecord, FieldSetting, PlanAssociation, PlanNode, Scenario } from "./model";
 import { recordTotals } from "./planner";
+import { MAX_RECORDS_PER_CARD } from "./structure";
 
 export type IssueCode =
     | "metadata-failed"
@@ -38,13 +39,6 @@ export type IssueCode =
     | "bad-reference"
     | "unknown-relationship"
     | "too-many-associations";
-
-/**
- * Most records one card may create in a run (a limit per card on purpose: it stops the multiplication). Counts multiply along per-parent lookups, so a few
- * harmless-looking cards can add up to millions; Dataverse's request limits make a run that big
- * pointless, and generating it would exhaust the memory of the tool.
- */
-export const MAX_RECORDS_PER_CARD = 10_000;
 
 export interface Issue {
     nodeId: string;

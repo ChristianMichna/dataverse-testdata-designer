@@ -4,7 +4,7 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import { runPrefixOf } from "../../core/generate";
-import { recordTotals, totalRecords } from "../../core/plan";
+import { MANY_RECORDS_WARNING_THRESHOLD, planWarnings, recordTotals, totalRecords } from "../../core/plan";
 import type { Clipboard, EnvironmentInfo } from "../../core/ports";
 import { recordNames } from "../recordNames";
 import { runBlocker } from "../runBlocker";
@@ -50,6 +50,7 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
     const seed = useStore(plan, (s) => s.seed);
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
     const total = totalRecords(scenario);
+    const manyRecords = planWarnings(scenario).length > 0;
     const [before, after] = m.run.confirmBody(total);
     // Cheap (at most 100 records per card), so every card is computed when the dialog opens, not when it expands.
     const names = useMemo(() => (open ? recordNames(scenario, tables, seed, LISTED_RECORDS) : new Map<string, string[]>()), [open, scenario, tables, seed]);
@@ -117,6 +118,12 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                             <strong>{environment?.name}</strong>
                             {after}
                         </p>
+                        {manyRecords && (
+                            <p className="confirm-warning">
+                                <Icon name="alert" size={14} />
+                                <span>{m.run.manyRecords(total, MANY_RECORDS_WARNING_THRESHOLD)}</span>
+                            </p>
+                        )}
                         <p className="confirm-env">
                             {environment?.stage && <span className="env-stage">{environment.stage}</span>}
                             <code className="confirm-url">{environment?.url}</code>

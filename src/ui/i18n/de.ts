@@ -6,6 +6,9 @@ const plural = (n: number, one: string, other: string) => (n === 1 ? one : other
 /** "Datensatz" or "Datensätze": the one wording of the noun, used wherever the UI counts records. */
 const recordNoun = (n: number) => plural(n, "Datensatz", "Datensätze");
 
+/** "A", "A und B", "A, B und C". */
+const listOf = (items: readonly string[]) => new Intl.ListFormat("de", { type: "conjunction" }).format(items);
+
 export const de: Messages = {
     languageCode: 1031,
     languageName: "Deutsch",
@@ -71,8 +74,11 @@ export const de: Messages = {
         countTitle: "Wie viele Datensätze diese Karte anlegt.",
         countLimit: (min, max) => `${min} bis ${max.toLocaleString("de-DE")}`,
         countClamped: (entered, used) => `„${entered}“ liegt außerhalb des Limits, übernommen wurde ${used.toLocaleString("de-DE")}.`,
-        countPer: (parent) => `je ${parent}`,
-        countPerTitle: (parent) => `Wie viele Datensätze für jeden Datensatz von ${parent} angelegt werden.`,
+        countPer: (parents) => `je ${parents.join(" × ")}`,
+        countPerTitle: (parents) =>
+            parents.length === 1
+                ? `Legt Datensätze für jeden Datensatz von ${parents[0] ?? ""} an.`
+                : `Legt Datensätze für jede Kombination aus ${listOf(parents)} an.`,
         nameTitle: "Nur der Name dieser Karte auf der Fläche. Er wird nicht nach Dataverse geschrieben.",
         statusTitle: "Der Status, in dem die Datensätze nach dem Anlegen landen.",
         columnsHeading: "Verweise und Felder jedes Datensatzes",
@@ -83,7 +89,40 @@ export const de: Messages = {
         requiredTag: "Pflicht",
         unknownLookup: "unbekannt",
         unknownLookupTitle: "Diese Spalte gibt es in dieser Umgebung nicht.",
-        perParent: "je",
+        chipEach: "je",
+        chipEachTitle: "Legt Datensätze für jeden Datensatz der Karte an, auf die dieser Verweis zeigt.",
+        chipSpread: "verteilt",
+        chipSpreadTitle: "Ändert die Anzahl nicht: die Datensätze der Karte, auf die dieser Verweis zeigt, werden der Reihe nach vergeben.",
+        forEachLabel: "Angelegt für jeden",
+        forEachHint:
+            "Hake die Verweise an, für deren Datensätze diese Karte je Datensatz anlegt. Die übrigen verteilen ihre Datensätze der Reihe nach auf die Datensätze dieser Karte.",
+        forEachOption: (parent, lookup) => `${parent} · ${lookup}`,
+        forEachIf: (total, truncated) =>
+            truncated ? `→ mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de-DE")} Datensätze` : `→ ${total.toLocaleString("de-DE")} ${recordNoun(total)}`,
+        forEachResultLabel: "Ergebnis",
+        forEachResultNone: (total) => `Nichts ist angehakt: feste Anzahl von ${total.toLocaleString("de-DE")} ${recordNoun(total)}.`,
+        forEachResult: (parents, count, combinations, total, matching, truncated) => {
+            const sum = parents.map((p) => `${p.label} (${p.total.toLocaleString("de-DE")})`).join(" × ");
+            const n = (v: number) => v.toLocaleString("de-DE");
+            // Die Zahl ist nur eine Untergrenze: das Tool hört auf zu zählen, sobald die Karte über dem Limit liegt.
+            if (truncated) return `${sum}${matching ? ", nur passende" : ""}: mehr als ${n(MAX_RECORDS_PER_CARD)} Datensätze`;
+            return matching
+                ? `${sum}, nur passende: ${n(combinations)} ${plural(combinations, "Kombination", "Kombinationen")} × ${n(count)} = ${n(total)} ${recordNoun(total)}`
+                : `${sum} × ${n(count)} = ${n(total)} ${recordNoun(total)}`;
+        },
+        forEachShared: (cards) => `Es werden nur Kombinationen angelegt, deren Datensätze zum selben Datensatz von ${listOf(cards)} gehören.`,
+        helpEach: (count, parent, combined) =>
+            combined
+                ? `Legt ${count} ${recordNoun(count)} für jeden Datensatz von ${parent} an, in jeder Kombination mit den anderen „je“-Verweisen.`
+                : `Legt ${count} ${recordNoun(count)} für jeden Datensatz von ${parent} an.`,
+        helpSpread: (parent, total) => `Die Datensätze nutzen die ${total.toLocaleString("de-DE")} ${recordNoun(total)} von ${parent} der Reihe nach.`,
+        legendLabel: "Verweislinien",
+        legendEach: "Je",
+        legendEachText: "jeder Datensatz der Elternkarte bekommt eigene Kinder.",
+        legendSpread: "Verteilt",
+        legendSpreadText: "die Kinder nutzen die Datensätze der Elternkarte der Reihe nach.",
+        edgeEach: (count) => (count === null ? "je" : `je ×${count}`),
+        edgeSpread: "verteilt",
         unlink: (lookup) => `Verweis ${lookup} lösen`,
         unlinkTitle: "Verweis lösen",
         addLookup: "Verweis hinzufügen",
@@ -124,6 +163,9 @@ export const de: Messages = {
         scaleLabel: "Faktor für die Anzahl der Datensätze",
         save: "Speichern",
         unsaved: "Ungespeicherte Änderungen",
+        warning: "Warnung",
+        manyRecordsTitle: (records, limit) =>
+            `Dieser Plan legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}. Siehe Probleme.`,
         saveAndImport: "Speichern und importieren",
         importTitle: "Plan ersetzen?",
         importBody: "Der Plan auf der Fläche hat ungespeicherte Änderungen. Das Importieren einer Datei ersetzt ihn.",
@@ -233,6 +275,11 @@ export const de: Messages = {
     problems: {
         none: "Keine Probleme. Der Plan kann laufen.",
         label: "Probleme",
+        warningTag: "Warnung",
+        warnings: {
+            "many-records": (records, limit) =>
+                `Dieser Plan legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}. Der Lauf dauert eine Weile: prüfe die Anzahlen und die „je“-Verweise. Er kann trotzdem starten.`,
+        },
         issues: {
             "metadata-failed": () => "Die Metadaten der Tabelle konnten nicht geladen werden.",
             "unknown-column": (c) => `Die Spalte „${c}“ gibt es in dieser Umgebung nicht.`,
@@ -263,6 +310,7 @@ export const de: Messages = {
         "self-reference": "Eine Karte kann nicht auf sich selbst verweisen.",
         cycle: "Diese Verbindung würde einen Kreis bilden. Eltern werden vor ihren Kindern angelegt.",
         "no-free-lookup": "Diese Karte hat keinen freien Verweis auf diese Tabelle.",
+        "not-bound": "Dieser Verweis ist mit keiner Karte verknüpft.",
         "not-editable": "Diese Spalte bekommt keinen festen Wert.",
         "invalid-value": "Der Wert passt nicht zu dieser Spalte.",
         "invalid-status": "Dieser Statusgrund gehört nicht zu diesem Status.",
@@ -295,6 +343,7 @@ export const de: Messages = {
         prefixCopyFailed: "Kopieren fehlgeschlagen",
         confirmTitle: "Datensätze anlegen?",
         confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${recordNoun(total)} angelegt.`],
+        manyRecords: (records, limit) => `Dieser Lauf legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}.`,
         more: (n) => `… und ${n} weitere`,
         cancel: "Abbrechen",
         create: "Anlegen",

@@ -37,15 +37,16 @@ export function addNode(scenario: Scenario, table: string, position: Position): 
 }
 
 /**
- * After edges were removed: a node that lost its perParent edge but still has others lets the
- * first remaining one take over, so "count per parent" never silently turns into "count in total".
+ * After edges were removed: a card that lost its last "for each" lookup but still has others lets the first remaining
+ * one take over, so "count per parent" never silently turns into "count in total". A card that had none to begin with
+ * (the user chose "none") stays as it is.
  */
-function keepPerParent(edges: readonly PlanEdge[]): PlanEdge[] {
-    return edges.map((e, i) => {
-        if (e.mode === "perParent") return e;
-        const fromEdges = edges.filter((o) => o.from === e.from);
-        const takesOver = !fromEdges.some((o) => o.mode === "perParent") && edges.findIndex((o) => o.from === e.from) === i;
-        return takesOver ? { ...e, mode: "perParent" } : e;
+function keepPerParent(before: readonly PlanEdge[], after: readonly PlanEdge[], nodes: readonly PlanNode[]): PlanEdge[] {
+    const existing = new Set(nodes.filter((n) => n.existing).map((n) => n.id));
+    const multiplies = (edges: readonly PlanEdge[], from: string) => edges.some((e) => e.from === from && e.mode === "perParent" && !existing.has(e.to));
+    return after.map((e) => {
+        if (e.mode === "perParent" || existing.has(e.to) || !multiplies(before, e.from) || multiplies(after, e.from)) return e;
+        return after.find((o) => o.from === e.from && !existing.has(o.to)) === e ? { ...e, mode: "perParent" } : e;
     });
 }
 
@@ -53,7 +54,11 @@ export function removeNode(scenario: Scenario, nodeId: string): Scenario {
     const next: Scenario = {
         ...scenario,
         nodes: scenario.nodes.filter((n) => n.id !== nodeId),
-        edges: keepPerParent(scenario.edges.filter((e) => e.from !== nodeId && e.to !== nodeId)),
+        edges: keepPerParent(
+            scenario.edges,
+            scenario.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
+            scenario.nodes,
+        ),
     };
     return withAssociations(
         next,
@@ -244,20 +249,19 @@ export function brokenPlanRule(scenario: Scenario): string | null {
     }
     const linked = new Set<string>();
     for (const a of scenario.associations ?? []) {
-        const pair = [a.from, a.to].sort().join("|");
-        const key = `${a.relationship}|${pair}`;
+        const key = `${a.relationship}|${[a.from, a.to].sort().join("|")}`;
         if (linked.has(key)) return `association ${a.id} links the same two nodes through ${a.relationship} again`;
         linked.add(key);
     }
-    const perParent = scenario.edges.filter((e) => e.mode === "perParent").map((e) => e.from);
-    const twice = perParent.find((from, i) => perParent.indexOf(from) !== i);
-    return twice ? `node ${twice} has more than one perParent edge` : null;
+    return null;
 }
 
 /**
  * Binds the lookup `column` of node `from` to node `to`. Each lookup column holds at most one
- * edge, so binding it again replaces the old edge. The first edge of a node decides its count
- * per parent; further edges assign records. When that edge goes, the next one takes over. Cycles are refused because parents are created first.
+ * edge, so binding it again replaces the old edge (and keeps its mode). The first edge of a node to a card that creates
+ * records becomes its "for each" lookup, which decides its count per parent; further edges assign records until the user
+ * changes that (setMultipliers), so a choice of "none" stays when another lookup is bound. When the last "for each" edge goes, the next one takes over. A lookup to a card for an existing
+ * record never multiplies. Cycles are refused because parents are created first.
  */
 export function connect(scenario: Scenario, edge: { from: string; column: string; to: string }, lookupsOfFrom: readonly LookupInfo[]): CommandResult {
     const from = scenario.nodes.find((n) => n.id === edge.from);
@@ -272,15 +276,19 @@ export function connect(scenario: Scenario, edge: { from: string; column: string
     const others = scenario.edges.filter((e) => !(e.from === from.id && e.column === edge.column));
     if (reaches(others, to.id, from.id)) return { ok: false, error: "cycle" };
 
-    const hasPerParent = others.some((e) => e.from === from.id && e.mode === "perParent");
+    // A new lookup multiplies only on a card that has no other lookup to a card creating records yet: the choice the user made
+    // for that card (a lookup ticked, or none) stays, so binding one more lookup never changes the card's count.
+    const hasOther = others.some((e) => e.from === from.id && !isExisting(scenario, e.to));
     const replaced = scenario.edges.find((e) => e.from === from.id && e.column === edge.column);
+    // A rebound lookup keeps what it did; only a lookup that could not multiply before (it pointed to an existing record) is decided anew.
+    const mode: PlanEdge["mode"] = to.existing ? "assign" : replaced && !isExisting(scenario, replaced.to) ? replaced.mode : hasOther ? "assign" : "perParent";
     const next: PlanEdge = {
         id: replaced?.id ?? nextId("e", scenario.edges),
         from: from.id,
         to: to.id,
         column: edge.column,
         targetTable: to.table,
-        mode: hasPerParent ? "assign" : "perParent",
+        mode,
     };
     // A rebound column keeps its place, so the order of a node's edges stays what the user built.
     const edges = replaced ? scenario.edges.map((e) => (e === replaced ? next : e)) : [...scenario.edges, next];
@@ -301,7 +309,29 @@ export function connectFirstFree(scenario: Scenario, from: string, to: string, l
 }
 
 export function disconnect(scenario: Scenario, from: string, column: string): Scenario {
-    return { ...scenario, edges: keepPerParent(scenario.edges.filter((e) => !(e.from === from && e.column === column))) };
+    return {
+        ...scenario,
+        edges: keepPerParent(
+            scenario.edges,
+            scenario.edges.filter((e) => !(e.from === from && e.column === column)),
+            scenario.nodes,
+        ),
+    };
+}
+
+/**
+ * Chooses the lookups a card's records are created "for each" parent record of; the card's other bound lookups spread
+ * the records of their parents across the card's records in turn. An empty list means no multiplier: the count is a plain total.
+ * Only lookups that are bound to a card that creates records can be chosen.
+ */
+export function setMultipliers(scenario: Scenario, nodeId: string, columns: readonly string[]): CommandResult {
+    if (!scenario.nodes.some((n) => n.id === nodeId)) return { ok: false, error: "unknown-node" };
+    const bound = scenario.edges.filter((e) => e.from === nodeId);
+    const chosen = bound.filter((e) => columns.includes(e.column));
+    if (columns.some((c) => !chosen.some((e) => e.column === c))) return { ok: false, error: "not-bound" };
+    if (chosen.some((e) => isExisting(scenario, e.to))) return { ok: false, error: "existing-record" };
+    const edges = scenario.edges.map((e): PlanEdge => (e.from !== nodeId ? e : { ...e, mode: chosen.includes(e) ? "perParent" : "assign" }));
+    return { ok: true, scenario: { ...scenario, edges } };
 }
 
 export interface LookupChoice {
@@ -385,11 +415,16 @@ export function pasteCards(scenario: Scenario, clip: CardClip, offset: Position)
         position: { x: n.position.x + offset.x, y: n.position.y + offset.y },
     }));
     const edges: PlanEdge[] = [...scenario.edges];
+    // Every edge the copies would have, also those that are dropped: a copy that loses its "for each" lookup lets the next one take over.
+    const wished: PlanEdge[] = [...scenario.edges];
     for (const edge of clip.edges) {
         const from = renamed.get(edge.from);
         const to = renamed.get(edge.to) ?? edge.to;
         const stays = renamed.has(edge.to) || scenario.nodes.some((n) => n.id === edge.to && n.table === edge.targetTable);
-        if (from !== undefined && stays) edges.push({ ...edge, id: nextId("e", edges), from, to });
+        if (from === undefined) continue;
+        wished.push({ ...edge, id: nextId("e", wished), from, to });
+        if (stays) edges.push({ ...edge, id: nextId("e", edges), from, to });
     }
-    return { scenario: { ...scenario, nodes: [...scenario.nodes, ...nodes], edges: keepPerParent(edges) }, copies };
+    const allNodes = [...scenario.nodes, ...nodes];
+    return { scenario: { ...scenario, nodes: allNodes, edges: keepPerParent(wished, edges, allNodes) }, copies };
 }

@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useStore } from "zustand";
-import { DATA_LOCALES, DEFAULT_LOCALE, MAX_SCALE, totalRecords } from "../../core/plan";
+import { DATA_LOCALES, DEFAULT_LOCALE, MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
+import { Icon } from "./Icon";
 import type { LibraryStore } from "../../app/libraryStore";
 import type { PlanStore } from "../../app/planStore";
 import { useMessages } from "../i18n/useMessages";
@@ -16,6 +17,7 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
     const cards = scenario.nodes.length;
     const links = scenario.edges.length;
     const records = useMemo(() => totalRecords(scenario), [scenario]);
+    const tooMany = useMemo(() => planWarnings(scenario).length > 0, [scenario]);
     const problem = useStore(store, (s) => s.problem);
     const libraryProblem = useStore(library, (s) => s.problem);
     const unsaved = useUnsavedChanges(library, store);
@@ -54,7 +56,19 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                     onCommit={(text) => actions.setScale(Number(text))}
                 />
             </label>
-            <span className="planbar-size">{m.planBar.size(cards, links, records)}</span>
+            {/* More records than the warning limit: the numbers get a warning icon, a tooltip and a hidden "Warning" for screen readers, so colour is not the only sign. */}
+            <span
+                className={tooMany ? "planbar-size warn" : "planbar-size"}
+                title={tooMany ? m.planBar.manyRecordsTitle(records, MANY_RECORDS_WARNING_THRESHOLD) : undefined}
+            >
+                {tooMany && (
+                    <>
+                        <Icon name="alert" size={14} />
+                        <span className="visually-hidden">{m.planBar.warning}: </span>
+                    </>
+                )}
+                {m.planBar.size(cards, links, records)}
+            </span>
             {/* A dot keeps the numbers beside it readable at any width; the words stay for screen readers and the tooltip. */}
             {unsaved && (
                 <span className="planbar-unsaved" title={m.planBar.unsaved}>

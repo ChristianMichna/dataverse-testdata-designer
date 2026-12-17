@@ -9,16 +9,17 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
 
 ## Commands
 
-| Task                                 | Command                                                                                                                                               |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Everything CI runs                   | `npm run check`                                                                                                                                       |
-| Tests (core + ui)                    | `npm test` · `npm run test:core` · `npm run test:ui` · `npm run test:watch`                                                                           |
-| Contract against a real environment  | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`; sign-in via `az login`, or `DATAVERSE_AUTH=devicecode` (see `.env.example`) |
-| Types / lint / styles / format       | `npm run typecheck` · `npm run lint` · `npm run lint:styles` · `npm run format`                                                                       |
-| Dead code                            | `npm run knip`                                                                                                                                        |
-| Dev server with the demo environment | `npm run dev`                                                                                                                                         |
-| Build + PPTB manifest check          | `npm run build && npm run validate`                                                                                                                   |
-| Restore third-party agent skills     | `npm run skills:install`                                                                                                                              |
+| Task                                             | Command                                                                                                                                               |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything CI runs                               | `npm run check`                                                                                                                                       |
+| Tests (core + ui)                                | `npm test` · `npm run test:core` · `npm run test:ui` · `npm run test:watch`                                                                           |
+| Contract against a real environment              | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`; sign-in via `az login`, or `DATAVERSE_AUTH=devicecode` (see `.env.example`) |
+| Types / lint / styles / format                   | `npm run typecheck` · `npm run lint` · `npm run lint:styles` · `npm run format`                                                                       |
+| Dead code                                        | `npm run knip`                                                                                                                                        |
+| Check in the real PPTB without taking the screen | `npm run pptb -- launch\|targets\|snapshot\|shot` (CDP, see README "Checking in the real ToolBox")                                                    |
+| Dev server with the demo environment             | `npm run dev`                                                                                                                                         |
+| Build + PPTB manifest check                      | `npm run build && npm run validate`                                                                                                                   |
+| Restore third-party agent skills                 | `npm run skills:install`                                                                                                                              |
 
 ## Layers (enforced by eslint-plugin-boundaries)
 
@@ -43,6 +44,9 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
   internals. When the fake learns a new query, add a contract assertion so fake and live cannot drift apart.
 - UI tests use Testing Library with roles and visible text (render `App` with `locale="de"`), never CSS classes or test ids.
 - Use the `tdd-increment` skill for a new feature slice.
+- **Browser checks never take over Christian's screen.** UI behaviour: headless Playwright against `npm run dev`.
+  Real PPTB: attach over CDP with `npm run pptb` (needs PPTB started once with the debug port, so ask Christian to
+  close it first). Remote Control only for what neither covers (e.g. a first sign-in).
 - **PR acceptance:** every PR is accepted by a fresh `code-reviewer` agent instance, never by hand. The reviewer
   only reports; the implementer fixes the findings and a new fresh reviewer checks again until it accepts.
 

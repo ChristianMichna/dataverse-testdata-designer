@@ -20,6 +20,7 @@ and clean them up later with a bulk-delete job.
 - Multi-select columns take values: type the labels of the options separated by `;` (`Beratung; Schulung`); without a value they get a random, non-empty selection. The owner of a record (a user or a team) and its currency are lookups like any other: add a card for the existing user, team or currency (found by its name or ISO code) and connect it to the `ownerid` or `transactioncurrencyid` lookup. Users and teams can be found by their name although it cannot be written. Unverified in a live environment: owner and currency binding, and that a multi-select value is accepted as the comma-separated text.
 - Links records of two cards through a many-to-many (N:N) relationship: select a card and pick the other card under "N:N links" (the tables must share a relationship in the metadata). Either every record of one card is linked to every record of the other, or the records take turns; the run links them after everything is created, and a link that fails is reported without stopping the others. Links are not copied with pasted cards and are not drawn on the canvas. After ten failed links of one relationship the rest of it is skipped. Unverified in a live environment: the association call itself (the relationship's schema name is used as the navigation property, which may differ for self-referencing relationships), and whether the PPTB VS Code extension supports it.
 - Generates names and places in German (default), English or French per plan, and scales the number of records of a whole plan with one factor (the cards created per parent follow their parents).
+- Creates a card's records for each record of one lookup's parent, of several (every combination, but only those whose records share the same ancestor record) or of none, and warns, without blocking, when a run would create more than 1000 records. A collection file with several "for each" lookups on one card (edge `mode: "perParent"` on more than one edge) needs this version or newer; older versions refuse it instead of creating a different number of records.
 - Keeps your collections between sessions in the tab "Collections" (save, open, search, duplicate, delete) and exports and imports them as files that you share yourself.
 - Lets an AI assistant design and run a plan through the ToolBox MCP server (see below).
 
@@ -55,6 +56,28 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 - **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
 - **Network and data:** all requests go through the ToolBox host's Dataverse connection. The tool has no backend,
   sends no telemetry, calls no external endpoints and never reads or stores access tokens. Fonts are bundled.
+
+## Checking in the real ToolBox (test support)
+
+Playwright can drive the running ToolBox over the Chrome DevTools Protocol, so a check needs neither mouse, keyboard
+nor window focus and uses the sign-in you already have there. The ToolBox must be started once with a local debug
+port (close a running ToolBox first; it is a different process otherwise):
+
+```bash
+npm run pptb -- launch      # starts PPTB with --remote-debugging-port=9222 (override: PPTB_CDP_PORT, PPTB_EXE)
+npm run pptb -- targets     # windows and frames PPTB exposes
+npm run pptb -- snapshot "role=region[name=Dock]"   # accessibility tree of the tool or of one part (the whole tree is long)
+npm run pptb -- shot out.png
+```
+
+The debug port is only reachable on the machine itself, so a cloud session runs these commands through a Remote Control
+session on that PC (a plain shell, no screen control). Check the tool's accessible names with `snapshot` before you
+write a locator.
+
+Then load the tool as usual (DEBUG panel > Local Development; a locally loaded tool is not kept across restarts).
+Scripts import `connectPptb` and `findToolFrame` from `scripts/pptb-cdp.mjs` and work with the returned Playwright
+frame. The port listens on the loopback address only, but any program on the machine can drive the ToolBox while it
+is open with it, so start it this way only for checks and restart it normally afterwards.
 
 ## Share it with your team (private marketplace)
 

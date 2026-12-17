@@ -28,6 +28,7 @@ import {
     setExistingFilter,
     setField,
     setLocale,
+    setMultipliers,
     setScale,
     setStatus,
     type CardClip,
@@ -125,6 +126,8 @@ export interface PlanState {
     /** Copies the selected cards right away, beside the originals, without touching the clipboard. */
     duplicateSelection(): Promise<void>;
     setCount(nodeId: string, count: number): void;
+    /** Chooses the lookups the card is created for each record of; none means a fixed count, the other bound lookups spread their records. */
+    setMultipliers(nodeId: string, columns: readonly string[]): void;
     /** Language of the generated names and places; a language the tool does not know changes nothing. */
     setLocale(locale: string): void;
     /** Factor for the number of records of the whole plan; anything but a whole number from 1 up changes nothing. */
@@ -374,6 +377,11 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             },
             setCount(nodeId, count) {
                 change(setCount(get().scenario, nodeId, count));
+            },
+            setMultipliers(nodeId, columns) {
+                const result = setMultipliers(get().scenario, nodeId, columns);
+                if (result.ok) change(result.scenario);
+                else fail(result.error);
             },
             setLocale(locale) {
                 change(setLocale(get().scenario, locale));
