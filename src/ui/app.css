@@ -1898,6 +1898,32 @@
         }
     }
 
+    .confirm-automation {
+        align-items: flex-start;
+        font-weight: 400;
+
+        & p {
+            margin: 0;
+            font-weight: 600;
+        }
+
+        & ul {
+            margin: 4px 0;
+            padding-left: 16px;
+        }
+    }
+
+    .confirm-skip {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 2px 6px;
+        margin-top: 4px;
+
+        & .confirm-hint {
+            grid-column: 2;
+        }
+    }
+
     .confirm-url {
         font-family: var(--font-mono);
         font-size: 12px;

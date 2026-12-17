@@ -35,14 +35,17 @@ export interface DataverseClient {
  * has no executeBatch, so this works on every host.
  */
 export interface DataverseWriter {
-    /** Creates a record and returns its id. */
-    create(table: string, record: Record<string, unknown>): Promise<string>;
-    update(table: string, id: string, record: Record<string, unknown>): Promise<void>;
+    /** Creates a record and returns its id. `headers` are extra HTTP headers of the request (see RunHeaders). */
+    create(table: string, record: Record<string, unknown>, headers?: RequestHeaders): Promise<string>;
+    update(table: string, id: string, record: Record<string, unknown>, headers?: RequestHeaders): Promise<void>;
     /** Links two records through a many-to-many relationship (named by its schema name); rejects like Dataverse does, e.g. when the link exists. */
     associate(link: AssociationRequest): Promise<void>;
     /** Runs a Dataverse action such as WinOpportunity; bound actions name their record. */
-    execute(action: ActionRequest): Promise<void>;
+    execute(action: ActionRequest, headers?: RequestHeaders): Promise<void>;
 }
+
+/** Extra HTTP headers a run sends with its create, update and action requests, such as the one that skips custom plug-ins. */
+export type RequestHeaders = Readonly<Record<string, string>>;
 
 export interface AssociationRequest {
     table: string;

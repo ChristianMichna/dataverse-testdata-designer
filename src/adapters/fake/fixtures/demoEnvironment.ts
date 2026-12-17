@@ -22,8 +22,25 @@ export interface RawEnvironment {
     solutionComponents?: Raw[] | undefined;
     /** Many-to-many relationships; each table lists the ones it takes part in. */
     manyToMany?: Raw[] | undefined;
+    /** Plug-in steps; a column of the message filter is a flat key ("sdkmessagefilterid/primaryobjecttypecode"), the message a nested row. */
+    pluginSteps?: Raw[] | undefined;
+    /** Rows of the workflow table: classic workflows (category 0) and cloud flows (category 5, trigger table in clientdata). */
+    workflows?: Raw[] | undefined;
     /** Rows that already exist in tables of the environment, by table logical name; the writer starts with them too. */
     records?: Record<string, Raw[]> | undefined;
+}
+
+/** A plug-in step of the demo environment. */
+function step(name: string, table: string, message: string, options: { stage?: number; mode?: number; hidden?: boolean; enabled?: boolean } = {}): Raw {
+    return {
+        name,
+        stage: options.stage ?? 40,
+        mode: options.mode ?? 0,
+        ishidden: { Value: options.hidden ?? false },
+        statecode: options.enabled === false ? 1 : 0,
+        "sdkmessagefilterid/primaryobjecttypecode": table,
+        sdkmessageid: { name: message },
+    };
 }
 
 const tables = [
@@ -519,6 +536,26 @@ export const demoEnvironment: RawEnvironment = {
     manyToMany: [
         manyToMany({ schemaName: "new_anfrage_product", entity1: "new_anfrage", entity2: "product" }),
         manyToMany({ schemaName: "teammembership_association", entity1: "team", entity2: "systemuser" }),
+    ],
+    pluginSteps: [
+        step("Anfrage: Nummer vergeben", "new_anfrage", "Create", { stage: 20 }),
+        step("Anfrage: Nummer vergeben", "new_anfrage", "Update", { stage: 20 }),
+        step("Kontakt: Dubletten prüfen", "contact", "Create", { stage: 10, mode: 0 }),
+        step("Kontakt löschen", "contact", "Delete", { stage: 20 }),
+        step("Platform: Account audit", "account", "Create", { hidden: true }),
+        step("Kontakt: alter Schritt", "contact", "Create", { enabled: false }),
+    ],
+    workflows: [
+        { name: "Anfrage bestätigen", category: 0, statecode: 1, primaryentity: "new_anfrage", clientdata: null },
+        { name: "Entwurf eines Workflows", category: 0, statecode: 0, primaryentity: "new_anfrage", clientdata: null },
+        {
+            name: "Neuer Kontakt: Teams-Nachricht",
+            category: 5,
+            statecode: 1,
+            primaryentity: "none",
+            clientdata:
+                '{"properties":{"definition":{"triggers":{"When_a_row_is_added":{"inputs":{"parameters":{"subscriptionRequest/entityname":"contact"}}}}}}}',
+        },
     ],
     records: {
         product: [{ productid: "00000000-0000-4000-8000-0000000000e1", name: "Standardprodukt" }],

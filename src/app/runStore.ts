@@ -8,7 +8,7 @@ import { createRunId } from "../core/generate";
 import type { TableDetail } from "../core/metadata";
 import { totalRecords, type Scenario } from "../core/plan";
 import type { DataverseClient, DataverseWriter } from "../core/ports";
-import { executeRun, type CreatedEvent, type FailureEvent, type RunResult } from "../core/run";
+import { BYPASS_PLUGINS_HEADERS, executeRun, findAutomation, type AutomationReport, type CreatedEvent, type FailureEvent, type RunResult } from "../core/run";
 import type { PlanStore } from "./planStore";
 
 /** Created records listed in the log; failures and skipped records are always kept. */
@@ -33,7 +33,12 @@ export interface RunState {
     result: RunResult | null;
     /** Set when the run stopped on an unexpected error rather than a failed record. */
     error: string | null;
-    start(): Promise<void>;
+    /** What reacts to the tables of the plan (plug-ins, workflows, flows); null until `checkAutomation` has answered. */
+    automation: AutomationReport | null;
+    /** Reads the automation on the tables the plan writes to, for the confirmation. */
+    checkAutomation(): Promise<void>;
+    /** `skipPlugins` sends the header that skips custom plug-ins with every request of the run. */
+    start(options?: { skipPlugins?: boolean }): Promise<void>;
     abort(): void;
 }
 
@@ -55,7 +60,16 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
         records: [],
         result: null,
         error: null,
-        async start() {
+        automation: null,
+        async checkAutomation() {
+            set({ automation: null });
+            const { scenario } = plan.getState();
+            // Cards for existing records are only read, so what reacts to writes on their tables does not matter.
+            const written = scenario.nodes.filter((n) => !n.existing).map((n) => n.table);
+            const report = client ? await findAutomation(client, written) : { tables: [], incomplete: false };
+            set({ automation: report });
+        },
+        async start(options) {
             if (get().status === "running") return;
             const { scenario, tables, seed } = plan.getState();
             const total = totalRecords(scenario);
@@ -76,6 +90,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             });
             const running = executeRun(scenario, tables, writer, {
                 client,
+                ...(options?.skipPlugins ? { headers: BYPASS_PLUGINS_HEADERS } : {}),
                 seed,
                 now: started,
                 signal: controller.signal,
