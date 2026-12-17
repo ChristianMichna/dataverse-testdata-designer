@@ -558,6 +558,30 @@ export const demoEnvironment: RawEnvironment = {
         },
     ],
     records: {
+        contact: [
+            {
+                contactid: "00000000-0000-4000-8000-0000000000f1",
+                fullname: "Erika Beispiel",
+                firstname: "Erika",
+                lastname: "Beispiel",
+                emailaddress1: "erika@example.invalid",
+                _parentcustomerid_value: "00000000-0000-4000-8000-0000000000f3",
+                statecode: 0,
+                statuscode: 1,
+            },
+        ],
+        account: [{ accountid: "00000000-0000-4000-8000-0000000000f3", name: "Beispiel GmbH", statecode: 0, statuscode: 1 }],
+        new_anfrage: [
+            {
+                new_anfrageid: "00000000-0000-4000-8000-0000000000f2",
+                new_name: "Anfrage Beispiel",
+                new_kanal: 100000003,
+                _new_kundeid_value: "00000000-0000-4000-8000-0000000000f1",
+                _new_vermittlerid_value: null,
+                statecode: 0,
+                statuscode: 1,
+            },
+        ],
         product: [{ productid: "00000000-0000-4000-8000-0000000000e1", name: "Standardprodukt" }],
         systemuser: [{ systemuserid: "00000000-0000-4000-8000-0000000000b1", fullname: "Anna Admin" }],
         team: [{ teamid: "00000000-0000-4000-8000-0000000000c1", name: "Vertrieb" }],

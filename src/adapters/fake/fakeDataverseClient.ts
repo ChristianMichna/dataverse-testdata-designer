@@ -266,7 +266,9 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
 
     /** The rows that exist in a table of the environment; the columns are the attributes of the table. */
     function recordsOf(table: string, query: ParsedQuery): unknown {
-        const columns = new Set((env.attributes[table] ?? []).map((a) => String(a.LogicalName)));
+        const attributes = env.attributes[table] ?? [];
+        // A lookup is read as `_<column>_value`, the id of the record it points to.
+        const columns = new Set(attributes.flatMap((a) => [String(a.LogicalName), ...("Targets" in a ? [`_${String(a.LogicalName)}_value`] : [])]));
         return ordinaryTable(env.records?.[table] ?? [], columns, query);
     }
 

@@ -34,6 +34,7 @@ export {
 } from "./commands";
 export {
     canFindBy,
+    fitsSearchValue,
     createsInvoice,
     editableKind,
     fillReferences,

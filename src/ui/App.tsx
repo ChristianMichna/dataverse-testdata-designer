@@ -10,6 +10,7 @@ import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunLogStore } from "../app/runLogStore";
 import { createCleanupStore } from "../app/cleanupStore";
+import { createDeriveStore } from "../app/deriveStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
 import { validateScenario } from "../core/plan";
@@ -68,7 +69,7 @@ export function App({
 }: AppProps) {
     const [locale, setLocale] = useState(initialLocale);
     const [appearance, setAppearance] = useState(initialAppearance);
-    const { details, explorer, metadata, plan, run, cleanup, log, library, agent, layout } = useMemo(() => {
+    const { details, explorer, metadata, plan, run, cleanup, derive, log, library, agent, layout } = useMemo(() => {
         // Only the start language counts here: a later change moves the names over (see the effect below), the plan stays.
         const details = createTableDetails(client, CATALOGS[initialLocale].languageCode);
         const metadata = preferences && createMetadataCache(preferences);
@@ -86,6 +87,7 @@ export function App({
             plan,
             run,
             cleanup: createCleanupStore(writer, run),
+            derive: createDeriveStore(client, details, plan),
             log,
             agent: createAgentSession({ host: invocation, plan, run, log, client, now: () => new Date() }),
         };
@@ -299,7 +301,7 @@ export function App({
                     {/* The order here is the tab order: tables, canvas, inspector, then the bottom area. CSS places the areas (see .workspace). */}
                     <div className="main-head">
                         <AgentBanner session={agent} />
-                        <PlanBar store={plan} library={library} />
+                        <PlanBar store={plan} library={library} derive={derive} details={details} catalog={catalog} />
                     </div>
                     <Canvas
                         store={plan}

@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { loadTableCatalog, loadTableDetail, type ColumnInfo, type TableDetail } from "../../src/core/metadata";
 import type { DataverseClient } from "../../src/core/ports";
-import { cloudFlowsUrl, existingRecordUrl, pluginStepsUrl, workflowsUrl } from "../../src/core/run";
+import { cloudFlowsUrl, existingRecordUrl, pluginStepsUrl, recordsUrl, workflowsUrl } from "../../src/core/run";
 
 type Json = Record<string, unknown>;
 
@@ -252,6 +252,28 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(typeof found?.systemuserid).toBe("string");
                 expect(await collection(client, existingRecordUrl("systemusers", "systemuserid", "fullname", "No user has this name"))).toEqual([]);
                 expect(await collection(client, existingRecordUrl("teams", "teamid", "name", "No team has this name"))).toEqual([]);
+            });
+
+            it("reads a record by its id, with its lookups as `_<column>_value`, and finds none for an id nobody has", async () => {
+                const client = await createClient();
+                const none = recordsUrl(
+                    "contacts",
+                    ["firstname", "lastname", "_parentcustomerid_value"],
+                    "contactid",
+                    "00000000-0000-0000-0000-00000000c0de",
+                    2,
+                );
+                expect(await collection(client, none)).toEqual([]);
+            });
+
+            it("reads the lookup of a record as `_<column>_value`: the id of the record it points to, or null", async () => {
+                const client = await createClient();
+                const rows = await collection(client, "contacts?$select=contactid,_parentcustomerid_value&$top=2");
+                for (const row of rows) {
+                    expect(row).toHaveProperty("_parentcustomerid_value");
+                    const value = row._parentcustomerid_value;
+                    expect(value === null || (typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value))).toBe(true);
+                }
             });
 
             it("reads the plug-in steps, workflows and cloud flows the run warns about", async () => {

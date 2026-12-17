@@ -16,12 +16,18 @@ import {
     type AutomationReport,
     type CreatedEvent,
     type FailureEvent,
+    type RunEvent,
     type RunResult,
 } from "../core/run";
 import type { PlanStore } from "./planStore";
 
 /** Created records listed in the log; failures and skipped records are always kept. */
 const RECENT_LIMIT = 50;
+/**
+ * Events of a run come in bursts (a batch of 100 records answers at once on a host with createMultiple) and by the thousand. They are applied to the
+ * state together at most this often: one update per record would copy the growing record list every time.
+ */
+const EVENT_INTERVAL_MS = 100;
 
 interface StartOptions {
     skipPlugins?: boolean;
@@ -42,7 +48,7 @@ export interface RunState {
     failures: FailureEvent[];
     /** The most recently created records, newest last. */
     recent: CreatedEvent[];
-    /** Every created record, for the answer to an AI. */
+    /** Every created record: the answer to an AI, the run log and the cleanup read it once the run is finished. */
     records: CreatedEvent[];
     result: RunResult | null;
     /** Set when the run stopped on an unexpected error rather than a failed record. */
@@ -74,76 +80,98 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
     let controller: AbortController | null = null;
     /** Counts the automation checks, so the answer of an older one never replaces a newer one. */
     let checks = 0;
+    let waiting: RunEvent[] = [];
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
-    return createStore<RunState>()((set, get) => ({
-        status: "idle",
-        runId: null,
-        startedAt: null,
-        ran: null,
-        total: 0,
-        created: 0,
-        failures: [],
-        recent: [],
-        records: [],
-        result: null,
-        error: null,
-        automation: null,
-        async checkAutomation() {
-            const check = ++checks;
-            set({ automation: null });
-            const { scenario } = plan.getState();
-            // Cards for existing records are only read, so what reacts to writes on their tables does not matter.
-            const written = scenario.nodes.filter((n) => !n.existing).map((n) => n.table);
-            const report = client ? await findAutomation(client, written) : { tables: [], incomplete: false };
-            if (check === checks) set({ automation: report });
-        },
-        async start(options) {
-            if (get().status === "running") return;
-            const { scenario, tables, seed } = plan.getState();
-            const total = totalRecords(scenario);
-            const started = now();
-            controller = new AbortController();
-            set({
-                status: "running",
-                runId: createRunId(seed),
-                startedAt: started,
-                ran: { scenario, tables },
-                total,
-                created: 0,
-                failures: [],
-                recent: [],
-                records: [],
-                result: null,
-                error: null,
-            });
-            const signal = controller.signal;
-            const running = runHeaders(client, options).then((headers) =>
-                executeRun(scenario, tables, writer, {
-                    client,
-                    ...(headers ? { headers } : {}),
-                    seed,
-                    now: started,
-                    signal,
-                    onEvent: (event) =>
-                        set((s) =>
-                            event.outcome === "created"
-                                ? { created: s.created + 1, recent: [...s.recent, event].slice(-RECENT_LIMIT), records: [...s.records, event] }
-                                : { failures: [...s.failures, event] },
-                        ),
-                }),
-            );
-            plan.getState().reseed();
-            try {
-                set({ result: await running });
-            } catch (error) {
-                set({ error: error instanceof Error ? error.message : String(error) });
-            } finally {
-                controller = null;
-                set({ status: "finished" });
-            }
-        },
-        abort() {
-            controller?.abort();
-        },
-    }));
+    return createStore<RunState>()((set, get) => {
+        /** Applies the events that came in since the last time, in one update. */
+        const applyEvents = () => {
+            clearTimeout(flushTimer);
+            flushTimer = undefined;
+            const events = waiting;
+            waiting = [];
+            if (events.length === 0) return;
+            const created = events.filter((e): e is CreatedEvent => e.outcome === "created");
+            const failures = events.filter((e): e is FailureEvent => e.outcome !== "created");
+            set((s) => ({
+                created: s.created + created.length,
+                recent: [...s.recent, ...created].slice(-RECENT_LIMIT),
+                records: created.length > 0 ? s.records.concat(created) : s.records,
+                failures: failures.length > 0 ? [...s.failures, ...failures] : s.failures,
+            }));
+        };
+        return {
+            status: "idle",
+            runId: null,
+            startedAt: null,
+            ran: null,
+            total: 0,
+            created: 0,
+            failures: [],
+            recent: [],
+            records: [],
+            result: null,
+            error: null,
+            automation: null,
+            async checkAutomation() {
+                const check = ++checks;
+                set({ automation: null });
+                const { scenario } = plan.getState();
+                // Cards for existing records are only read, so what reacts to writes on their tables does not matter.
+                const written = scenario.nodes.filter((n) => !n.existing).map((n) => n.table);
+                const report = client ? await findAutomation(client, written) : { tables: [], incomplete: false };
+                if (check === checks) set({ automation: report });
+            },
+            async start(options) {
+                if (get().status === "running") return;
+                const { scenario, tables, seed } = plan.getState();
+                const total = totalRecords(scenario);
+                const started = now();
+                controller = new AbortController();
+                waiting = [];
+                set({
+                    status: "running",
+                    runId: createRunId(seed),
+                    startedAt: started,
+                    ran: { scenario, tables },
+                    total,
+                    created: 0,
+                    failures: [],
+                    recent: [],
+                    records: [],
+                    result: null,
+                    error: null,
+                });
+                const signal = controller.signal;
+                const running = runHeaders(client, options).then((headers) =>
+                    executeRun(scenario, tables, writer, {
+                        client,
+                        ...(headers ? { headers } : {}),
+                        seed,
+                        now: started,
+                        signal,
+                        onEvent: (event) => {
+                            waiting.push(event);
+                            flushTimer ??= setTimeout(applyEvents, EVENT_INTERVAL_MS);
+                        },
+                    }),
+                );
+                plan.getState().reseed();
+                try {
+                    const result = await running;
+                    applyEvents();
+                    set({ result });
+                } catch (error) {
+                    applyEvents();
+                    set({ error: error instanceof Error ? error.message : String(error) });
+                } finally {
+                    controller = null;
+                    set({ status: "finished" });
+                }
+            },
+            abort() {
+                controller?.abort();
+            },
+        };
+    });
 }

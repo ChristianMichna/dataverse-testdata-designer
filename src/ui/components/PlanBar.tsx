@@ -2,22 +2,38 @@ import { useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { DATA_LOCALES, DEFAULT_LOCALE, MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
 import { Icon } from "./Icon";
+import type { DeriveStore } from "../../app/deriveStore";
 import type { LibraryStore } from "../../app/libraryStore";
+import type { TableDetails } from "../../app/tableDetails";
+import type { TableSummary } from "../../core/metadata";
 import type { PlanStore } from "../../app/planStore";
 import { useMessages } from "../i18n/useMessages";
 import { planBarTier } from "../../app/responsive";
 import { useElementSize } from "../useElementSize";
 import { useUnsavedChanges } from "../useUnsavedChanges";
+import { DeriveDialog } from "./DeriveDialog";
 import { DraftInput } from "./DraftInput";
 import { MenuButton } from "./MenuButton";
 import { Select } from "./Select";
 
 /**
- * The row under the header: collection name, plan size, save, import and export. It adapts to the room it has (its own
- * width, not the window's): with less room the numbers become icons and import and export move into the File menu;
- * with very little the Save button is an icon too. The name, the numbers and Save never get cut off or hidden.
+ * The row under the header: collection name, plan size, save, import, derive and export. It adapts to the room it has (its
+ * own width, not the window's): with less room the numbers become icons and import, derive and export move into the File
+ * menu; with very little the Save button is an icon too. The name, the numbers and Save never get cut off or hidden.
  */
-export function PlanBar({ store, library }: { store: PlanStore; library: LibraryStore }) {
+export function PlanBar({
+    store,
+    library,
+    derive,
+    details,
+    catalog,
+}: {
+    store: PlanStore;
+    library: LibraryStore;
+    derive: DeriveStore;
+    details: TableDetails;
+    catalog: readonly TableSummary[];
+}) {
     const m = useMessages();
     const name = useStore(store, (s) => s.name);
     const scenario = useStore(store, (s) => s.scenario);
@@ -34,6 +50,7 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
     const bar = useRef<HTMLDivElement>(null);
     const tier = planBarTier(useElementSize(bar)?.width ?? null);
     const sizeText = m.planBar.size(cards, links, records);
+    const showDerive = useRef<(() => void) | null>(null);
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
     const startImport = () => {
@@ -125,6 +142,9 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                         <button type="button" className="btn" onClick={startImport}>
                             {m.planBar.import}
                         </button>
+                        <button type="button" className="btn" onClick={() => showDerive.current?.()}>
+                            {m.derive.open}
+                        </button>
                         <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
                             {m.planBar.export}
                         </button>
@@ -136,6 +156,7 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                         align="end"
                         items={[
                             { id: "import", label: m.planBar.import, onSelect: startImport },
+                            { id: "derive", label: m.derive.open, onSelect: () => showDerive.current?.() },
                             { id: "export", label: m.planBar.export, onSelect: () => void actions.exportCollection() },
                             { id: "size", label: sizeText, note: true, separated: true },
                         ]}
@@ -154,6 +175,7 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                     </MenuButton>
                 )}
             </div>
+            <DeriveDialog derive={derive} details={details} catalog={catalog} unsaved={unsaved} showRef={showDerive} />
             <dialog
                 ref={dialog}
                 className="confirm"
