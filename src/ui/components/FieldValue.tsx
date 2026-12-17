@@ -13,6 +13,8 @@ interface FieldValueProps {
     onChange: (setting: FieldSetting | null) => void;
     /** Classes of the input; the places where it is used (columns tab, card) set its size. */
     className?: string;
+    /** The text is the value as typed, with none of the forms of a generator (a list, seq, range, faker, a pattern): for a value that is searched for. */
+    plain?: boolean;
     /** Keeps a value that was typed but not yet confirmed when the row is scrolled out of a windowed list. */
     commitOnUnmount?: boolean;
 }
@@ -88,7 +90,7 @@ function DateValue({ dateOnly, calendar, className, label, hint, placeholder, va
  * columns and empty otherwise. Text with {n} becomes a pattern, e.g. "Müller {n}"; a | b, seq(…),
  * range(…) and faker(…) choose other ways to fill the column (see core/plan/fieldSyntax).
  */
-export function FieldValue({ column, setting, onChange, className = "field-input", commitOnUnmount }: FieldValueProps) {
+export function FieldValue({ column, setting, onChange, className = "field-input", commitOnUnmount, plain = false }: FieldValueProps) {
     const messages = useMessages();
     const m = messages.fieldValue;
     const kind = editableKind(column);
@@ -96,7 +98,12 @@ export function FieldValue({ column, setting, onChange, className = "field-input
     const placeholder = isRequired(column) || setting?.kind === "generated" ? m.automatic : m.empty;
     const current = formatSetting(setting);
     const fixed = (value: string | number | boolean) => onChange({ kind: "fixed", value });
-    const typed = (text: string) => onChange(parseSetting(column, text));
+    const typed = (text: string) => {
+        if (!plain) onChange(parseSetting(column, text));
+        else if (text === "") onChange(null);
+        else fixed(kind === "number" ? Number(text) : text);
+    };
+    const hint = plain ? undefined : kind === "number" ? m.numberHint : m.textHint;
     const hintId = useId();
 
     switch (kind) {
@@ -108,19 +115,22 @@ export function FieldValue({ column, setting, onChange, className = "field-input
                 <>
                     <DraftInput
                         commitOnUnmount={commitOnUnmount}
-                        // The browser's number input cannot hold seq(1, 2) or a list, so it only shows plain numbers.
-                        type={kind === "number" && setting?.kind === "fixed" ? "number" : "text"}
+                        // The browser's number input cannot take seq(1, 2) or a list, so only a plain value uses it.
+                        type={plain && kind === "number" ? "number" : "text"}
+                        inputMode={kind === "number" && !plain ? "decimal" : undefined}
                         className={className}
                         aria-label={label}
-                        aria-describedby={hintId}
-                        title={kind === "number" ? m.numberHint : m.textHint}
+                        aria-describedby={hint ? hintId : undefined}
+                        title={hint}
                         placeholder={placeholder}
                         value={current}
                         onCommit={typed}
                     />
-                    <span id={hintId} className="visually-hidden">
-                        {kind === "number" ? m.numberHint : m.textHint}
-                    </span>
+                    {hint && (
+                        <span id={hintId} className="visually-hidden">
+                            {hint}
+                        </span>
+                    )}
                 </>
             );
         case "date":

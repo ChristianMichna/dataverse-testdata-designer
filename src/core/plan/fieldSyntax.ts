@@ -10,10 +10,13 @@
  *   faker(city)                  a kind of fake text (text columns)
  *
  * A text that merely looks like a form for the wrong column (seq(1) in a text column) stays what was typed.
+ * Typed text is the way in, not a lossless format: a value that came from a file and happens to look like a
+ * form (a list item "A*2", a fixed text "faker(city)") is read as the form when it is typed again. The box only
+ * commits when its text changed, so showing such a value and leaving the box does not rewrite it.
  */
 import type { ColumnInfo } from "../metadata";
 import { editableKind, patternReferences, PATTERN_NUMBER } from "./fields";
-import { FAKER_CATEGORIES, type FakerCategory, type FieldSetting, type FixedValue } from "./model";
+import { isFakerCategory, type FieldSetting, type FixedValue } from "./model";
 
 const FUNCTION = /^(seq|range|faker)\((.*)\)$/s;
 const WEIGHTED = /^(.*?)\s*\*\s*(\d+(?:\.\d+)?)$/s;
@@ -37,11 +40,12 @@ export function parseSetting(column: ColumnInfo, text: string): FieldSetting | n
             if (kind === "number" && isNumber(first) && isNumber(second)) return { kind: "range", min: Number(first), max: Number(second) };
             if (kind === "date") return { kind: "range", min: first, max: second };
         }
-        if (name === "faker" && kind === "text" && FAKER_CATEGORIES.includes(body.trim() as FakerCategory)) {
-            return { kind: "faker", category: body.trim() as FakerCategory };
-        }
+        const category = body.trim();
+        if (name === "faker" && kind === "text" && isFakerCategory(category)) return { kind: "faker", category };
     }
-    if ((kind === "text" || kind === "number" || kind === "date") && text.includes("|")) {
+    const isPattern = kind === "text" && (text.includes(PATTERN_NUMBER) || patternReferences(text).length > 0);
+    // A text with {n} or a parent value is a pattern even when it has a pipe: the pipe is part of the text.
+    if ((kind === "text" || kind === "number" || kind === "date") && text.includes("|") && !isPattern) {
         const items = text
             .split("|")
             .map((part) => part.trim())
@@ -54,13 +58,11 @@ export function parseSetting(column: ColumnInfo, text: string): FieldSetting | n
             });
         if (items.length >= 2) return { kind: "list", items };
     }
-    if (kind === "text") {
-        return text.includes(PATTERN_NUMBER) || patternReferences(text).length > 0 ? { kind: "pattern", pattern: text } : { kind: "fixed", value: text };
-    }
+    if (kind === "text") return isPattern ? { kind: "pattern", pattern: text } : { kind: "fixed", value: text };
     return { kind: "fixed", value: kind === "number" ? Number(text) : text };
 }
 
-/** The text that shows a setting in the value box: what `parseSetting` reads back. */
+/** The text that shows a setting in the value box; `parseSetting` reads it back for everything the box can type. */
 export function formatSetting(setting: FieldSetting | undefined): string {
     if (setting === undefined || setting.kind === "generated") return "";
     switch (setting.kind) {

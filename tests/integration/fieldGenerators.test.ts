@@ -251,6 +251,11 @@ describe("how a setting is typed and written", () => {
         expect(parseSetting(column("account", "name"), "faker(nonsense)")).toEqual({ kind: "fixed", value: "faker(nonsense)" });
     });
 
+    it("reads a text with {n} or a parent value as a pattern even when it has a pipe", () => {
+        expect(parseSetting(column("account", "name"), "Müller {n} | Meier")).toEqual({ kind: "pattern", pattern: "Müller {n} | Meier" });
+        expect(parseSetting(column("account", "name"), "{new_kundeid.lastname} | x")).toEqual({ kind: "pattern", pattern: "{new_kundeid.lastname} | x" });
+    });
+
     it("never turns what was typed into something else for any list of words", () => {
         fc.assert(
             fc.property(

@@ -54,6 +54,7 @@ export const FAKER_CATEGORIES = [
     "sentence",
 ] as const;
 export type FakerCategory = (typeof FAKER_CATEGORIES)[number];
+export const isFakerCategory = (value: unknown): value is FakerCategory => FAKER_CATEGORIES.includes(value as FakerCategory);
 
 /** A value a column can be given directly. */
 export type FixedValue = string | number | boolean;

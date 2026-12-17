@@ -59,7 +59,7 @@ describe("typing how a column is filled", () => {
         expect(within(card()).getByText("Offen | Gewonnen*3")).toBeTruthy();
     });
 
-    it("counts up a number column with seq(start, step), and goes back to a plain number box for a plain number", async () => {
+    it("counts up a number column with seq(start, step), and takes a plain number or another form over it", async () => {
         const { user, exported, valueOf } = await setup("Firma");
         const value = await valueOf("Mitarbeiter (numberofemployees)", "Mitarbeiter");
         await user.type(value, "seq(100, 5){Enter}");
@@ -70,7 +70,12 @@ describe("typing how a column is filled", () => {
         await user.clear(box);
         await user.type(box, "7{Enter}");
         expect(await exported()).toEqual({ numberofemployees: { kind: "fixed", value: 7 } });
-        expect(within(await editCard(user, "Firma")).getByRole<HTMLInputElement>("spinbutton", { name: "Wert für Mitarbeiter" }).value).toBe("7");
+        expect(within(await editCard(user, "Firma")).getByRole<HTMLInputElement>("textbox", { name: "Wert für Mitarbeiter" }).value).toBe("7");
+        // A plain number does not lock the box: a sequence can be typed over it without clearing it first.
+        const again = within(await editCard(user, "Firma")).getByRole<HTMLInputElement>("textbox", { name: "Wert für Mitarbeiter" });
+        await user.clear(again);
+        await user.type(again, "range(1, 5){Enter}");
+        expect(await exported()).toEqual({ numberofemployees: { kind: "range", min: 1, max: 5 } });
     });
 
     it("takes a range of numbers", async () => {

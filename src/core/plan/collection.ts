@@ -9,9 +9,9 @@ import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
     FAKER_CATEGORIES,
+    isFakerCategory,
     type Collection,
     type ExistingRecord,
-    type FakerCategory,
     type FieldSetting,
     type FixedValue,
     type ListItem,
@@ -119,8 +119,8 @@ function readField(value: unknown, path: string): FieldSetting {
             return { kind: "range", min: readEnd(field, "min", path), max: readEnd(field, "max", path) };
         case "faker": {
             const category = text(field, "category", path);
-            if (!FAKER_CATEGORIES.includes(category as FakerCategory)) throw new ShapeError(`${path}.category must be one of ${FAKER_CATEGORIES.join(", ")}`);
-            return { kind: "faker", category: category as FakerCategory };
+            if (!isFakerCategory(category)) throw new ShapeError(`${path}.category must be one of ${FAKER_CATEGORIES.join(", ")}`);
+            return { kind: "faker", category };
         }
         case "fixed":
             if (!isFixed(field.value)) throw new ShapeError(`${path}.value must be a text, number or true/false`);

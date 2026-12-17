@@ -3,7 +3,7 @@
  * status. The column metadata decides what fits; nothing here knows table names.
  */
 import type { ColumnInfo, StatusOption, TableDetail } from "../metadata";
-import { FAKER_CATEGORIES, type FieldSetting, type FixedValue, type TargetStatus } from "./model";
+import { isFakerCategory, type FieldSetting, type FixedValue, type TargetStatus } from "./model";
 import { isRelativeDate } from "./relativeDate";
 
 /** How a value is entered for a column, or null when the column takes no value from the user. */
@@ -108,7 +108,7 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
         case "range":
             return (kind === "number" || kind === "date") && fitsFixed(column, kind, setting.min) && fitsFixed(column, kind, setting.max);
         case "faker":
-            return kind === "text" && FAKER_CATEGORIES.includes(setting.category);
+            return kind === "text" && isFakerCategory(setting.category);
         case "fixed":
             return fitsFixed(column, kind, setting.value);
     }
