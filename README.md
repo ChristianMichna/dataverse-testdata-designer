@@ -56,6 +56,28 @@ Example prompt: _"Create two contacts with a request each, one request closed, i
 - **Network and data:** all requests go through the ToolBox host's Dataverse connection. The tool has no backend,
   sends no telemetry, calls no external endpoints and never reads or stores access tokens. Fonts are bundled.
 
+## Checking in the real ToolBox (test support)
+
+Playwright can drive the running ToolBox over the Chrome DevTools Protocol, so a check needs neither mouse, keyboard
+nor window focus and uses the sign-in you already have there. The ToolBox must be started once with a local debug
+port (close a running ToolBox first; it is a different process otherwise):
+
+```bash
+npm run pptb -- launch      # starts PPTB with --remote-debugging-port=9222 (override: PPTB_CDP_PORT, PPTB_EXE)
+npm run pptb -- targets     # windows and frames PPTB exposes
+npm run pptb -- snapshot "role=region[name=Dock]"   # accessibility tree of the tool or of one part (the whole tree is long)
+npm run pptb -- shot out.png
+```
+
+The debug port is only reachable on the machine itself, so a cloud session runs these commands through a Remote Control
+session on that PC (a plain shell, no screen control). Check the tool's accessible names with `snapshot` before you
+write a locator.
+
+Then load the tool as usual (DEBUG panel > Local Development; a locally loaded tool is not kept across restarts).
+Scripts import `connectPptb` and `findToolFrame` from `scripts/pptb-cdp.mjs` and work with the returned Playwright
+frame. The port listens on the loopback address only, but any program on the machine can drive the ToolBox while it
+is open with it, so start it this way only for checks and restart it normally afterwards.
+
 ## Share it with your team (private marketplace)
 
 The ToolBox desktop app can read a private marketplace source, so a team installs the tool without the public
