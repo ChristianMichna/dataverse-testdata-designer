@@ -62,6 +62,10 @@ npm run pptb -- snapshot "role=region[name=Dock]"   # accessibility tree of the 
 npm run pptb -- shot out.png
 ```
 
+The debug port is only reachable on the machine itself, so a cloud session runs these commands through a Remote Control
+session on that PC (a plain shell, no screen control). Check the tool's accessible names with `snapshot` before you
+write a locator.
+
 Then load the tool as usual (DEBUG panel > Local Development; a locally loaded tool is not kept across restarts).
 Scripts import `connectPptb` and `findToolFrame` from `scripts/pptb-cdp.mjs` and work with the returned Playwright
 frame. The port listens on the loopback address only, but any program on the machine can drive the ToolBox while it
