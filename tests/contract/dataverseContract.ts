@@ -230,6 +230,18 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "O'Brien & Sons #1 100% +plus"))).toEqual([]);
             });
 
+            it("looks a user up by the name, which a record cannot be created with, and says nothing for a name nobody has", async () => {
+                const client = await createClient();
+                // Every environment has a user; its name is read first, then searched for.
+                const [anyone] = await collection(client, "systemusers?$select=fullname&$top=1");
+                const name = String(anyone?.fullname);
+                expect(name.length).toBeGreaterThan(0);
+                const [found] = await collection(client, existingRecordUrl("systemusers", "systemuserid", "fullname", name));
+                expect(typeof found?.systemuserid).toBe("string");
+                expect(await collection(client, existingRecordUrl("systemusers", "systemuserid", "fullname", "No user has this name"))).toEqual([]);
+                expect(await collection(client, existingRecordUrl("teams", "teamid", "name", "No team has this name"))).toEqual([]);
+            });
+
             it("filters by a yes/no column and returns at most one record", async () => {
                 const client = await createClient();
                 const visible = await collection(client, existingRecordUrl("solutions", "solutionid", "isvisible", true));

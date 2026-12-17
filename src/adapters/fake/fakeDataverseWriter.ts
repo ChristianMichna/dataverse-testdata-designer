@@ -86,12 +86,13 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         const nav = key.slice(0, -BIND.length);
         const relationship = env.relationships.find((r) => r.ReferencingEntity === table && r.ReferencingEntityNavigationPropertyName === nav);
         if (!relationship) throw new Error(`An undeclared property '${nav}' which only has property annotations in the payload was found.`);
-        const target = env.entityDefinitions.find((t) => t.LogicalName === relationship.ReferencedEntity);
+        // An owner is one relationship to the virtual table "owner": a user or a team, the binding says which.
+        const targets = relationship.ReferencedEntity === "owner" ? ["systemuser", "team"] : [String(relationship.ReferencedEntity)];
         const m = /^\/(\w+)\(([0-9a-f-]{36})\)$/.exec(String(value));
-        if (!m || m[1] !== target?.EntitySetName)
-            throw new Error(`The binding '${String(value)}' does not point to the entity set of ${String(relationship.ReferencedEntity)}.`);
+        const target = env.entityDefinitions.find((t) => targets.includes(String(t.LogicalName)) && t.EntitySetName === m?.[1]);
+        if (!m || !target) throw new Error(`The binding '${String(value)}' does not point to the entity set of ${targets.join(" or ")}.`);
         const bound = records.get(m[2] ?? "")?.table ?? seeded.get(m[2] ?? "");
-        if (bound !== relationship.ReferencedEntity) throw new Error(`${String(relationship.ReferencedEntity)} With Id = ${m[2] ?? ""} Does Not Exist`);
+        if (bound !== target.LogicalName) throw new Error(`${String(target.LogicalName)} With Id = ${m[2] ?? ""} Does Not Exist`);
     }
 
     /** DateOnly behaviour is Edm.Date, every other date column Edm.DateTimeOffset. */
@@ -100,6 +101,15 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
         const pattern = dateOnly ? EDM_DATE : EDM_DATE_TIME_OFFSET;
         if (typeof value !== "string" || !pattern.test(value)) {
             throw new Error(`Cannot convert the literal '${String(value)}' to the expected type '${dateOnly ? "Edm.Date" : "Edm.DateTimeOffset"}'.`);
+        }
+    }
+
+    /** A multi-select column is Edm.String: the values of its options, separated by commas, each at most once. */
+    function checkMultiSelect(attribute: Json, value: unknown) {
+        const options = (attribute.OptionSet as { Options: Array<{ Value: number }> }).Options.map((o) => String(o.Value));
+        const parts = typeof value === "string" ? value.split(",") : [];
+        if (parts.length === 0 || new Set(parts).size !== parts.length || !parts.every((p) => options.includes(p))) {
+            throw new Error(`The value '${String(value)}' is not valid for the multi-select column '${String(attribute.LogicalName)}'.`);
         }
     }
 
@@ -113,6 +123,7 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
             const attribute = known.get(key);
             if (!attribute) throw new Error(`Invalid property '${key}' was found in entity 'Microsoft.Dynamics.CRM.${table}'.`);
             if (attribute.AttributeType === "DateTime") checkDate(attribute, value);
+            if (String(attribute["@odata.type"]).endsWith(".MultiSelectPicklistAttributeMetadata")) checkMultiSelect(attribute, value);
         }
     }
 

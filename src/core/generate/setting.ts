@@ -36,6 +36,8 @@ export interface SettingContext {
 
 /** A fixed value as it is written; a relative date ("today+14d") becomes the date it means at the time of the run. */
 function fixed(column: ColumnInfo, value: FixedValue, now: Date): GeneratedValue {
+    // A multi-select column is a text of option values; one option may be given as a number.
+    if (column.type === "choices") return String(value);
     if (typeof value !== "string" || column.type !== "datetime") return value;
     return resolveRelativeDate(value, now, column.dateOnly) ?? value;
 }

@@ -135,6 +135,17 @@ function numberValue(column: ColumnInfo, random: Random): number | undefined {
     return Math.min(Math.max(value, min), max);
 }
 
+/** The chance that a generated multi-select value contains a given option. */
+const OPTION_CHANCE = 0.5;
+
+/** A non-empty set of the options as the comma-separated values Dataverse takes; undefined when the column has no options. */
+function someOptions(options: readonly { value: number }[], random: Random): string | undefined {
+    const picked = options.filter(() => random.next() < OPTION_CHANCE);
+    const fallback = options[integerIn(random, 0, options.length - 1)];
+    const chosen = picked.length > 0 || !fallback ? picked : [fallback];
+    return chosen.length > 0 ? chosen.map((o) => o.value).join(",") : undefined;
+}
+
 function dateValue(column: ColumnInfo, random: Random, now: Date): string | undefined {
     if (column.type !== "datetime") return undefined;
     const offset = integerIn(random, -DATE_WINDOW_DAYS, DATE_WINDOW_DAYS) * DAY_MS + integerIn(random, 8 * 60, 18 * 60) * 60_000;
@@ -168,6 +179,8 @@ export function generateValue(
             return random.next() < 0.5;
         case "choice":
             return column.type === "choice" && column.options.length > 0 ? column.options[integerIn(random, 0, column.options.length - 1)]?.value : undefined;
+        case "choices":
+            return column.type === "choices" ? someOptions(column.options, random) : undefined;
         case "date":
             return dateValue(column, random, now);
         case null:
