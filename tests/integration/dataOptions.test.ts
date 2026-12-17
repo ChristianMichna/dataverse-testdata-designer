@@ -75,6 +75,13 @@ describe("addresses that reach nobody", () => {
         expect(phone("fr").every((p) => /^01 99 00 \d{2} \d{2}$/.test(p))).toBe(true);
     });
 
+    it("keeps names with umlauts and accents readable in the address", () => {
+        const addresses = previewRun(accountWithAddresses(300), tables, { seed: 4, now }).records.map((r) => String(r.values.emailaddress1));
+        // "Müller" becomes muller, "Weiß" becomes weiss; a letter never turns into a hyphen inside a name.
+        expect(addresses.every((a) => /^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*@example\.invalid$/.test(a))).toBe(true);
+        expect(addresses.some((a) => a.includes("-"))).toBe(false);
+    });
+
     it("keeps generated values inside the column", () => {
         const s = accountWithAddresses(30);
         for (const { values } of previewRun(s, tables, { seed: 9, now }).records) {
@@ -142,6 +149,18 @@ describe("dates relative to the day of the run", () => {
         let s = addNode(emptyScenario(), "contact", { x: 0, y: 0 }).scenario;
         s = ok(setField(s, "n1", column("contact", "birthdate"), { kind: "fixed", value: "today+1m" }));
         expect(previewRun(s, tables, { seed: 1, now: end }).records[0]?.values.birthdate).toBe("2027-02-28");
+    });
+
+    it("counts months backwards and across a leap day", () => {
+        const from = (day: string, value: string) => {
+            let s = addNode(emptyScenario(), "contact", { x: 0, y: 0 }).scenario;
+            s = ok(setField(s, "n1", column("contact", "birthdate"), { kind: "fixed", value }));
+            return previewRun(s, tables, { seed: 1, now: new Date(`${day}T09:00:00Z`) }).records[0]?.values.birthdate;
+        };
+        expect(from("2027-03-31", "today-1m")).toBe("2027-02-28");
+        expect(from("2028-02-29", "today+1y")).toBe("2029-02-28");
+        expect(from("2028-02-29", "today-12m")).toBe("2027-02-28");
+        expect(from("2026-01-15", "today-14m")).toBe("2024-11-15");
     });
 
     it("keeps the time of day in a date and time column", () => {

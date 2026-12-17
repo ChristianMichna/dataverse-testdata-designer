@@ -35,6 +35,17 @@ const requestPlan = {
 };
 
 describe("reading a plan from an AI", () => {
+    it("takes the language and the factor of the plan, and refuses what the tool does not know", () => {
+        const scenario = planOf({ ...requestPlan, locale: "fr", scale: 5 });
+        expect([scenario.locale, scenario.scale]).toEqual(["fr", 5]);
+        const plain = planOf(requestPlan);
+        expect(plain).not.toHaveProperty("locale");
+        expect(plain).not.toHaveProperty("scale");
+        for (const bad of [{ locale: "klingon" }, { scale: 0 }, { scale: "5" }]) {
+            expect(readAgentPlan({ ...requestPlan, ...bad })).toMatchObject({ ok: false });
+        }
+    });
+
     it("completes ids, edge details, field values and the layout, so the plan equals one built on the canvas", () => {
         const scenario = planOf(requestPlan);
         expect(scenario.nodes.map((n) => [n.id, n.table, n.alias, n.count])).toEqual([

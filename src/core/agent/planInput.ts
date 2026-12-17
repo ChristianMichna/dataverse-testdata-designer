@@ -105,7 +105,17 @@ export function readAgentPlan(input: unknown): AgentPlanResult {
               format: "tdg-collection",
               version: 1,
               name: typeof input.name === "string" && input.name.trim() ? input.name : DEFAULT_NAME,
-              scenarios: [{ id: "s1", name: DEFAULT_NAME, nodes, edges: completeEdges(input.edges, Array.isArray(nodes) ? nodes : []) }],
+              scenarios: [
+                  {
+                      id: "s1",
+                      name: DEFAULT_NAME,
+                      nodes,
+                      edges: completeEdges(input.edges, Array.isArray(nodes) ? nodes : []),
+                      // Checked by parseCollection: a language or factor the tool does not know is an error, not ignored.
+                      locale: input.locale,
+                      scale: input.scale,
+                  },
+              ],
           };
     const parsed = parseCollection(JSON.stringify(document));
     if (!parsed.ok) return { ok: false, error: parsed.detail.replace("collection.scenarios[0]", "plan") };

@@ -11,10 +11,24 @@ const DAY_MS = 86_400_000;
 
 type Unit = keyof typeof MAX_AMOUNT;
 
+interface Relative {
+    base: "today" | "now";
+    offset: { unit: Unit; steps: number } | null;
+}
+
+/** The parts of a relative date, or null for any other text, an amount that is too large included. */
+function parse(text: string): Relative | null {
+    const match = RELATIVE.exec(text);
+    if (!match) return null;
+    const [, base, sign, amount, unit] = match;
+    if (amount === undefined || unit === undefined) return { base: base as Relative["base"], offset: null };
+    if (Number(amount) > MAX_AMOUNT[unit as Unit]) return null;
+    return { base: base as Relative["base"], offset: { unit: unit as Unit, steps: (sign === "-" ? -1 : 1) * Number(amount) } };
+}
+
 /** True when the text is a relative date this module can resolve. */
 export function isRelativeDate(text: string): boolean {
-    const match = RELATIVE.exec(text);
-    return match !== null && (match[3] === undefined || Number(match[3]) <= MAX_AMOUNT[match[4] as Unit]);
+    return parse(text) !== null;
 }
 
 /** Adds calendar months; a month that is too short ends on its last day (31 January + 1 month = 28 February). */
@@ -28,33 +42,31 @@ function addMonths(date: Date, months: number): Date {
     return result;
 }
 
+/** `steps` hours, days, weeks, months or years after `start`. */
+function shifted(start: number, unit: Unit, steps: number): Date {
+    switch (unit) {
+        case "h":
+            return new Date(start + steps * 3_600_000);
+        case "d":
+            return new Date(start + steps * DAY_MS);
+        case "w":
+            return new Date(start + steps * 7 * DAY_MS);
+        case "m":
+            return addMonths(new Date(start), steps);
+        case "y":
+            return addMonths(new Date(start), steps * 12);
+    }
+}
+
 /**
  * The date a relative text means at `now`, as "YYYY-MM-DD" or, for a column with a time, "YYYY-MM-DDTHH:mm".
  * "today" is midnight, "now" the current minute. Returns null for text that is not a relative date.
  */
 export function resolveRelativeDate(text: string, now: Date, dateOnly: boolean): string | null {
-    if (!isRelativeDate(text)) return null;
-    const [, base, sign, amount, unit] = RELATIVE.exec(text) as RegExpExecArray;
-    const start = base === "today" ? Math.floor(now.getTime() / DAY_MS) * DAY_MS : Math.floor(now.getTime() / 60_000) * 60_000;
-    const steps = amount === undefined ? 0 : (sign === "-" ? -1 : 1) * Number(amount);
-    let date = new Date(start);
-    switch (unit) {
-        case "h":
-            date = new Date(start + steps * 3_600_000);
-            break;
-        case "d":
-            date = new Date(start + steps * DAY_MS);
-            break;
-        case "w":
-            date = new Date(start + steps * 7 * DAY_MS);
-            break;
-        case "m":
-            date = addMonths(date, steps);
-            break;
-        case "y":
-            date = addMonths(date, steps * 12);
-            break;
-    }
+    const match = parse(text);
+    if (!match) return null;
+    const start = match.base === "today" ? Math.floor(now.getTime() / DAY_MS) * DAY_MS : Math.floor(now.getTime() / 60_000) * 60_000;
+    const date = match.offset ? shifted(start, match.offset.unit, match.offset.steps) : new Date(start);
     const iso = date.toISOString();
     return dateOnly ? iso.slice(0, 10) : iso.slice(0, 16);
 }

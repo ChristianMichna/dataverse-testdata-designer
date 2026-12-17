@@ -4,7 +4,17 @@
  */
 import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
 import { editableKind, fitsColumn, statusChoices } from "./fields";
-import { DATA_LOCALES, DEFAULT_LOCALE, type CommandResult, type FieldSetting, PlanEdge, PlanNode, Position, Scenario, TargetStatus } from "./model";
+import {
+    DATA_LOCALES,
+    DEFAULT_LOCALE,
+    type CommandResult,
+    type FieldSetting,
+    type PlanEdge,
+    type PlanNode,
+    type Position,
+    type Scenario,
+    type TargetStatus,
+} from "./model";
 
 export const MIN_COUNT = 1;
 export const MAX_COUNT = 1000;

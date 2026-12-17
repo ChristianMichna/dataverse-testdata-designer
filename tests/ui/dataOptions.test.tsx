@@ -1,5 +1,5 @@
 /** Language and factor of a plan: set in the bar above the canvas, shown in the plan size, saved with the collection. */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
@@ -7,6 +7,7 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import type { Collection } from "../../src/core/plan";
 import { App } from "../../src/ui/App";
+import { editCard } from "../support/inspector";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 import { pick } from "../support/pick";
@@ -33,6 +34,30 @@ async function setup() {
     };
     return { user, exported };
 }
+
+describe("relative dates in a date field", () => {
+    const openBirthdate = async (user: ReturnType<typeof userEvent.setup>) => {
+        const inspector = await editCard(user, "Kontakt");
+        await pick(user, within(inspector).getByRole("combobox", { name: "Feld hinzufügen" }), "Geburtstag (birthdate)");
+        return within(inspector).getByLabelText<HTMLInputElement>("Wert für Geburtstag");
+    };
+
+    it("keeps a relative date as text, turns a calendar date into a date input and refuses other text", async () => {
+        const { user, exported } = await setup();
+        const field = await openBirthdate(user);
+        await user.type(field, "today+14d{Enter}");
+        expect(field.type).toBe("text");
+        expect(field.value).toBe("today+14d");
+        await user.clear(field);
+        await user.type(field, "tomorrow{Enter}");
+        // The plan refused it, so the field shows the value it holds again.
+        expect(field.value).toBe("today+14d");
+        await user.clear(field);
+        await user.type(field, "1990-05-17{Enter}");
+        expect(field.type).toBe("date");
+        expect((await exported())?.nodes[0]?.fields).toEqual({ birthdate: { kind: "fixed", value: "1990-05-17" } });
+    });
+});
 
 describe("language and factor of a plan", () => {
     it("starts with German and factor 1, and writes neither to the file", async () => {

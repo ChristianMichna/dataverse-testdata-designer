@@ -5,7 +5,7 @@
  */
 import { isLogicalName } from "../metadata";
 import { brokenPlanRule, MAX_COUNT, MAX_SCALE, MIN_COUNT } from "./commands";
-import { DATA_LOCALES, DEFAULT_LOCALE, type Collection, type FieldSetting, PlanEdge, PlanNode, Scenario, TargetStatus } from "./model";
+import { DATA_LOCALES, DEFAULT_LOCALE, type Collection, type FieldSetting, type PlanEdge, type PlanNode, type Scenario, type TargetStatus } from "./model";
 
 export function createCollection(name: string, scenarios: Scenario[]): Collection {
     return { format: "tdg-collection", version: 1, name, scenarios };

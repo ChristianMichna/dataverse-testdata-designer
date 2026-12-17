@@ -36,7 +36,9 @@ const FICTIONAL_PHONE: Record<DataLocale, (faker: Faker) => string> = {
 const slug = (text: string, fallback: string) =>
     text
         .toLowerCase()
+        .replaceAll("ß", "ss")
         .normalize("NFD")
+        .replace(/\p{M}/gu, "")
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "") || fallback;
 

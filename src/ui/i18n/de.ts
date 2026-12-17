@@ -151,7 +151,8 @@ export const de: Messages = {
         viaLookup: "über Verweis",
         onCard: "an der Karte",
         valueFor: (column) => `Wert für ${column}`,
-        dateHint: "Datum als JJJJ-MM-TT oder relativ zum Lauf: today, today+14d, today-3m, today+1y, now+2h",
+        dateHint:
+            "Datum als JJJJ-MM-TT oder relativ zum Lauf in UTC: today, today+14d, today-3m, today+1y, now+2h. Ein Datumsfeld erscheint, sobald der Wert ein Kalenderdatum ist.",
         automatic: "automatisch",
         empty: "leer",
     },
@@ -198,7 +199,7 @@ export const de: Messages = {
             "no-prefix-column": () => "Die Tabelle hat keine beschreibbare Textspalte für das Lauf-Präfix.",
             "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix TDG-…- aufzunehmen.`,
             "too-many-records": () =>
-                `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl: Anzahlen multiplizieren sich entlang der Lookups.`,
+                `Diese Karte würde mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de")} Datensätze erzeugen. Senke eine Anzahl oder den Faktor: Anzahlen multiplizieren sich entlang der Lookups.`,
         },
     },
     planProblems: {

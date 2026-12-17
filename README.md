@@ -14,7 +14,7 @@ and clean them up later with a bulk-delete job.
 - Creates the records in dependency order, including any status and status reason and special state transitions.
 - Puts a run prefix `TDG-<RunID>-` in the primary name of every record and shows the FetchXML for a bulk-delete job.
 - Generates addresses that reach nobody: e-mail and web addresses end in `example.invalid`, phone numbers come from the ranges the authorities keep for fiction, so a flow or mailing that runs on test records has nobody to write to.
-- Fills dates relative to the day of the run: type `today`, `today+14d`, `today-3m`, `today+1y` or `now+2h` into a date column instead of a calendar date.
+- Fills dates relative to the day of the run: type `today`, `today+14d`, `today-3m`, `today+1y` or `now+2h` into a date column instead of a calendar date (days start at midnight UTC). A collection file that uses a language or factor needs this version or newer; older versions ignore both.
 - Generates names and places in German (default), English or French per plan, and scales the number of records of a whole plan with one factor (the cards created per parent follow their parents).
 - Keeps your collections between sessions in the tab "Collections" (save, open, search, duplicate, delete) and exports and imports them as files that you share yourself.
 - Lets an AI assistant design and run a plan through the ToolBox MCP server (see below).
