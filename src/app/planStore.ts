@@ -69,7 +69,7 @@ export interface PlanState {
     otherScenarios: Scenario[];
     /** The library entry this plan was opened from or last saved to; null for a new, imported or AI-proposed plan. */
     source: string | null;
-    /** The card the fields tab and the preview follow: the last one of the selection. */
+    /** The card the columns tab and the preview follow: the last one of the selection. */
     selected: string | null;
     /** Every selected card, in the order they were selected. */
     selection: string[];
@@ -100,6 +100,11 @@ export interface PlanState {
      */
     seed: number;
     rename(name: string): void;
+    /**
+     * The words for a new plan after the language changed. A plan that still has the old default name (and is not a
+     * saved collection) takes the new one, so the default name is a text of the language, not a stored English one.
+     */
+    setDefaults(next: PlanDefaults): void;
     addTable(table: string, position?: Position): Promise<void>;
     select(nodeId: string | null): void;
     /** Selects several cards; the last one becomes `selected`. */
@@ -189,8 +194,9 @@ export interface PlanDefaults {
     scenario: string;
 }
 
-export function createPlanStore(details: TableDetails, files: FileStore, defaults: PlanDefaults) {
+export function createPlanStore(details: TableDetails, files: FileStore, initialDefaults: PlanDefaults) {
     return createStore<PlanState>()((set, get) => {
+        let defaults = initialDefaults;
         /** Counts the removals of this store and is never reset, so a removal id is never used twice (edit() clears `removed`). */
         let removals = 0;
         /**
@@ -310,6 +316,12 @@ export function createPlanStore(details: TableDetails, files: FileStore, default
             seed: randomSeed(),
             rename(name) {
                 set({ name: name.trim() || defaults.collection });
+            },
+            setDefaults(next) {
+                const previous = defaults;
+                defaults = next;
+                // A collection that was saved keeps the name it was saved under.
+                set((s) => (s.source === null && s.name === previous.collection ? { name: next.collection } : {}));
             },
             async addTable(table, position) {
                 const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario));

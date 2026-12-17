@@ -16,6 +16,7 @@ const PATHS = {
     redo: "M13 4l4 4-4 4M17 8H8a5 5 0 0 0 0 10h4",
     check: "M4 10.5l4 4 8-9",
     alert: "M10 3l8 14H2zM10 8v4M10 14v1",
+    info: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 9v5M10 6.5v.5",
 } as const;
 
 export type IconName = keyof typeof PATHS;

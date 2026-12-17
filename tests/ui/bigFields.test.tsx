@@ -32,7 +32,7 @@ async function renderWideAccount() {
     );
     const list = await screen.findByRole("list", { name: "Tabellen" });
     await user.click(await within(list).findByRole("button", { name: /^Firma/, pressed: false }));
-    const grid = await screen.findByRole("table", { name: /^Felder von/ });
+    const grid = await screen.findByRole("table", { name: /^Spalten von/ });
     return { user, grid, list };
 }
 
@@ -52,7 +52,7 @@ describe("fields tab with hundreds of columns", () => {
         const { grid } = await renderWideAccount();
         expect(rows(grid).length).toBeLessThan(60);
         expect(Number(grid.getAttribute("aria-rowcount"))).toBe(ACCOUNT_COLUMNS + WIDE + 1);
-        expect(screen.getByRole("tab", { name: /Felder/ }).textContent).toContain(String(ACCOUNT_COLUMNS + WIDE));
+        expect(screen.getByRole("tab", { name: /Spalten/ }).textContent).toContain(String(ACCOUNT_COLUMNS + WIDE));
     });
 
     it("reveals the other columns while scrolling and drops the ones left behind", async () => {

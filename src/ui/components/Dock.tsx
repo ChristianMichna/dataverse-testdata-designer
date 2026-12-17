@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 import type { ExplorerStore } from "../../app/explorerStore";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -8,10 +8,11 @@ import type { RunStore } from "../../app/runStore";
 import type { Issue } from "../../core/plan";
 import type { Clipboard } from "../../core/ports";
 import { cardLabels } from "../cardLabels";
+import { rovingTarget } from "../roving";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
 import { Icon } from "./Icon";
-import { FieldsPanel } from "./FieldsPanel";
+import { ColumnsPanel } from "./ColumnsPanel";
 import { LibraryPanel } from "./LibraryPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { CleanupPanel } from "./CleanupPanel";
@@ -19,7 +20,7 @@ import { ProblemsPanel } from "./ProblemsPanel";
 import { RunLogPanel } from "./RunLogPanel";
 import { RunPanel } from "./RunPanel";
 
-export type DockTab = "fields" | "problems" | "preview" | "run" | "runlog" | "cleanup" | "library";
+export type DockTab = "columns" | "problems" | "preview" | "run" | "runlog" | "cleanup" | "library";
 
 interface DockProps {
     store: ExplorerStore;
@@ -64,7 +65,7 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
     useCollapseFocus(open, toggle);
 
     const tabs: Array<{ id: DockTab; label: string; count: number | null }> = [
-        { id: "fields", label: m.tabs.fields, count: columnCount },
+        { id: "columns", label: m.tabs.columns, count: columnCount },
         { id: "problems", label: m.tabs.problems, count: issues.length },
         { id: "preview", label: m.tabs.preview, count: null },
         { id: "run", label: m.tabs.run, count: null },
@@ -73,10 +74,22 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
         { id: "library", label: m.tabs.library, count: savedCollections },
     ];
 
+    // ARIA tabs with automatic activation: the arrows move to a tab and select it, and only the selected tab is a tab stop.
+    const tabList = useRef<HTMLDivElement>(null);
+    const onTabKeyDown = (event: KeyboardEvent) => {
+        const index = tabs.findIndex((t) => t.id === tab);
+        const to = rovingTarget(event.key, index, tabs.length, "horizontal", true);
+        const next = to === null ? undefined : tabs[to];
+        if (!next) return;
+        event.preventDefault();
+        onTab(next.id);
+        tabList.current?.querySelector<HTMLElement>(`#dock-tab-${next.id}`)?.focus();
+    };
+
     return (
-        <section className="dock" aria-label={m.label}>
+        <section className="dock" aria-label={m.label} data-area="dock">
             <div className="dock-bar">
-                <div role="tablist" aria-label={m.tabsLabel}>
+                <div ref={tabList} role="tablist" aria-label={m.tabsLabel} onKeyDown={onTabKeyDown}>
                     {tabs.map((t) => (
                         <button
                             key={t.id}
@@ -85,6 +98,7 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
                             id={`dock-tab-${t.id}`}
                             aria-controls={open && tab === t.id ? `dock-panel-${t.id}` : undefined}
                             aria-selected={tab === t.id}
+                            tabIndex={tab === t.id ? 0 : -1}
                             className="dock-tab"
                             onClick={() => onTab(t.id)}
                         >
@@ -107,7 +121,7 @@ export function Dock({ store, plan, run, log, library, clipboard, issues, tab, o
             </div>
             {open && (
                 <div className="dock-body" role="tabpanel" id={`dock-panel-${tab}`} aria-labelledby={`dock-tab-${tab}`}>
-                    {tab === "fields" && <FieldsPanel store={store} plan={plan} card={card} tableName={tableName} />}
+                    {tab === "columns" && <ColumnsPanel store={store} plan={plan} card={card} tableName={tableName} />}
                     {tab === "problems" && (
                         <ProblemsPanel issues={issues} labels={labels} columnName={columnName} onSelect={(nodeId) => plan.getState().select(nodeId)} />
                     )}

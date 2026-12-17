@@ -1,8 +1,9 @@
-import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 import { tableCounts, visibleTables, type ExplorerStore } from "../../app/explorerStore";
 import type { TableSummary } from "../../core/metadata";
 import { useMessages } from "../i18n/useMessages";
+import { rovingTarget } from "../roving";
 import { useCollapseFocus } from "../useCollapseFocus";
 import { useWindowedRows } from "../useWindowedRows";
 import { Icon } from "./Icon";
@@ -19,6 +20,8 @@ export const TABLE_DRAG_TYPE = "application/x-tdg-table";
 
 /** Height of one row in px. Every row has it (CSS reads it from `--table-row-height`), so rows can be drawn on demand. */
 const ROW_HEIGHT = 36;
+/** Space above the first row and below the last one in the list (CSS `.tables` padding), which the scroll position has to count. */
+const LIST_PADDING = { top: 6, bottom: 12 };
 
 interface ExplorerProps {
     store: ExplorerStore;
@@ -61,16 +64,62 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
     }, [open]);
     useCollapseFocus(open, rail, hide);
 
+    // The list is one tab stop: the row last focused (or the first one) can be reached with Tab, the arrows move between rows.
+    const [active, setActive] = useState<string | null>(null);
+    const pendingFocus = useRef<string | null>(null);
+    const hint = useId();
+    const tabbable = tables.slice(start, end).some((t) => t.logicalName === active) ? active : tables[start]?.logicalName;
+    // A row far away may not be drawn yet: it is scrolled into the window first and focused once it exists.
+    useEffect(() => {
+        const name = pendingFocus.current;
+        if (name === null) return;
+        const row = [...(list.current?.querySelectorAll<HTMLElement>("[data-table]") ?? [])].find((el) => el.dataset.table === name);
+        if (!row) return;
+        pendingFocus.current = null;
+        row.focus();
+    });
+    const focusRow = (index: number) => {
+        const table = tables[index];
+        const el = list.current;
+        if (!table || !el) return;
+        const top = LIST_PADDING.top + index * ROW_HEIGHT;
+        if (top < el.scrollTop) el.scrollTop = top - LIST_PADDING.top;
+        else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_HEIGHT + LIST_PADDING.bottom - el.clientHeight;
+        el.dispatchEvent(new Event("scroll"));
+        pendingFocus.current = table.logicalName;
+        setActive(table.logicalName);
+    };
+    const onRowKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+        const name = event.target instanceof HTMLElement && event.target.classList.contains("table-row") ? event.target.dataset.table : undefined;
+        if (name === undefined) return;
+        // Enter (and +) put the table on the canvas; Space and a click only show its columns.
+        if (event.key === "Enter" || event.key === "+") {
+            event.preventDefault();
+            onAdd(name);
+            return;
+        }
+        const to = rovingTarget(
+            event.key,
+            tables.findIndex((t) => t.logicalName === name),
+            tables.length,
+            "vertical",
+            false,
+        );
+        if (to === null) return;
+        event.preventDefault();
+        focusRow(to);
+    };
+
     return (
         <>
             {!open && (
-                <aside className="explorer-rail" aria-label={m.label}>
+                <aside className="explorer-rail" aria-label={m.label} data-area="explorer">
                     <button ref={rail} type="button" className="icon-btn" aria-label={layout.showExplorer} title={layout.showExplorer} onClick={onToggle}>
                         <Icon name="panelLeft" size={16} />
                     </button>
                 </aside>
             )}
-            <aside className="explorer" aria-label={m.label} hidden={!open}>
+            <aside className="explorer" aria-label={m.label} hidden={!open} data-area="explorer">
                 <div className="explorer-head">
                     <div className="explorer-title">
                         <h2 className="label">{m.heading}</h2>
@@ -148,10 +197,15 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
                 )}
                 {state.status === "ready" && (!solution || solution.status === "ready") && (
                     <>
+                        <p id={hint} className="visually-hidden">
+                            {m.listHint}
+                        </p>
                         <ul
                             className="tables"
                             aria-label={m.listLabel}
+                            aria-describedby={hint}
                             ref={attachList}
+                            onKeyDown={onRowKeyDown}
                             onScroll={(e) => {
                                 // A hidden list reports a jump to the top; only an open one tells where the user is.
                                 if (open) scrollTop.current = e.currentTarget.scrollTop;
@@ -175,8 +229,12 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
                                         type="button"
                                         className="table-row"
                                         title={t.logicalName}
+                                        data-table={t.logicalName}
+                                        tabIndex={t.logicalName === tabbable ? 0 : -1}
                                         aria-pressed={state.detail.table === t.logicalName}
+                                        onFocus={() => setActive(t.logicalName)}
                                         onClick={() => void state.select(t.logicalName)}
+                                        onDoubleClick={() => onAdd(t.logicalName)}
                                     >
                                         <Icon name={iconFor(t)} />
                                         <span className="name">{t.displayName}</span>
@@ -185,6 +243,8 @@ export function Explorer({ store, onAdd, open, onToggle }: ExplorerProps) {
                                     <button
                                         type="button"
                                         className="add"
+                                        // Enter on the row does the same, so the keyboard reaches the list with one tab stop.
+                                        tabIndex={-1}
                                         aria-label={m.addToCanvas(t.displayName)}
                                         title={m.addTitle}
                                         onClick={() => onAdd(t.logicalName)}

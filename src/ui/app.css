@@ -34,6 +34,12 @@
 }
 
 @layer base {
+    /* The browser's own placeholder grey fails AA on the paper colours; the role is checked in tests/theme. */
+    ::placeholder {
+        color: var(--placeholder);
+        opacity: 1;
+    }
+
     .visually-hidden {
         position: absolute;
         width: 1px;
@@ -146,16 +152,6 @@
         fill: var(--accent);
     }
 
-    .divider {
-        width: 1px;
-        height: 24px;
-        background: var(--line);
-    }
-
-    .crumb {
-        font-weight: 600;
-    }
-
     .topbar-end {
         margin-left: auto;
         display: flex;
@@ -183,8 +179,14 @@
         text-transform: uppercase;
     }
 
+    /*
+     * The areas are placed by the grid, not by the order in the markup, which is the tab order (tables, canvas,
+     * inspector, bottom area). Rows: plan bar, canvas, the bottom splitter (zero height), the bottom area. The tables
+     * and the inspector span all rows; everything of the middle column sits in column 3.
+     */
     .workspace {
         display: grid;
+        grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
 
         /* A splitter sits in a zero-width column on each border; min() keeps the canvas visible when the window shrinks. */
         grid-template-columns:
@@ -195,16 +197,30 @@
 
     .splitter-left {
         grid-column: 2;
+        grid-row: 1 / -1;
     }
 
     .splitter-right {
         grid-column: 4;
+        grid-row: 1 / -1;
+    }
+
+    .splitter-dock {
+        grid-column: 3;
+        grid-row: 3;
+    }
+
+    .main-head {
+        grid-column: 3;
+        grid-row: 1;
+        min-width: 0;
     }
 
     .explorer {
         display: flex;
         flex-direction: column;
         grid-column: 1;
+        grid-row: 1 / -1;
         min-height: 0;
         background: var(--surface);
         border-right: 1px solid var(--line);
@@ -218,6 +234,7 @@
     /* A collapsed explorer is a narrow rail with one button; the grid column keeps the width of the rail. */
     .explorer-rail {
         grid-column: 1;
+        grid-row: 1 / -1;
         display: flex;
         justify-content: center;
         padding-top: 10px;
@@ -313,7 +330,9 @@
 
     .table-row {
         display: grid;
-        grid-template-columns: 20px minmax(0, 1fr) auto;
+
+        /* The display name takes the room it needs first; the logical name gets the rest (at least a few characters) and is cut. */
+        grid-template-columns: 20px minmax(0, auto) minmax(48px, 1fr);
         align-items: center;
         gap: 8px;
         width: 100%;
@@ -325,15 +344,6 @@
         text-align: left;
         cursor: pointer;
 
-        &:hover {
-            background: var(--surface-2);
-        }
-
-        &[aria-pressed="true"] {
-            background: var(--accent-tint);
-            box-shadow: inset 2px 0 0 var(--accent);
-        }
-
         & .name {
             font-weight: 500;
             overflow: hidden;
@@ -342,8 +352,8 @@
         }
 
         & .logical {
-            max-width: 96px;
             overflow: hidden;
+            text-align: right;
             text-overflow: ellipsis;
             font-family: var(--font-mono);
             font-size: 12px;
@@ -381,6 +391,8 @@
     }
 
     .stage {
+        grid-column: 3;
+        grid-row: 2;
         position: relative;
         min-height: 0;
         background-color: var(--bg);
@@ -701,7 +713,7 @@
         background: var(--accent);
     }
 
-    /* The tool's own dropdown: the closed button is framed by the class of its place (card, fields tab), the list is shared. */
+    /* The tool's own dropdown: the closed button is framed by the class of its place (card, columns tab), the list is shared. */
     .select-trigger {
         display: flex;
         align-items: center;
@@ -760,7 +772,7 @@
         }
     }
 
-    /* The compact input of the inspector and the fields tab; each use only sets its width. */
+    /* The compact input of the inspector and the columns tab; each use only sets its width. */
     .field-input {
         min-height: 26px;
         padding: 0 6px;
@@ -793,6 +805,25 @@
         color: var(--muted);
         white-space: nowrap;
         text-overflow: ellipsis;
+    }
+
+    /* A lookup name is followed by the mark of a required lookup, which stays visible when a long name is cut. */
+    .field-name:has(> .name-text),
+    .inspector-name:has(> .name-text) {
+        display: flex;
+        gap: 2px;
+    }
+
+    .name-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .required-mark {
+        flex: none;
+        color: var(--accent-text);
+        font-weight: 600;
     }
 
     .card-value {
@@ -851,6 +882,7 @@
     .inspector,
     .inspector-rail {
         grid-column: 5;
+        grid-row: 1 / -1;
         min-height: 0;
         background: var(--surface);
         border-left: 1px solid var(--line);
@@ -1008,6 +1040,13 @@
         background: var(--surface);
     }
 
+    /* The port is small to look at, the area that catches the pointer is not: an invisible frame around it. */
+    .port::after {
+        content: "";
+        position: absolute;
+        inset: -7px -9px;
+    }
+
     .port-in {
         background: var(--ink);
     }
@@ -1070,39 +1109,48 @@
         }
     }
 
+    /* A row of the list: the table (select) and the "+" that puts it on the canvas, side by side so the "+" never covers the logical name. */
     .table-item {
-        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 28px;
+        align-items: center;
+        gap: 2px;
         height: var(--table-row-height);
+        padding-right: 2px;
+        border-radius: var(--radius);
 
+        &:hover {
+            background: var(--surface-2);
+        }
+
+        &:has(.table-row[aria-pressed="true"]) {
+            background: var(--accent-tint);
+            box-shadow: inset 2px 0 0 var(--accent);
+        }
+
+        /* Always there, quiet; the accent marks the row that is hovered, focused or selected. */
         & .add {
-            position: absolute;
-            top: 50%;
-            right: 4px;
             display: grid;
             place-items: center;
-            width: 24px;
-            height: 24px;
+            width: 26px;
+            height: 26px;
             border: 1px solid var(--line);
             border-radius: var(--radius);
             background: var(--surface);
-            color: var(--ink);
+            color: var(--muted);
             cursor: pointer;
-            opacity: 0;
-            transform: translateY(-50%);
         }
 
         &:hover .add,
-        &:focus-within .add {
-            opacity: 1;
+        &:focus-within .add,
+        &:has(.table-row[aria-pressed="true"]) .add {
+            border-color: var(--accent);
+            color: var(--accent-text);
         }
-    }
 
-    .main-column {
-        grid-column: 3;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
-        min-height: 0;
+        & .add:hover {
+            background: var(--accent-tint);
+        }
     }
 
     /* The border between two areas: a thin line with a wider invisible grip, accent on hover, drag and keyboard focus. */
@@ -1157,6 +1205,7 @@
     }
 
     .dock {
+        grid-column: 3;
         grid-row: 4;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
@@ -1873,33 +1922,46 @@
         table-layout: fixed;
         width: 100%;
 
-        /* The fixed columns (660px, 900px with the value column) plus room for the details column, which takes the rest. */
+        /* The preview table has no column widths; the column table (below) sets its own. */
         min-width: 920px;
         border-collapse: collapse;
         font-size: 12px;
 
-        &:has(.col-value) {
-            min-width: 1160px;
-        }
+        /*
+         * The columns table: name and display name share what the fixed columns leave, so the value editor sits within
+         * reach at 1280px (explorer and inspector open) without scrolling sideways. Below the minimum it scrolls.
+         */
+        &.columns-table {
+            min-width: 520px;
 
-        & .col-column {
-            width: 230px;
-        }
+            &:has(.col-value) {
+                min-width: 700px;
+            }
 
-        & .col-display {
-            width: 200px;
-        }
+            & th,
+            & td {
+                padding-inline: 8px;
+            }
 
-        & .col-type {
-            width: 150px;
-        }
-
-        & .col-required {
-            width: 80px;
+            & .rules {
+                padding-inline: 0;
+            }
         }
 
         & .col-value {
-            width: 240px;
+            width: 190px;
+        }
+
+        & .col-type {
+            width: 104px;
+        }
+
+        & .col-required {
+            width: 88px;
+        }
+
+        & .col-rules {
+            width: 36px;
         }
 
         & th {
@@ -1949,6 +2011,16 @@
 
         & .rules {
             color: var(--muted);
+            text-align: center;
+        }
+
+        & .rules-info {
+            display: inline-grid;
+            place-items: center;
+            width: 28px;
+            height: 28px;
+            vertical-align: middle;
+            cursor: help;
         }
     }
 }

@@ -1,6 +1,6 @@
 /**
  * Table metadata of the connected environment, loaded once per table and shared by the
- * explorer, the fields tab and the plan. clear() starts over, for example after a reload,
+ * explorer, the columns tab and the plan. clear() starts over, for example after a reload,
  * and bumps the generation so results of earlier requests can be recognised and dropped.
  */
 import { loadTableDetail, type TableDetail } from "../core/metadata";

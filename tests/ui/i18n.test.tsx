@@ -34,7 +34,7 @@ describe("English", () => {
         const { user } = await setup("en");
         expect(screen.getByRole("heading", { name: "Tables" })).toBeTruthy();
         expect(screen.getByRole("searchbox", { name: "Search tables" })).toBeTruthy();
-        expect(screen.getByRole("tab", { name: "Fields" })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Columns" })).toBeTruthy();
         expect(screen.getByRole("tab", { name: "Data preview" })).toBeTruthy();
         expect(screen.getByText("0 cards · 0 links · 0 records")).toBeTruthy();
 

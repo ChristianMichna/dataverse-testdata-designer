@@ -48,7 +48,7 @@ describe("fields on a card", () => {
         const inspector = await editCard(user, "Kontakt");
         await within(inspector).findByRole("combobox", { name: "Feld hinzufügen" });
         expect(within(inspector).queryByRole("list", { name: "Felder der Karte" })).toBeNull();
-        expect(within(await card("Kontakt")).queryByRole("list", { name: "Spalten jedes Datensatzes" })).toBeNull();
+        expect(within(await card("Kontakt")).queryByRole("list", { name: "Verweise und Felder jedes Datensatzes" })).toBeNull();
         expect((await exported())?.fields).toEqual({});
     });
 
@@ -88,7 +88,7 @@ describe("fields on a card", () => {
         await add("Kontakt");
         await addField("Kontakt", "Geburtstag (birthdate)");
 
-        const table = await screen.findByRole("table", { name: "Felder von Kontakt" });
+        const table = await screen.findByRole("table", { name: "Spalten von Kontakt" });
         const tabValue = within(table).getByLabelText<HTMLInputElement>("Wert für Geburtstag");
         // An empty date shows "automatisch" like a text field does, not the browser's date mask.
         expect(tabValue.placeholder).toBe("automatisch");
@@ -137,7 +137,7 @@ describe("fields on a card", () => {
         await user.type(within(inspector).getByRole("textbox", { name: "Wert für Name" }), "Rahmenvertrag{Enter}");
         await pick(user, within(inspector).getByRole("combobox", { name: "Status" }), "Erfüllt: Vollständig");
 
-        const rows = within(await card("Auftrag")).getByRole("list", { name: "Spalten jedes Datensatzes" });
+        const rows = within(await card("Auftrag")).getByRole("list", { name: "Verweise und Felder jedes Datensatzes" });
         const lines = within(rows)
             .getAllByRole("listitem")
             .map((li) => li.textContent);
