@@ -85,6 +85,73 @@ describe("PPTB Dataverse client", () => {
         ]);
     });
 
+    describe("many records at once", () => {
+        const single = {
+            create: () => Promise.resolve({ id: "x" }),
+            update: () => Promise.resolve(),
+            execute: () => Promise.resolve({}),
+            associate: () => Promise.resolve(),
+        };
+
+        it("offers createMany and updateMany when the host has createMultiple and updateMultiple, and names the record type", async () => {
+            const calls: unknown[][] = [];
+            const writer = createPptbDataverseWriter({
+                ...single,
+                createMultiple: (...args: unknown[]) => {
+                    calls.push(["createMultiple", ...args]);
+                    return Promise.resolve(["id-1", "id-2"]);
+                },
+                updateMultiple: (...args: unknown[]) => {
+                    calls.push(["updateMultiple", ...args]);
+                    return Promise.resolve();
+                },
+            });
+            expect(await writer.createMany?.("contact", [{ lastname: "A" }, { lastname: "B" }])).toEqual(["id-1", "id-2"]);
+            await writer.updateMany?.("contact", [{ contactid: "id-1", statecode: 1 }]);
+            expect(calls).toEqual([
+                [
+                    "createMultiple",
+                    "contact",
+                    [
+                        { "@odata.type": "Microsoft.Dynamics.CRM.contact", lastname: "A" },
+                        { "@odata.type": "Microsoft.Dynamics.CRM.contact", lastname: "B" },
+                    ],
+                ],
+                ["updateMultiple", "contact", [{ "@odata.type": "Microsoft.Dynamics.CRM.contact", contactid: "id-1", statecode: 1 }]],
+            ]);
+        });
+
+        it("offers neither on a host without them, such as the VS Code extension", () => {
+            const writer = createPptbDataverseWriter(single);
+            expect(writer.createMany).toBeUndefined();
+            expect(writer.updateMany).toBeUndefined();
+        });
+
+        it("hands the extra headers of a run to createMultiple and updateMultiple", async () => {
+            const calls: unknown[][] = [];
+            const writer = createPptbDataverseWriter({
+                ...single,
+                createMultiple: (...args: unknown[]) => {
+                    calls.push(args);
+                    return Promise.resolve(["id-1"]);
+                },
+                updateMultiple: (...args: unknown[]) => {
+                    calls.push(args);
+                    return Promise.resolve();
+                },
+            });
+            const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
+            await writer.createMany?.("contact", [{ lastname: "A" }], headers);
+            await writer.updateMany?.("contact", [{ contactid: "id-1" }], headers);
+            const type = "Microsoft.Dynamics.CRM.contact";
+            // After the records comes the connection target (left out), then the headers.
+            expect(calls).toEqual([
+                ["contact", [{ "@odata.type": type, lastname: "A" }], undefined, headers],
+                ["contact", [{ "@odata.type": type, contactid: "id-1" }], undefined, headers],
+            ]);
+        });
+    });
+
     it("hands the extra headers of a run to the host with the create, update and action requests", async () => {
         const calls: unknown[][] = [];
         const record =

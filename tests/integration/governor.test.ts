@@ -261,6 +261,44 @@ describe("writes", () => {
         expect(stats.maxInFlight).toBe(8);
     });
 
+    it("governs batches too, and offers them only when the host does", async () => {
+        const { clock, governor: g } = governor();
+        const { writer, stats } = simulatedWriter(clock, (call) => (call === 1 ? httpError(429) : undefined));
+        expect(g.writer(writer).createMany).toBeUndefined();
+        expect(g.writer(writer).updateMany).toBeUndefined();
+        const withBatches = {
+            ...writer,
+            createMany: (_table: string, records: unknown[]) => writer.create("contact", {}).then((id) => records.map(() => id)),
+            updateMany: () => Promise.resolve(),
+        };
+        const governed = g.writer(withBatches);
+        await expect(governed.createMany?.("contact", [{}, {}])).resolves.toHaveLength(2);
+        await governed.updateMany?.("contact", [{}]);
+        // The first create inside the batch is throttled once, then everything goes through.
+        expect(stats.calls).toBe(2);
+    });
+
+    it("sends a throttled batch again as a whole", async () => {
+        const { clock, governor: g } = governor();
+        const sizes: number[] = [];
+        const seen: unknown[] = [];
+        const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
+        let attempts = 0;
+        const host = {
+            ...simulatedWriter(clock).writer,
+            createMany: (_table: string, records: unknown[], sent?: Record<string, string>) => {
+                sizes.push(records.length);
+                seen.push(sent);
+                return ++attempts === 1 ? Promise.reject(httpError(429, { retryAfter: 2 })) : Promise.resolve(records.map((_, i) => `id-${String(i)}`));
+            },
+        };
+        await expect(g.writer(host).createMany?.("contact", [{}, {}, {}], headers)).resolves.toEqual(["id-0", "id-1", "id-2"]);
+        expect(sizes).toEqual([3, 3]);
+        // The second attempt carries the headers too.
+        expect(seen).toEqual([headers, headers]);
+        expect(clock.sleeps).toEqual([2000]);
+    });
+
     it("also governs updates and actions", async () => {
         const { clock, governor: g } = governor();
         const { writer, stats } = simulatedWriter(clock, (call) => (call <= 2 ? httpError(429) : undefined));

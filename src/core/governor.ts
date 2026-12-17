@@ -10,9 +10,13 @@
  *    before it is over. The first throttle of a wave halves the requests in flight; every 20 answers
  *    without a throttle give one back.
  *  - Reads are also sent again after a 502, 503 or 504. A write that fails for any other reason is never sent
- *    again, so a create that may have reached Dataverse cannot make a second record.
+ *    again by the governor, so a create that may have reached Dataverse cannot make a second record. This holds for
+ *    batches (createMany, updateMany) as well: a throttled batch is sent again as a whole, which is safe because
+ *    Dataverse refused it before running anything. What a run does with a batch that failed for another reason
+ *    (see run/batching) is its own rule.
  */
-import type { DataverseClient, DataverseWriter } from "./ports";
+import { isRecord, messageOf, statusOf, THROTTLE_MESSAGE, UNAVAILABLE_MESSAGE } from "./errors";
+import type { DataverseClient, DataverseWriter, RequestHeaders } from "./ports";
 
 /** What the governor needs from the outside world, so tests run on a virtual clock. `random()` is in [0, 1). */
 export interface GovernorClock {
@@ -39,23 +43,12 @@ const ANSWERS_PER_STEP = 20;
 
 /** Dataverse's service protection error codes: requests per window, execution time, concurrent requests. */
 const SERVICE_PROTECTION_CODE = /-2147015902|-2147015903|-2147015898/;
-/** What a host that reports no status code puts in the message. */
-const THROTTLE_MESSAGE = /\b429\b|too many requests|requests exceeded/i;
-const UNAVAILABLE_MESSAGE = /\b50[234]\b|service unavailable/i;
 
 type Fault = "throttle" | "unavailable" | "other";
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-
-function statusOf(error: unknown): number | undefined {
-    if (!isRecord(error)) return undefined;
-    const status = error.status ?? error.statusCode ?? (isRecord(error.response) ? error.response.status : undefined);
-    return typeof status === "number" ? status : undefined;
-}
-
 function classify(error: unknown): Fault {
     const status = statusOf(error);
-    const message = error instanceof Error ? error.message : String(error);
+    const message = messageOf(error);
     if (status === 429 || SERVICE_PROTECTION_CODE.test(message)) return "throttle";
     if (status === undefined) {
         if (THROTTLE_MESSAGE.test(message)) return "throttle";
@@ -183,11 +176,24 @@ export function createGovernor({ now, sleep, random }: GovernorClock): Governor 
                 },
             };
         },
-        writer: (writer) => ({
-            create: (table, record, headers) => write(() => writer.create(table, record, headers)),
-            update: (table, id, record, headers) => write(() => writer.update(table, id, record, headers)),
-            execute: (action, headers) => write(() => writer.execute(action, headers)),
-            associate: (link) => write(() => writer.associate(link)),
-        }),
+        writer(host) {
+            const createMany = host.createMany?.bind(host);
+            const updateMany = host.updateMany?.bind(host);
+            return {
+                create: (table, record, headers) => write(() => host.create(table, record, headers)),
+                update: (table, id, record, headers) => write(() => host.update(table, id, record, headers)),
+                execute: (action, headers) => write(() => host.execute(action, headers)),
+                associate: (link) => write(() => host.associate(link)),
+                // A host without batches has none to govern, and the run knows it by their absence.
+                ...(createMany && {
+                    createMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                        write(() => createMany(table, records, headers)),
+                }),
+                ...(updateMany && {
+                    updateMany: (table: string, records: Array<Record<string, unknown>>, headers?: RequestHeaders) =>
+                        write(() => updateMany(table, records, headers)),
+                }),
+            };
+        },
     };
 }

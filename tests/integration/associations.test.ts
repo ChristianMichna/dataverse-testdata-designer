@@ -136,6 +136,8 @@ describe("running a plan with associations", () => {
     it("creates every record first, then associates each pair", async () => {
         const { result, writer } = await run(plan(2, 3));
         expect(result).toMatchObject({ created: 6, failed: 0, skipped: 0, associated: 6 });
+        // The records were created in batches, and the ids from those batches reach the links.
+        expect(writer.requests.some((r) => r.method === "createMany")).toBe(true);
         expect(writer.associations).toHaveLength(6);
         expect(writer.associations[0]).toMatchObject({ table: "new_anfrage", relationship: "new_anfrage_product", otherTable: "product" });
     });
