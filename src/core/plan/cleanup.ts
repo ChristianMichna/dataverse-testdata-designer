@@ -1,7 +1,9 @@
 /**
  * Cleanup queries for D365 bulk-delete jobs: one FetchXML per table that finds the records of a
- * run (or of every run) by the prefix in the table's prefix column. The tool itself never deletes.
+ * run (or of every run) by the prefix in the table's prefix column, and the BulkDelete request that creates
+ * one job for them all. The jobs run in Dataverse; the tool deletes only what the user confirms in the cleanup tab.
  */
+import type { ActionRequest } from "../ports";
 import type { TableDetail } from "../metadata";
 import { createsInvoice } from "./fields";
 import { prefixColumn, runPrefixPattern } from "./identifier";
@@ -10,8 +12,12 @@ import { buildPlan } from "./planner";
 
 interface CleanupQuery {
     table: string;
+    /** The primary id column of the table. */
+    idColumn: string;
     /** The column holding the prefix. */
     column: string;
+    /** What the column begins with, with % for the rest of the name. */
+    value: string;
     fetchXml: string;
 }
 
@@ -21,7 +27,7 @@ function query(table: string, idColumn: string, column: string, value: string): 
     const fetchXml =
         `<fetch><entity name="${escapeXml(table)}"><attribute name="${escapeXml(idColumn)}" />` +
         `<filter><condition attribute="${escapeXml(column)}" operator="like" value="${escapeXml(value)}" /></filter></entity></fetch>`;
-    return { table, column, fetchXml };
+    return { table, idColumn, column, value, fetchXml };
 }
 
 /**
@@ -49,4 +55,31 @@ export function cleanupQueries(scenario: Scenario, tables: Readonly<Record<strin
         return detail && column ? [query(table, detail.table.primaryIdColumn, column, value)] : [];
     });
     return [...invoices, ...planTables];
+}
+
+/**
+ * The BulkDelete request for these queries (see `cleanupQueries`): one job that deletes the table's records in the order given,
+ * as a QueryExpression per table, starting at `startAt` and not repeating. Dataverse runs the job; the request only creates it.
+ */
+export function bulkDeleteAction(queries: readonly CleanupQuery[], jobName: string, startAt: Date): ActionRequest {
+    return {
+        name: "BulkDelete",
+        parameters: {
+            QuerySet: queries.map((q) => ({
+                "@odata.type": "Microsoft.Dynamics.CRM.QueryExpression",
+                EntityName: q.table,
+                ColumnSet: { AllColumns: false, Columns: [q.idColumn] },
+                Criteria: {
+                    FilterOperator: "And",
+                    Conditions: [{ AttributeName: q.column, Operator: "Like", Values: [{ Type: "System.String", Value: q.value }] }],
+                },
+            })),
+            JobName: jobName,
+            SendEmailNotification: false,
+            ToRecipients: [],
+            CCRecipients: [],
+            RecurrencePattern: "",
+            StartDateTime: startAt.toISOString(),
+        },
+    };
 }
