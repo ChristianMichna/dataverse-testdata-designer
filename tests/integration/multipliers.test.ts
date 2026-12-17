@@ -22,7 +22,10 @@ import {
     recordTotals,
     removeNode,
     sharedAncestors,
-    MAX_COMBINATIONS,
+    MAX_RECORDS_PER_CARD,
+    multiplierOptions,
+    planStructure,
+    validateScenario,
     serializeCollection,
     setCount,
     setMultipliers,
@@ -194,13 +197,63 @@ describe("how the combinations are limited", () => {
         expect(sharedAncestors(free, "n3")).toEqual([]);
     });
 
-    it("cut a card whose parents share an ancestor at MAX_COMBINATIONS, and still agree with the preview", () => {
-        // 2 accounts with 1000 + 1000 contacts each would match 2,000,000 times; the card stops at the limit.
+    it("stop counting a card whose parents share an ancestor once it is over the limit per card, and say so", () => {
+        // 2 accounts with 1000 + 1000 contacts each would match 2,000,000 times; the card is blocked from 10,001 records on anyway.
         let s = add(emptyScenario(), "account", 2);
         s = add(add(add(s, "contact", 1000), "contact", 1000), "new_anfrage", 1);
         s = link(link(s, "n2", "parentcustomerid", "n1"), "n3", "parentcustomerid", "n1");
         s = ok(setMultipliers(link(link(s, "n4", "new_kundeid", "n2"), "n4", "new_ansprechpartnerid", "n3"), "n4", ["new_kundeid", "new_ansprechpartnerid"]));
-        expect(recordTotals(s).get("n4")).toBe(MAX_COMBINATIONS);
+        expect(recordTotals(s).get("n4")).toBe(MAX_RECORDS_PER_CARD + 1);
+        expect([...planStructure(s).truncated]).toEqual(["n4"]);
+        expect(validateScenario(s, tables, []).filter((i) => i.code === "too-many-records")).toEqual([
+            { nodeId: "n4", code: "too-many-records", column: null },
+        ]);
+        // The preview and the run read the same cut list.
+        expect(rows(s, "n4")).toHaveLength(MAX_RECORDS_PER_CARD + 1);
+    });
+
+    it("keep the exact number of a card that fits, and count in steps of its count when it does not", () => {
+        const fits = ok(setMultipliers(accountsWithTwoKindsOfContacts(2, 3), "n4", ["new_kundeid", "new_ansprechpartnerid"]));
+        expect(recordTotals(fits).get("n4")).toBe(12 * 3);
+        expect(planStructure(fits).truncated.size).toBe(0);
+        let s = add(emptyScenario(), "account", 2);
+        s = add(add(add(s, "contact", 1000), "contact", 1000), "new_anfrage", 7);
+        s = link(link(s, "n2", "parentcustomerid", "n1"), "n3", "parentcustomerid", "n1");
+        s = ok(setMultipliers(link(link(s, "n4", "new_kundeid", "n2"), "n4", "new_ansprechpartnerid", "n3"), "n4", ["new_kundeid", "new_ansprechpartnerid"]));
+        // 1,429 combinations of 7 records are the fewest over 10,000.
+        expect(recordTotals(s).get("n4")).toBe(1429 * 7);
+    });
+
+    it("stay fast on plans with very many combinations, also for the options the inspector shows", () => {
+        // The cap means the work does not grow with the number of combinations; the bound is generous, it only has to tell seconds from milliseconds.
+        const heavy = (accounts: number, perAccount: number) => {
+            let s = add(emptyScenario(), "account", accounts);
+            s = add(add(add(s, "contact", perAccount), "contact", perAccount), "new_anfrage", 1);
+            s = link(link(s, "n2", "parentcustomerid", "n1"), "n3", "parentcustomerid", "n1");
+            return ok(
+                setMultipliers(link(link(s, "n4", "new_kundeid", "n2"), "n4", "new_ansprechpartnerid", "n3"), "n4", ["new_kundeid", "new_ansprechpartnerid"]),
+            );
+        };
+        for (const [accounts, perAccount] of [
+            [1000, 1000],
+            [100, 100],
+        ] as const) {
+            const s = heavy(accounts, perAccount);
+            const started = performance.now();
+            const options = multiplierOptions(s, "n4");
+            expect(options.map((o) => o.checked)).toEqual([true, true]);
+            expect(recordTotals(s).get("n4")).toBeGreaterThan(MAX_RECORDS_PER_CARD);
+            expect(performance.now() - started).toBeLessThan(2500);
+        }
+    });
+
+    it("tell what the card would create if each option were switched, truncated or not", () => {
+        const s = accountsWithTwoKindsOfContacts(2, 2);
+        expect(multiplierOptions(s, "n4").map((o) => [o.edge.column, o.checked, o.total, o.truncated])).toEqual([
+            // Unticking the only multiplier leaves the plain count; ticking the second one adds the matching combinations (2 × 6) times 2.
+            ["new_kundeid", true, 2, false],
+            ["new_ansprechpartnerid", false, 12 * 2, false],
+        ]);
     });
 
     it("does not enumerate parents that share nothing, however large the product", () => {
@@ -250,7 +303,7 @@ describe("editing a card with several multipliers", () => {
         ]);
     });
 
-    it("keeps the mode of a lookup that is bound to another card, and decides a new lookup as before", () => {
+    it("keeps the mode of a lookup that is bound to another card, and spreads a new lookup on a card that has one", () => {
         const s = link(both(), "n4", "new_kundeid", "n3");
         expect(modes(s)).toEqual([
             ["new_kundeid", "perParent"],
@@ -258,6 +311,31 @@ describe("editing a card with several multipliers", () => {
         ]);
         const third = link(both(), "n4", "new_vermittlerid", "n2");
         expect(modes(third).at(-1)).toEqual(["new_vermittlerid", "assign"]);
+    });
+
+    it("keeps a choice of none, and the count, when another lookup is bound", () => {
+        // A fixed count of 2 stays 2 when a second lookup is bound; it spreads the contact persons' records instead.
+        let s = add(add(emptyScenario(), "contact", 3), "new_anfrage", 2);
+        s = ok(setMultipliers(link(s, "n2", "new_kundeid", "n1"), "n2", []));
+        expect(recordTotals(s).get("n2")).toBe(2);
+        s = link(add(s, "contact", 4), "n2", "new_ansprechpartnerid", "n3");
+        expect(s.edges.filter((e) => e.from === "n2").map((e) => [e.column, e.mode])).toEqual([
+            ["new_kundeid", "assign"],
+            ["new_ansprechpartnerid", "assign"],
+        ]);
+        expect(recordTotals(s).get("n2")).toBe(2);
+    });
+
+    it("lets the first lookup to a card that creates records multiply, also after lookups to existing records", () => {
+        let s = ok(markExisting(addNode(emptyScenario(), "pricelevel", { x: 0, y: 0 }).scenario, "n1", true));
+        s = add(add(s, "quote", 2), "account", 3);
+        s = link(s, "n2", "pricelevelid", "n1");
+        s = link(s, "n2", "customerid", "n3");
+        expect(s.edges.filter((e) => e.from === "n2").map((e) => [e.column, e.mode])).toEqual([
+            ["pricelevelid", "assign"],
+            ["customerid", "perParent"],
+        ]);
+        expect(recordTotals(s).get("n2")).toBe(6);
     });
 
     it("pastes a copy with the same multipliers, and a copy keeps none", () => {

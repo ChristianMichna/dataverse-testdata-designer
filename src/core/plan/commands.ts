@@ -202,9 +202,9 @@ export function brokenPlanRule(scenario: Scenario): string | null {
 
 /**
  * Binds the lookup `column` of node `from` to node `to`. Each lookup column holds at most one
- * edge, so binding it again replaces the old edge (and keeps its mode). The first edge of a node becomes its "for each"
- * lookup, which decides its count per parent; further edges assign records until the user changes that
- * (setMultipliers). When the last "for each" edge goes, the next one takes over. A lookup to a card for an existing
+ * edge, so binding it again replaces the old edge (and keeps its mode). The first edge of a node to a card that creates
+ * records becomes its "for each" lookup, which decides its count per parent; further edges assign records until the user
+ * changes that (setMultipliers), so a choice of "none" stays when another lookup is bound. When the last "for each" edge goes, the next one takes over. A lookup to a card for an existing
  * record never multiplies. Cycles are refused because parents are created first.
  */
 export function connect(scenario: Scenario, edge: { from: string; column: string; to: string }, lookupsOfFrom: readonly LookupInfo[]): CommandResult {
@@ -220,16 +220,12 @@ export function connect(scenario: Scenario, edge: { from: string; column: string
     const others = scenario.edges.filter((e) => !(e.from === from.id && e.column === edge.column));
     if (reaches(others, to.id, from.id)) return { ok: false, error: "cycle" };
 
-    const hasPerParent = others.some((e) => e.from === from.id && e.mode === "perParent" && !isExisting(scenario, e.to));
+    // A new lookup multiplies only on a card that has no other lookup to a card creating records yet: the choice the user made
+    // for that card (a lookup ticked, or none) stays, so binding one more lookup never changes the card's count.
+    const hasOther = others.some((e) => e.from === from.id && !isExisting(scenario, e.to));
     const replaced = scenario.edges.find((e) => e.from === from.id && e.column === edge.column);
     // A rebound lookup keeps what it did; only a lookup that could not multiply before (it pointed to an existing record) is decided anew.
-    const mode: PlanEdge["mode"] = to.existing
-        ? "assign"
-        : replaced && !isExisting(scenario, replaced.to)
-          ? replaced.mode
-          : hasPerParent
-            ? "assign"
-            : "perParent";
+    const mode: PlanEdge["mode"] = to.existing ? "assign" : replaced && !isExisting(scenario, replaced.to) ? replaced.mode : hasOther ? "assign" : "perParent";
     const next: PlanEdge = {
         id: replaced?.id ?? nextId("e", scenario.edges),
         from: from.id,

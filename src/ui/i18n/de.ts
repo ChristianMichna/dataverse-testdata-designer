@@ -97,12 +97,15 @@ export const de: Messages = {
         forEachHint:
             "Hake die Verweise an, für deren Datensätze diese Karte je Datensatz anlegt. Die übrigen verteilen ihre Datensätze der Reihe nach auf die Datensätze dieser Karte.",
         forEachOption: (parent, lookup) => `${parent} · ${lookup}`,
-        forEachIf: (total) => `→ ${total.toLocaleString("de-DE")} ${recordNoun(total)}`,
+        forEachIf: (total, truncated) =>
+            truncated ? `→ mehr als ${MAX_RECORDS_PER_CARD.toLocaleString("de-DE")} Datensätze` : `→ ${total.toLocaleString("de-DE")} ${recordNoun(total)}`,
         forEachResultLabel: "Ergebnis",
         forEachResultNone: (total) => `Nichts ist angehakt: feste Anzahl von ${total.toLocaleString("de-DE")} ${recordNoun(total)}.`,
-        forEachResult: (parents, count, combinations, total, matching) => {
+        forEachResult: (parents, count, combinations, total, matching, truncated) => {
             const sum = parents.map((p) => `${p.label} (${p.total.toLocaleString("de-DE")})`).join(" × ");
             const n = (v: number) => v.toLocaleString("de-DE");
+            // Die Zahl ist nur eine Untergrenze: das Tool hört auf zu zählen, sobald die Karte über dem Limit liegt.
+            if (truncated) return `${sum}${matching ? ", nur passende" : ""}: mehr als ${n(MAX_RECORDS_PER_CARD)} Datensätze`;
             return matching
                 ? `${sum}, nur passende: ${n(combinations)} ${plural(combinations, "Kombination", "Kombinationen")} × ${n(count)} = ${n(total)} ${recordNoun(total)}`
                 : `${sum} × ${n(count)} = ${n(total)} ${recordNoun(total)}`;

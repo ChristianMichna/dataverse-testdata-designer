@@ -37,7 +37,7 @@ export function ForEachChoice({ plan, node, model, labels }: ForEachChoiceProps)
                             <input
                                 type="checkbox"
                                 checked={option.checked}
-                                aria-describedby={ifSwitched}
+                                aria-describedby={option.totalIfSwitched !== null ? ifSwitched : undefined}
                                 onChange={() =>
                                     plan
                                         .getState()
@@ -51,7 +51,7 @@ export function ForEachChoice({ plan, node, model, labels }: ForEachChoiceProps)
                         </label>
                         {option.totalIfSwitched !== null && (
                             <span id={ifSwitched} className="foreach-if">
-                                {m.forEachIf(option.totalIfSwitched)}
+                                {m.forEachIf(option.totalIfSwitched, option.truncatedIfSwitched)}
                             </span>
                         )}
                     </div>
@@ -61,7 +61,7 @@ export function ForEachChoice({ plan, node, model, labels }: ForEachChoiceProps)
                 <span className="label">{m.forEachResultLabel}</span>{" "}
                 {parents.length === 0
                     ? m.forEachResultNone(model.total)
-                    : m.forEachResult(parents, node.count, model.combinations, model.total, model.shared.length > 0)}
+                    : m.forEachResult(parents, node.count, model.combinations, model.total, model.shared.length > 0, model.truncated)}
             </p>
             {model.shared.length > 0 && model.parents.length > 1 && <p className="inspector-hint">{m.forEachShared(model.shared.map(label))}</p>}
         </fieldset>

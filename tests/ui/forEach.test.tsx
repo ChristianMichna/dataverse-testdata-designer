@@ -171,4 +171,23 @@ describe('several "for each" lookups whose parents share an ancestor', () => {
         expect(group.textContent).toContain("Es werden nur Kombinationen angelegt, deren Datensätze zum selben Datensatz von Firmen gehören.");
         expect(planSize()).toContain(`${String(2 + 4 + 6 + 12)} Datensätze`);
     });
+
+    it('says "more than" instead of a number once the card is over the limit per card', async () => {
+        const { user, addCard, add } = await setup();
+        await addCard("Firma", 2, "Firmen");
+        await addCard("Kontakt", 1000, "Kunden");
+        await bindLookup(user, await editCard(user, "Kunden"), "Firmenname", "Firmen");
+        await addCard("Kontakt", 1000, "Makler");
+        await bindLookup(user, await editCard(user, "Makler"), "Firmenname", "Firmen");
+        await add("Anfrage");
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kunden");
+        await bindLookup(user, await editCard(user, "Anfrage"), "Ansprechpartner", "Makler");
+
+        const maklerOption = within(await editCard(user, "Anfrage")).getByRole("checkbox", { name: "Makler · Ansprechpartner" });
+        // 2 firms with 1,000 customers and 1,000 brokers each would match 2,000,000 times.
+        expect(document.getElementById(maklerOption.getAttribute("aria-describedby") ?? "")?.textContent).toBe("→ mehr als 10.000 Datensätze");
+        await user.click(maklerOption);
+        const group = within(await editCard(user, "Anfrage")).getByRole("group", { name: "Angelegt für jeden" });
+        expect(group.textContent).toContain("Kunden (2.000) × Makler (2.000), nur passende: mehr als 10.000 Datensätze");
+    });
 });

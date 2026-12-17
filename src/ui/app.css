@@ -397,6 +397,9 @@
         min-height: 0;
         background-color: var(--bg);
 
+        /* The dash of a "spread" link, on the canvas and in the legend, so the two cannot drift apart. */
+        --link-dash: 7 5;
+
         /*
          * React Flow's stylesheet sits in its own, later layer and wins over rules of ours on its classes, so its look is
          * set through the variables it documents. Its dark default for links (#3e3e3e) is all but invisible on our canvas.
@@ -414,6 +417,10 @@
 
         & .react-flow__edge.edge-per-parent {
             --xy-edge-stroke: var(--ink);
+        }
+
+        & .react-flow__edge.edge-assign .react-flow__edge-path {
+            stroke-dasharray: var(--link-dash);
         }
 
         & .react-flow__edge:hover {
@@ -473,7 +480,7 @@
 
         & .legend-spread {
             stroke: var(--muted);
-            stroke-dasharray: 7 5;
+            stroke-dasharray: var(--link-dash);
         }
     }
 

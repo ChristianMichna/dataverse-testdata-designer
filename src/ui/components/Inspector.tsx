@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { TableDetail } from "../../core/metadata";
@@ -43,6 +43,10 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
     const failed = useStore(plan, (s) => (node ? s.failedTables.includes(node.table) : false));
     const shown = useStore(plan, (s) => (node ? s.shownLookups[node.id] : undefined)) ?? NONE;
 
+    // The model is worked out from the plan (what every "for each" option would make of the total), so it is kept until the plan or the card changes.
+    const model = useMemo(() => node && cardModel(scenario, node, table, shown), [scenario, node, table, shown]);
+    const forEach = useMemo(() => (node && !node.existing ? forEachModel(scenario, node, model?.rows ?? []) : null), [scenario, node, model]);
+
     const countHint = useId();
     /** The last count typed and committed on a card; the hint below is derived from it (see `clamped`). */
     const [typed, setTyped] = useState<{ node: string; text: string } | null>(null);
@@ -71,7 +75,6 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
     }
 
     const state = plan.getState();
-    const model = node && cardModel(scenario, node, table, shown);
     // The hint shows while the card still holds the value the tool corrected the typed one to. Once the count differs
     // (undo or another change) it disappears, because the hint would then describe a number that is no longer on the card.
     const clamped =
@@ -82,7 +85,6 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
     // The cards this card is created for each record of: its count is per record (or combination of records) of them.
     const perParents = node ? multipliersOf(scenario, node.id).map((e) => labels[e.to] ?? "") : [];
     const totals = recordTotals(scenario);
-    const forEach = node && !node.existing ? forEachModel(scenario, node, model?.rows ?? []) : null;
     const id = node?.id ?? "";
 
     // "nokey": React Flow ignores keys typed in inputs and selects; without it Backspace on a button in here would delete the selected card.

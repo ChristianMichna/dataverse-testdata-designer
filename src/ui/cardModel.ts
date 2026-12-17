@@ -7,9 +7,9 @@ import {
     canFindBy,
     editableKind,
     lookupRows,
+    multiplierOptions,
     multipliersOf,
-    recordTotals,
-    setMultipliers,
+    planStructure,
     sharedAncestors,
     statusChoices,
     type PlanEdge,
@@ -63,6 +63,8 @@ interface ForEachOption {
     checked: boolean;
     /** What the card would create in total with this option switched; null when it cannot be switched. */
     totalIfSwitched: number | null;
+    /** The total is only a lower bound: the card would create more than it says (see `PlanStructure.truncated`). */
+    truncatedIfSwitched: boolean;
 }
 
 export interface ForEachModel {
@@ -72,6 +74,8 @@ export interface ForEachModel {
     /** The cards its parents share an ancestor card with (the combinations have to agree there); empty when every combination is made. */
     shared: string[];
     total: number;
+    /** The total is only a lower bound: the card would create more than it says. */
+    truncated: boolean;
     /** Combinations of parent records the card creates its records for; `count` records each. */
     combinations: number;
 }
@@ -87,16 +91,11 @@ export function forEachModel(scenario: Scenario, node: PlanNode, rows: CardModel
     );
     if (bound.length === 0) return null;
     const chosen = multipliersOf(scenario, node.id);
-    const totals = recordTotals(scenario);
+    const { totals, truncated } = planStructure(scenario);
+    const ifSwitched = multiplierOptions(scenario, node.id);
     const options = bound.map(({ edge, lookup }): ForEachOption => {
-        const checked = chosen.some((e) => e.column === edge.column);
-        const next = checked ? chosen.filter((e) => e.column !== edge.column) : [...chosen, edge];
-        const result = setMultipliers(
-            scenario,
-            node.id,
-            next.map((e) => e.column),
-        );
-        return { edge, lookup, checked, totalIfSwitched: result.ok ? (recordTotals(result.scenario).get(node.id) ?? 0) : null };
+        const option = ifSwitched.find((o) => o.edge.column === edge.column);
+        return { edge, lookup, checked: option?.checked ?? false, totalIfSwitched: option?.total ?? null, truncatedIfSwitched: option?.truncated ?? false };
     });
     const total = totals.get(node.id) ?? 0;
     return {
@@ -104,6 +103,7 @@ export function forEachModel(scenario: Scenario, node: PlanNode, rows: CardModel
         parents: chosen.map((e) => ({ nodeId: e.to, total: totals.get(e.to) ?? 0 })),
         shared: sharedAncestors(scenario, node.id),
         total,
+        truncated: truncated.has(node.id),
         combinations: total / node.count,
     };
 }

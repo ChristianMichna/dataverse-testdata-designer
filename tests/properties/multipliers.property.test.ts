@@ -100,6 +100,20 @@ describe("cards created for each of several parents", () => {
         );
     });
 
+    it("never end up empty while every parent has records: the first record of every card descends from the first of each ancestor", () => {
+        // So a card is only ever empty because a parent is, and a plan needs no warning for "no combination belongs together".
+        fc.assert(
+            fc.property(scenarioArb, (scenario) => {
+                const totals = recordTotals(scenario);
+                for (const node of scenario.nodes) {
+                    const edges = multipliersOf(scenario, node.id);
+                    if (edges.every((e) => (totals.get(e.to) ?? 0) > 0)) expect(totals.get(node.id)).toBeGreaterThan(0);
+                }
+            }),
+            { numRuns: 500 },
+        );
+    });
+
     it("keep the plan valid and every record's lookup inside the records that exist", () => {
         fc.assert(
             fc.property(scenarioArb, (scenario) => {
