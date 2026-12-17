@@ -3,10 +3,14 @@ import { MAX_RECORDS_PER_CARD } from "../../core/plan";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
+/** "Datensatz" or "Datensätze": the one wording of the noun, used wherever the UI counts records. */
+const recordNoun = (n: number) => plural(n, "Datensatz", "Datensätze");
+
 export const de: Messages = {
     languageCode: 1031,
     languageName: "Deutsch",
     notConnected: "Nicht verbunden",
+    recordNoun,
     settings: {
         open: "Einstellungen",
         title: "Einstellungen",
@@ -45,6 +49,16 @@ export const de: Messages = {
     canvas: {
         label: "Plan",
         empty: "Zieh eine Tabelle aus der Liste hierher oder nutze „+“ neben ihrem Namen.",
+        fitView: "Ansicht einpassen",
+        fitViewTitle: "Alle Karten anzeigen",
+    },
+    undo: {
+        undo: "Rückgängig",
+        redo: "Wiederholen",
+        restore: "Wiederherstellen",
+        undoTitle: "Rückgängig (Strg+Z)",
+        redoTitle: "Wiederholen (Strg+Umschalt+Z)",
+        removed: (n) => (n === 1 ? "Karte entfernt" : `${n} Karten entfernt`),
     },
     card: {
         label: (name) => `Karte ${name}`,
@@ -52,8 +66,10 @@ export const de: Messages = {
         nameRow: "Bezeichnung",
         nameLabel: "Name der Karte",
         count: "Anzahl",
-        countTotal: "Datensätze",
+        countTotal: recordNoun,
         countTitle: "Wie viele Datensätze diese Karte anlegt.",
+        countLimit: (min, max) => `${min} bis ${max.toLocaleString("de-DE")}`,
+        countClamped: (entered, used) => `„${entered}“ liegt außerhalb des Limits, übernommen wurde ${used.toLocaleString("de-DE")}.`,
         countPer: (parent) => `je ${parent}`,
         countPerTitle: (parent) => `Wie viele Datensätze für jeden Datensatz von ${parent} angelegt werden.`,
         nameTitle: "Nur der Name dieser Karte auf der Fläche. Er wird nicht nach Dataverse geschrieben.",
@@ -73,6 +89,9 @@ export const de: Messages = {
         pickTarget: (lookup) => `Ziel von ${lookup}`,
         pickTargetPlaceholder: "Karte …",
         needCard: (tables) => `Erst Karte hinzufügen: ${tables}`,
+        portIn: (card) => `Verweisziel von ${card}`,
+        portOut: (card) => `Verweisanfang von ${card}`,
+        portLookup: (lookup) => `Anschluss des Verweises ${lookup}`,
         dropPortTitle: "Karte hier ablegen, um den Verweis zu belegen",
         dragPortTitle: "Auf eine Verweiszeile ziehen, um sie zu belegen",
         fieldsLabel: "Felder der Karte",
@@ -86,11 +105,12 @@ export const de: Messages = {
     planBar: {
         nameLabel: "Name der Collection",
         size: (cards, links, records) =>
-            `${cards} ${plural(cards, "Karte", "Karten")} · ${links} ${plural(links, "Verweis", "Verweise")} · ${records} ${plural(records, "Datensatz", "Datensätze")}`,
+            `${cards} ${plural(cards, "Karte", "Karten")} · ${links} ${plural(links, "Verweis", "Verweise")} · ${records} ${recordNoun(records)}`,
         import: "Importieren",
         export: "Exportieren",
         save: "Speichern",
         unsaved: "Ungespeicherte Änderungen",
+        saveAndImport: "Speichern und importieren",
         importTitle: "Plan ersetzen?",
         importBody: "Der Plan auf der Fläche hat ungespeicherte Änderungen. Das Importieren einer Datei ersetzt ihn.",
         importDiscard: "Verwerfen und importieren",
@@ -217,14 +237,27 @@ export const de: Messages = {
     },
     run: {
         start: "Lauf starten",
+        blocked: {
+            noCards: "Noch keine Karten.",
+            notConnected: "Nicht verbunden.",
+            loading: "Metadaten werden geladen …",
+            problems: (n) => `${n} ${plural(n, "Problem", "Probleme")}: Probleme öffnen`,
+            running: "Ein Lauf ist im Gange.",
+        },
+        prefixLabel: "Lauf-Präfix",
+        prefixHint: "Jeder Datensatzname beginnt damit; das Aufräumen findet die Datensätze darüber.",
+        copyPrefix: "Lauf-Präfix kopieren",
+        prefixCopied: "Kopiert",
         confirmTitle: "Datensätze anlegen?",
-        confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${plural(total, "Datensatz", "Datensätze")} angelegt.`],
+        confirmBody: (total) => ["In ", ` ${plural(total, "wird", "werden")} ${total} ${recordNoun(total)} angelegt.`],
         more: (n) => `… und ${n} weitere`,
         cancel: "Abbrechen",
         create: "Anlegen",
         idle: "Noch kein Lauf. „Lauf starten“ legt die Datensätze der Vorschau an.",
         phases: { running: "Läuft", failed: "Fehlgeschlagen", aborted: "Abgebrochen", done: "Fertig" },
         progress: (created, total) => `${created} von ${total} angelegt`,
+        progressLabel: "Fortschritt des Laufs",
+        cleanUpRun: "Diesen Lauf aufräumen",
         abort: "Lauf abbrechen",
         interrupted: (reason) => `Der Lauf wurde unterbrochen: ${reason}`,
         failuresLabel: "Fehler",
@@ -272,6 +305,8 @@ export const de: Messages = {
         discardWarning: "Ungespeicherte Änderungen gehen verloren.",
         discardAndStartNew: "Verwerfen und neu beginnen",
         discardAndOpen: "Verwerfen und öffnen",
+        saveAndStartNew: "Speichern und neu beginnen",
+        saveAndOpen: "Speichern und öffnen",
         damaged: (n) =>
             `${n} ${plural(n, "gespeicherter Eintrag konnte", "gespeicherte Einträge konnten")} nicht gelesen werden. ${plural(n, "Er bleibt", "Sie bleiben")} unverändert in der Bibliothek.`,
         problems: {
@@ -294,6 +329,17 @@ export const de: Messages = {
     cleanup: {
         noCards: "Noch keine Karten auf der Fläche.",
         intro: "Ein Massenlöschauftrag je Tabelle, in dieser Reihenfolge.",
+        scopeAll: "Umfang: alle Läufe, Namen beginnen mit TDG-%",
+        scopeRun: (prefix) => `Umfang: nur dieser Lauf, Namen beginnen mit ${prefix}%`,
+        copyAll: "Alle kopieren",
+        copyAllLabel: "Alle FetchXML-Abfragen kopieren",
+        helpTitle: "So führst du das in Dynamics 365 aus",
+        help: [
+            "Öffne Einstellungen > Datenverwaltung > Massenlöschung von Datensätzen und wähle Neu.",
+            "Wähle im Abfrageschritt die Tabelle und füge die unten gezeigte Bedingung hinzu: die Spalte „beginnt mit“ dem Präfix. Die erweiterte Suche oder ein FetchXML-Werkzeug nimmt das FetchXML direkt an.",
+            "Prüfe die gefundenen Datensätze in der Ergebnisliste, bevor du den Auftrag startest.",
+            "Lege je Tabelle einen Auftrag an, in der gezeigten Reihenfolge: Datensätze, die auf andere zeigen, zuerst. Das Tool selbst löscht nichts.",
+        ],
         scopeLabel: "Welche Datensätze",
         lastRun: (id) => `Letzter Lauf ${id}`,
         allRuns: "Alle Läufe",

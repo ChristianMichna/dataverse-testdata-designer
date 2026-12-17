@@ -8,12 +8,16 @@ import type { PlanProblem } from "../../app/planStore";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
+/** "record" or "records": the one wording of the noun, used wherever the UI counts records (badge, inspector, plan bar, dialogs). */
+const recordNoun = (n: number) => plural(n, "record", "records");
+
 export const en = {
     /** The Dataverse language (LCID) whose display names of tables and columns the tool shows. */
     languageCode: 1033 as number,
     /** The language's own name, shown in the language list in every language. */
     languageName: "English",
     notConnected: "Not connected",
+    recordNoun,
     settings: {
         open: "Settings",
         title: "Settings",
@@ -53,6 +57,16 @@ export const en = {
     canvas: {
         label: "Plan",
         empty: "Drag a table from the list to here or use “+” next to its name.",
+        fitView: "Fit view",
+        fitViewTitle: "Show all cards",
+    },
+    undo: {
+        undo: "Undo",
+        redo: "Redo",
+        restore: "Restore",
+        undoTitle: "Undo (Ctrl+Z)",
+        redoTitle: "Redo (Ctrl+Shift+Z)",
+        removed: (n: number) => (n === 1 ? "Card removed" : `${n} cards removed`),
     },
     card: {
         label: (name: string) => `Card ${name}`,
@@ -61,8 +75,10 @@ export const en = {
         nameLabel: "Card name",
         nameTitle: "Only the name of this card on the canvas. It is not written to Dataverse.",
         count: "Count",
-        countTotal: "records",
+        countTotal: recordNoun,
         countTitle: "How many records this card creates.",
+        countLimit: (min: number, max: number) => `${min} to ${max.toLocaleString("en-US")}`,
+        countClamped: (entered: string, used: number) => `“${entered}” is outside the limit, ${used.toLocaleString("en-US")} was used.`,
         countPer: (parent: string) => `per ${parent}`,
         countPerTitle: (parent: string) => `How many records are created for each record of ${parent}.`,
         statusTitle: "The status the records end up in after they were created.",
@@ -81,6 +97,9 @@ export const en = {
         pickTarget: (lookup: string) => `Target of ${lookup}`,
         pickTargetPlaceholder: "Card …",
         needCard: (tables: string) => `Add a card first: ${tables}`,
+        portIn: (card: string) => `Link target of ${card}`,
+        portOut: (card: string) => `Link start of ${card}`,
+        portLookup: (lookup: string) => `Port of lookup ${lookup}`,
         dropPortTitle: "Drop a card here to bind this lookup",
         dragPortTitle: "Drag onto a lookup row to bind it",
         fieldsLabel: "Fields on card",
@@ -94,11 +113,12 @@ export const en = {
     planBar: {
         nameLabel: "Collection name",
         size: (cards: number, links: number, records: number) =>
-            `${cards} ${plural(cards, "card", "cards")} · ${links} ${plural(links, "link", "links")} · ${records} ${plural(records, "record", "records")}`,
+            `${cards} ${plural(cards, "card", "cards")} · ${links} ${plural(links, "link", "links")} · ${records} ${recordNoun(records)}`,
         import: "Import",
         export: "Export",
         save: "Save",
         unsaved: "Unsaved changes",
+        saveAndImport: "Save and import",
         importTitle: "Replace the plan?",
         importBody: "The plan on the canvas has unsaved changes. Importing a file replaces it.",
         importDiscard: "Discard and import",
@@ -225,9 +245,21 @@ export const en = {
     } satisfies Record<PlanProblem["code"], string>,
     run: {
         start: "Start run",
+        /** Why "Start run" does nothing; shown next to the button. */
+        blocked: {
+            noCards: "No cards yet.",
+            notConnected: "Not connected.",
+            loading: "Loading metadata …",
+            problems: (n: number) => `${n} ${plural(n, "problem", "problems")}: open Problems`,
+            running: "A run is in progress.",
+        },
+        prefixLabel: "Run prefix",
+        prefixHint: "Every record name starts with it; cleanup finds the records by it.",
+        copyPrefix: "Copy run prefix",
+        prefixCopied: "Copied",
         confirmTitle: "Create records?",
         /** The text before and after the environment name, which the dialog shows in bold in between. */
-        confirmBody: (total: number): [before: string, after: string] => [`${total} ${plural(total, "record", "records")} will be created in `, "."],
+        confirmBody: (total: number): [before: string, after: string] => [`${total} ${recordNoun(total)} will be created in `, "."],
         /** The line under a long record list: how many records are not listed. */
         more: (n: number) => `… and ${n} more`,
         cancel: "Cancel",
@@ -235,6 +267,8 @@ export const en = {
         idle: "No run yet. “Start run” creates the records of the preview.",
         phases: { running: "Running", failed: "Failed", aborted: "Aborted", done: "Done" },
         progress: (created: number, total: number) => `${created} of ${total} created`,
+        progressLabel: "Run progress",
+        cleanUpRun: "Clean up this run",
         abort: "Abort run",
         interrupted: (reason: string) => `The run was interrupted: ${reason}`,
         failuresLabel: "Errors",
@@ -282,6 +316,8 @@ export const en = {
         discardWarning: "Unsaved changes will be lost.",
         discardAndStartNew: "Discard and start new",
         discardAndOpen: "Discard and open",
+        saveAndStartNew: "Save and start new",
+        saveAndOpen: "Save and open",
         damaged: (n: number) =>
             `${n} saved ${plural(n, "entry", "entries")} could not be read. ${plural(n, "It stays", "They stay")} in the library untouched.`,
         problems: {
@@ -304,6 +340,17 @@ export const en = {
     cleanup: {
         noCards: "No cards on the canvas yet.",
         intro: "One bulk delete job per table, in this order.",
+        scopeAll: "Scope: all runs, names starting with TDG-%",
+        scopeRun: (prefix: string) => `Scope: this run only, names starting with ${prefix}%`,
+        copyAll: "Copy all",
+        copyAllLabel: "Copy all FetchXML queries",
+        helpTitle: "How to run this in Dynamics 365",
+        help: [
+            "Open Settings > Data Management > Bulk Record Deletion and choose New.",
+            "In the query step pick the table and add the condition shown below: the column “begins with” the prefix. Advanced Find or a FetchXML tool accepts the FetchXML itself.",
+            "Check the matching records in the result list before you start the job.",
+            "Create one job per table, in the order listed: records that point to others go first. The tool itself never deletes anything.",
+        ],
         scopeLabel: "Which records",
         lastRun: (id: string) => `Last run ${id}`,
         allRuns: "All runs",

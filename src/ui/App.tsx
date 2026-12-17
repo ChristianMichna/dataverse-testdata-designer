@@ -198,7 +198,13 @@ export function App({
                         environment={environment}
                         labels={labels}
                         displayName={displayName}
-                        ready={loaded && issues.length === 0}
+                        problems={issues.length}
+                        loaded={loaded}
+                        clipboard={clipboard}
+                        onShowProblems={() => {
+                            setTab("problems");
+                            layout.getState().setDockOpen(true);
+                        }}
                         onStarted={() => {
                             setTab("run");
                             layout.getState().setDockOpen(true);

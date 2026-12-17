@@ -45,3 +45,24 @@ export function useCardShortcuts(store: PlanStore, mousePosition: () => Position
         return () => window.removeEventListener("keydown", onKeyDown);
     }, [store, mousePosition]);
 }
+
+/**
+ * Ctrl/Cmd+Z undoes the last change of the plan, Ctrl/Cmd+Shift+Z and Ctrl+Y redo it. In a field the browser's own
+ * undo of the text wins, and behind a dialog the plan is not the user's business.
+ */
+export function useUndoShortcuts(store: PlanStore) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target) || document.querySelector("[role=dialog], dialog[open]")) return;
+            const key = e.key.toLowerCase();
+            const redo = (key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey && !e.metaKey);
+            const undo = key === "z" && !e.shiftKey;
+            if (!undo && !redo) return;
+            e.preventDefault();
+            if (undo) store.getState().undo();
+            else store.getState().redo();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [store]);
+}

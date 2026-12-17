@@ -34,6 +34,17 @@
 }
 
 @layer base {
+    .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
     html,
     body,
     #root {
@@ -414,6 +425,40 @@
         }
     }
 
+    .stage-tools {
+        display: flex;
+        margin: 8px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+
+        & .icon-btn {
+            width: 28px;
+            height: 28px;
+        }
+    }
+
+    .undo-notice {
+        position: absolute;
+        bottom: 12px;
+        left: 50%;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        transform: translateX(-50%);
+
+        &:has(span) {
+            padding: 4px 4px 4px 12px;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            box-shadow: var(--shadow-card);
+        }
+
+        & .btn {
+            min-height: 28px;
+        }
+    }
+
     .stage-empty {
         position: absolute;
         top: 50%;
@@ -463,17 +508,19 @@
 
     .planbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         min-height: 44px;
-        gap: 12px;
-        padding: 0 14px;
+        gap: 4px 8px;
+        padding: 4px 12px;
         background: var(--surface);
         border-bottom: 1px solid var(--line);
     }
 
     .planbar-name {
-        flex: 0 1 240px;
-        min-width: 0;
+        flex: 1 1 96px;
+        max-width: 240px;
+        min-width: 96px;
         min-height: 28px;
         padding: 0 8px;
         border: 1px solid transparent;
@@ -490,10 +537,9 @@
         }
     }
 
+    /* The numbers are the point of this row: they never shrink or get cut off; the name gives way instead. */
     .planbar-size {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        flex: none;
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--muted);
@@ -509,12 +555,20 @@
         text-overflow: ellipsis;
     }
 
+    /* A dot (with the words as tooltip and for screen readers) instead of a phrase that would push the numbers aside. */
     .planbar-unsaved {
+        display: grid;
         flex: none;
-        color: var(--accent-text);
-        font-size: 12px;
-        font-weight: 500;
-        white-space: nowrap;
+        place-items: center;
+        width: 12px;
+        height: 12px;
+        margin-left: -6px;
+    }
+
+    .planbar-unsaved-dot {
+        width: 8px;
+        height: 8px;
+        background: var(--accent);
     }
 
     .planbar-detail {
@@ -909,9 +963,14 @@
         color: var(--muted);
         cursor: pointer;
 
-        &:hover {
+        &:hover:not(:disabled) {
             background: var(--surface-2);
             color: var(--ink);
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
         }
     }
 
@@ -1240,7 +1299,109 @@
     }
 
     .run-phase {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         color: var(--muted);
+
+        /* Success is moss with a check, never the colour alone. */
+        &.done {
+            color: var(--ok);
+            font-weight: 600;
+        }
+    }
+
+    .run-progress {
+        width: 140px;
+        height: 8px;
+        border: 1px solid var(--line);
+        background: var(--surface-2);
+        appearance: none;
+        accent-color: var(--accent);
+
+        &::-webkit-progress-bar {
+            background: var(--surface-2);
+        }
+
+        &::-webkit-progress-value {
+            background: var(--accent);
+        }
+
+        &::-moz-progress-bar {
+            background: var(--accent);
+        }
+
+        &.done::-webkit-progress-value {
+            background: var(--ok);
+        }
+
+        &.done::-moz-progress-bar {
+            background: var(--ok);
+        }
+    }
+
+    .run-cleanup {
+        margin-left: auto;
+    }
+
+    .run-start {
+        position: relative;
+        display: inline-flex;
+    }
+
+    /* The reason the button does nothing: a tooltip on hover and keyboard focus, read out through aria-describedby. */
+    .run-reason {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        z-index: 20;
+        display: none;
+        padding: 4px 8px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        box-shadow: var(--shadow-card);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .run-start:hover .run-reason,
+    .run-start:focus-within .run-reason {
+        display: block;
+    }
+
+    .cleanup-scope-note {
+        padding: 6px 14px;
+        border-bottom: 1px solid var(--line-2);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    .cleanup-help {
+        padding: 6px 14px;
+        border-bottom: 1px solid var(--line-2);
+
+        & summary {
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        & ol {
+            margin: 6px 0 0;
+            padding-left: 20px;
+            color: var(--muted);
+        }
+    }
+
+    .inspector-hint {
+        margin: -4px 0 4px;
+        font-size: 12px;
+        color: var(--muted);
+
+        &.alert {
+            color: var(--accent-text);
+            font-weight: 500;
+        }
     }
 
     .run-log li {
@@ -1465,7 +1626,7 @@
     }
 
     .confirm:modal {
-        width: min(440px, calc(100vw - 32px));
+        width: min(500px, calc(100vw - 32px));
         padding: 20px;
         border: 1px solid var(--line);
         border-radius: var(--radius);
@@ -1491,14 +1652,44 @@
         overscroll-behavior: contain;
     }
 
+    .confirm-env {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
     .confirm-url {
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--muted);
     }
 
+    .confirm-prefix {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        margin-top: 10px;
+
+        & code {
+            font-family: var(--font-mono);
+            font-weight: 600;
+        }
+
+        & .btn {
+            min-height: 28px;
+        }
+    }
+
+    .confirm-hint {
+        flex-basis: 100%;
+        white-space: normal;
+        font-size: 12px;
+        color: var(--muted);
+    }
+
     .confirm-cards {
-        margin: 14px 0;
+        margin: 14px 0 0;
         padding: 0;
         list-style: none;
         border-top: 1px solid var(--line-2);
@@ -1592,6 +1783,7 @@
 
     .confirm-actions {
         display: flex;
+        margin-top: 16px;
         justify-content: flex-end;
         gap: 8px;
     }
@@ -1732,5 +1924,16 @@
         & .rules {
             color: var(--muted);
         }
+    }
+}
+
+/* Respect the system's wish for less motion: no transitions or animations, and no gliding scroll. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0s !important;
+        animation-duration: 0s !important;
+        scroll-behavior: auto !important;
     }
 }

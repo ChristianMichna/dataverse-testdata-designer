@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import type { RunStore } from "../../app/runStore";
-import type { FailureEvent, RunEvent } from "../../core/run";
+import type { CreatedEvent, FailureEvent, RunEvent } from "../../core/run";
 import type { Messages } from "../i18n";
 import { useMessages } from "../i18n/useMessages";
 import { Icon } from "./Icon";
@@ -9,9 +9,14 @@ interface RunPanelProps {
     run: RunStore;
     /** Card labels by node id. */
     labels: Record<string, string>;
+    /** Opens the cleanup tab, where the finished run's records can be removed. */
+    onOpenCleanup: () => void;
 }
 
 const recordName = (event: RunEvent, labels: Record<string, string>) => `${labels[event.nodeId] ?? event.nodeId} ${String(event.number)}`;
+
+/** A created record by the name it got in Dataverse (as the run log shows it); the card and its number when the table has no prefix column. */
+const createdName = (event: CreatedEvent, labels: Record<string, string>) => event.name ?? recordName(event, labels);
 
 function failureText(event: FailureEvent, m: Messages["run"]): string {
     if (event.outcome === "skipped") return m.skipped;
@@ -19,22 +24,39 @@ function failureText(event: FailureEvent, m: Messages["run"]): string {
 }
 
 /** The run tab: progress of the current run, every failed or skipped record and the records created last. */
-export function RunPanel({ run, labels }: RunPanelProps) {
+export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
     const messages = useMessages();
     const m = messages.run;
     const state = useStore(run);
     if (state.status === "idle") return <p className="dock-note">{m.idle}</p>;
 
+    const succeeded = state.status === "finished" && !state.error && !state.result?.aborted && state.result?.failed === 0 && state.result.skipped === 0;
     const phase = state.status === "running" ? m.phases.running : state.error ? m.phases.failed : state.result?.aborted ? m.phases.aborted : m.phases.done;
     return (
         <>
             <div className="dock-filters">
                 <span className="preview-run">{messages.preview.runId(state.runId ?? "")}</span>
-                <span className="run-phase">{phase}</span>
-                <span role="status">{m.progress(state.created, state.total)}</span>
+                <span className={succeeded ? "run-phase done" : "run-phase"}>
+                    {state.status === "finished" && <Icon name={succeeded ? "check" : "alert"} size={14} />}
+                    {phase}
+                </span>
+                <progress
+                    className={succeeded ? "run-progress done" : "run-progress"}
+                    aria-label={m.progressLabel}
+                    max={Math.max(state.total, 1)}
+                    value={state.created}
+                />
+                <span role="status" aria-live="polite">
+                    {m.progress(state.created, state.total)}
+                </span>
                 {state.status === "running" && (
                     <button type="button" className="btn" onClick={() => state.abort()}>
                         {m.abort}
+                    </button>
+                )}
+                {state.status === "finished" && state.created > 0 && (
+                    <button type="button" className="btn run-cleanup" onClick={onOpenCleanup}>
+                        {m.cleanUpRun}
                     </button>
                 )}
             </div>
@@ -57,7 +79,7 @@ export function RunPanel({ run, labels }: RunPanelProps) {
                 <ul className="run-log" aria-label={m.recentLabel}>
                     {state.recent.map((event) => (
                         <li key={event.id}>
-                            <span>{recordName(event, labels)}</span>
+                            <span>{createdName(event, labels)}</span>
                             <code>{event.id}</code>
                         </li>
                     ))}

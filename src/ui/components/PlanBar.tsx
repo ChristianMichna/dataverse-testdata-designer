@@ -36,7 +36,13 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
         <div className="planbar">
             <DraftInput className="planbar-name" aria-label={m.planBar.nameLabel} value={name} onCommit={(text) => actions.rename(text)} />
             <span className="planbar-size">{m.planBar.size(cards, links, records)}</span>
-            {unsaved && <span className="planbar-unsaved">{m.planBar.unsaved}</span>}
+            {/* A dot keeps the numbers beside it readable at any width; the words stay for screen readers and the tooltip. */}
+            {unsaved && (
+                <span className="planbar-unsaved" title={m.planBar.unsaved}>
+                    <span className="planbar-unsaved-dot" aria-hidden="true" />
+                    <span className="visually-hidden">{m.planBar.unsaved}</span>
+                </span>
+            )}
             {libraryProblem && (
                 <p className="planbar-message" role="alert">
                     {m.library.problems[libraryProblem.code](libraryProblem.detail)}
@@ -64,9 +70,17 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                 className="confirm"
                 aria-labelledby="import-confirm-title"
                 onClose={() => {
-                    const confirmed = dialog.current?.returnValue === "import";
+                    const choice = dialog.current?.returnValue;
                     if (dialog.current) dialog.current.returnValue = "";
-                    if (confirmed) void actions.importCollection();
+                    if (choice === "import") void actions.importCollection();
+                    // Saving can fail (the library is full); the plan is then still the user's, so nothing is imported over it.
+                    else if (choice === "save")
+                        void library
+                            .getState()
+                            .saveCurrent()
+                            .then(async (saved) => {
+                                if (saved) await actions.importCollection();
+                            });
                 }}
             >
                 <h1 id="import-confirm-title">{m.planBar.importTitle}</h1>
@@ -75,8 +89,11 @@ export function PlanBar({ store, library }: { store: PlanStore; library: Library
                     <button ref={cancel} type="button" className="btn" onClick={() => dialog.current?.close("")}>
                         {m.library.cancel}
                     </button>
-                    <button type="button" className="btn primary" onClick={() => dialog.current?.close("import")}>
+                    <button type="button" className="btn" onClick={() => dialog.current?.close("import")}>
                         {m.planBar.importDiscard}
+                    </button>
+                    <button type="button" className="btn primary" onClick={() => dialog.current?.close("save")}>
+                        {m.planBar.saveAndImport}
                     </button>
                 </div>
             </dialog>

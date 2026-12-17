@@ -190,6 +190,42 @@ describe("canvas", () => {
         expect(await card("Anfrage")).toBeTruthy();
     });
 
+    it("offers to save before an import replaces unsaved changes", async () => {
+        const { user, add, saved, card } = await setup(golden);
+        await add("Kontakt");
+        await user.click(screen.getByRole("button", { name: "Importieren" }));
+        await user.click(screen.getByRole("button", { name: "Speichern und importieren" }));
+
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Vertrieb");
+        expect(await card("Kunde")).toBeTruthy();
+        expect(saved).toEqual([]);
+        // The plan that was replaced went to the library first.
+        await user.click(screen.getByRole("tab", { name: /^Collections/ }));
+        expect(await screen.findByRole("listitem", { name: "Neue Collection" })).toBeTruthy();
+    });
+
+    it("marks unsaved changes with a compact marker next to the name that still carries the words", async () => {
+        const { user, add } = await setup();
+        expect(screen.queryByText("Ungespeicherte Änderungen")).toBeNull();
+        await add("Kontakt");
+        expect(screen.getByTitle("Ungespeicherte Änderungen")).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Speichern" }));
+        expect(screen.queryByTitle("Ungespeicherte Änderungen")).toBeNull();
+    });
+
+    it("gives the ports of a card names, and the canvas a button that shows every card", async () => {
+        const { add, card } = await setup();
+        const fit = screen.getByRole("button", { name: "Ansicht einpassen" });
+        expect(fit).toHaveProperty("disabled", true);
+        await add("Anfrage");
+        const anfrage = await card("Anfrage");
+        expect(within(anfrage).getByRole("img", { name: "Verweisziel von Anfrage" })).toBeTruthy();
+        expect(within(anfrage).getByRole("img", { name: "Verweisanfang von Anfrage" })).toBeTruthy();
+        expect(await within(anfrage).findByRole("img", { name: "Anschluss des Verweises Kunde" })).toBeTruthy();
+        expect(fit).toHaveProperty("disabled", false);
+        expect(fit.getAttribute("title")).toBe("Alle Karten anzeigen");
+    });
+
     it("explains a file that is not a collection", async () => {
         const { user } = await setup('{"format":"postman"}');
         await user.click(screen.getByRole("button", { name: "Importieren" }));

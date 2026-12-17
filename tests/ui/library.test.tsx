@@ -139,6 +139,36 @@ describe("collections tab", () => {
         expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Neue Collection");
     });
 
+    it("offers to save first when starting a new collection over unsaved work", async () => {
+        const { user, add, rename, openTab, canvas, entry } = await setup();
+        await add("Kontakt");
+        await rename("Vertrieb");
+        await openTab();
+        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await user.click(screen.getByRole("button", { name: "Speichern und neu beginnen" }));
+
+        expect(within(canvas()).queryByRole("group", { name: /^Karte/ })).toBeNull();
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name der Collection" }).value).toBe("Neue Collection");
+        expect(entry("Vertrieb")).toBeTruthy();
+    });
+
+    it("offers to save first when opening another collection over unsaved changes", async () => {
+        const { user, add, rename, openTab, entry, canvas } = await setup();
+        await add("Kontakt");
+        await rename("Vertrieb");
+        await user.click(screen.getByRole("button", { name: "Speichern" }));
+        await openTab();
+        await user.click(screen.getByRole("button", { name: "Neue Collection" }));
+        await add("Firma");
+        await rename("Support");
+
+        await user.click(within(await screen.findByRole("listitem", { name: "Vertrieb" })).getByRole("button", { name: "Öffnen" }));
+        await user.click(screen.getByRole("button", { name: "Speichern und öffnen" }));
+        expect(await within(canvas()).findByRole("group", { name: /^Karte Kontakt/ })).toBeTruthy();
+        // The plan that was open was kept in the library before it was replaced.
+        expect(entry("Support")).toBeTruthy();
+    });
+
     it("saves the name that is still being typed when Ctrl+S is pressed", async () => {
         const { user, add, openTab } = await setup();
         await add("Kontakt");
