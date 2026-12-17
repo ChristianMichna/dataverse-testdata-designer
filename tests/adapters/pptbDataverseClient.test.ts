@@ -143,7 +143,12 @@ describe("PPTB Dataverse client", () => {
             const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
             await writer.createMany?.("contact", [{ lastname: "A" }], headers);
             await writer.updateMany?.("contact", [{ contactid: "id-1" }], headers);
-            expect(calls.map((args) => args.at(-1))).toEqual([headers, headers]);
+            const type = "Microsoft.Dynamics.CRM.contact";
+            // After the records comes the connection target (left out), then the headers.
+            expect(calls).toEqual([
+                ["contact", [{ "@odata.type": type, lastname: "A" }], undefined, headers],
+                ["contact", [{ "@odata.type": type, contactid: "id-1" }], undefined, headers],
+            ]);
         });
     });
 

@@ -281,16 +281,21 @@ describe("writes", () => {
     it("sends a throttled batch again as a whole", async () => {
         const { clock, governor: g } = governor();
         const sizes: number[] = [];
+        const seen: unknown[] = [];
+        const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
         let attempts = 0;
         const host = {
             ...simulatedWriter(clock).writer,
-            createMany: (_table: string, records: unknown[]) => {
+            createMany: (_table: string, records: unknown[], sent?: Record<string, string>) => {
                 sizes.push(records.length);
+                seen.push(sent);
                 return ++attempts === 1 ? Promise.reject(httpError(429, { retryAfter: 2 })) : Promise.resolve(records.map((_, i) => `id-${String(i)}`));
             },
         };
-        await expect(g.writer(host).createMany?.("contact", [{}, {}, {}])).resolves.toEqual(["id-0", "id-1", "id-2"]);
+        await expect(g.writer(host).createMany?.("contact", [{}, {}, {}], headers)).resolves.toEqual(["id-0", "id-1", "id-2"]);
         expect(sizes).toEqual([3, 3]);
+        // The second attempt carries the headers too.
+        expect(seen).toEqual([headers, headers]);
         expect(clock.sleeps).toEqual([2000]);
     });
 

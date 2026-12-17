@@ -76,9 +76,10 @@ describe("creating", () => {
 });
 
 describe("extra headers", () => {
+    const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
+
     it("go with every request of a run: batches, updates and messages", async () => {
         const writer = createFakeDataverseWriter();
-        const headers = { "MSCRM.BypassCustomPluginExecution": "true" };
         let s = setCount(addNode(emptyScenario(), "contact", { x: 0, y: 0 }).scenario, "n1", 5);
         s = ok(setStatus(s, "n1", { state: 1, reason: 2 }, tables.contact?.columns ?? []));
         s = setCount(addNode(s, "opportunity", { x: 0, y: 0 }).scenario, "n2", 2);
@@ -87,6 +88,25 @@ describe("extra headers", () => {
         expect(result).toMatchObject({ created: 7, failed: 0 });
         expect(new Set(writer.requests.map((r) => r.method))).toEqual(new Set(["createMany", "updateMany", "execute"]));
         expect(writer.requests.every((r) => r.headers === headers)).toBe(true);
+    });
+
+    it("go with the single requests of a host without batches, and with the fallback after a refused batch", async () => {
+        const inactive = ok(setStatus(contacts(3), "n1", { state: 1, reason: 2 }, tables.contact?.columns ?? []));
+
+        const noBatches = createFakeDataverseWriter();
+        await executeRun(inactive, tables, singlesOnly(noBatches), { seed: 7, now, headers });
+        expect(new Set(noBatches.requests.map((r) => r.method))).toEqual(new Set(["create", "update"]));
+        expect(noBatches.requests.every((r) => r.headers === headers)).toBe(true);
+
+        const refused = createFakeDataverseWriter();
+        const host: DataverseWriter = {
+            ...refused,
+            createMany: () => Promise.reject(Object.assign(new Error("Bad request"), { status: 400 })),
+            updateMany: () => Promise.reject(Object.assign(new Error("Bad request"), { status: 400 })),
+        };
+        await executeRun(inactive, tables, host, { seed: 7, now, headers });
+        expect(refused.requests.map((r) => r.method).sort()).toEqual(["create", "create", "create", "update", "update", "update"]);
+        expect(refused.requests.every((r) => r.headers === headers)).toBe(true);
     });
 });
 
