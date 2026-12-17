@@ -30,6 +30,7 @@ export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
     const state = useStore(run);
     if (state.status === "idle") return <p className="dock-note">{m.idle}</p>;
 
+    const linked = state.result?.associated ?? 0;
     const succeeded = state.status === "finished" && !state.error && !state.result?.aborted && state.result?.failed === 0 && state.result.skipped === 0;
     const phase = state.status === "running" ? m.phases.running : state.error ? m.phases.failed : state.result?.aborted ? m.phases.aborted : m.phases.done;
     return (
@@ -48,6 +49,7 @@ export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
                 />
                 <span role="status" aria-live="polite">
                     {m.progress(state.created, state.total)}
+                    {linked > 0 && ` · ${m.linked(linked)}`}
                 </span>
                 {state.status === "running" && (
                     <button type="button" className="btn" onClick={() => state.abort()}>
@@ -68,8 +70,8 @@ export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
                 )}
                 {state.failures.length > 0 && (
                     <ul className="problems" aria-label={m.failuresLabel}>
-                        {state.failures.map((event) => (
-                            <li key={`${event.nodeId}#${String(event.number)}`} className="problem static">
+                        {state.failures.map((event, index) => (
+                            <li key={`${event.nodeId}#${String(event.number)}#${String(index)}`} className="problem static">
                                 <Icon name="alert" size={14} />
                                 <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event, m)}
                             </li>

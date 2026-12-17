@@ -8,7 +8,7 @@
  * in another language, an intersect table and a
  * private table that must never show up.
  */
-import { A, entityDefinition, relationship, type Raw, type RelSpec } from "./rawBuilders";
+import { A, entityDefinition, manyToMany, relationship, type Raw, type RelSpec } from "./rawBuilders";
 
 export interface RawEnvironment {
     /** Null mimics a host without an active connection. */
@@ -20,6 +20,8 @@ export interface RawEnvironment {
     solutions?: Raw[] | undefined;
     /** Rows of the solutioncomponent table (componenttype 1 is a table). */
     solutionComponents?: Raw[] | undefined;
+    /** Many-to-many relationships; each table lists the ones it takes part in. */
+    manyToMany?: Raw[] | undefined;
     /** Rows that already exist in tables of the environment, by table logical name; the writer starts with them too. */
     records?: Record<string, Raw[]> | undefined;
 }
@@ -514,7 +516,9 @@ export const demoEnvironment: RawEnvironment = {
     relationships,
     solutions,
     solutionComponents,
+    manyToMany: [manyToMany({ schemaName: "new_anfrage_product", entity1: "new_anfrage", entity2: "product" })],
     records: {
+        product: [{ productid: "00000000-0000-4000-8000-0000000000e1", name: "Standardprodukt" }],
         systemuser: [{ systemuserid: "00000000-0000-4000-8000-0000000000b1", fullname: "Anna Admin" }],
         team: [{ teamid: "00000000-0000-4000-8000-0000000000c1", name: "Vertrieb" }],
         transactioncurrency: [{ transactioncurrencyid: "00000000-0000-4000-8000-0000000000d1", currencyname: "Euro", isocurrencycode: "EUR" }],

@@ -2,13 +2,14 @@
  * Plan commands: pure functions from one scenario to the next. The canvas, the keyboard
  * path and later the MCP tools all change a plan only through these.
  */
-import { isLookupRequired, type ColumnInfo, type LookupInfo } from "../metadata";
+import { isLookupRequired, type ColumnInfo, type LookupInfo, type TableDetail } from "../metadata";
 import { canFindBy, editableKind, fitsColumn, fitsSearchValue, statusChoices } from "./fields";
 import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
     type CommandResult,
     type FieldSetting,
+    type PlanAssociation,
     type PlanEdge,
     type PlanNode,
     type Position,
@@ -49,11 +50,57 @@ function keepPerParent(edges: readonly PlanEdge[]): PlanEdge[] {
 }
 
 export function removeNode(scenario: Scenario, nodeId: string): Scenario {
-    return {
+    const next: Scenario = {
         ...scenario,
         nodes: scenario.nodes.filter((n) => n.id !== nodeId),
         edges: keepPerParent(scenario.edges.filter((e) => e.from !== nodeId && e.to !== nodeId)),
     };
+    return withAssociations(
+        next,
+        (scenario.associations ?? []).filter((a) => a.from !== nodeId && a.to !== nodeId),
+    );
+}
+
+/** The scenario with these associations; none means the field is absent, like in a file. */
+function withAssociations(scenario: Scenario, associations: PlanAssociation[]): Scenario {
+    const rest: Scenario = { ...scenario };
+    delete rest.associations;
+    return associations.length > 0 ? { ...rest, associations } : rest;
+}
+
+/** Links the records of two cards through a many-to-many relationship of the table of `from`. */
+export function associate(
+    scenario: Scenario,
+    link: { from: string; to: string; relationship: string; mode: PlanAssociation["mode"] },
+    tables: Readonly<Record<string, TableDetail>>,
+): CommandResult {
+    const from = scenario.nodes.find((n) => n.id === link.from);
+    const to = scenario.nodes.find((n) => n.id === link.to);
+    if (!from || !to) return { ok: false, error: "unknown-node" };
+    if (from.id === to.id) return { ok: false, error: "self-reference" };
+    const detail = tables[from.table];
+    if (!detail) return { ok: false, error: "metadata-missing" };
+    if (!detail.manyToMany.some((m) => m.relationship === link.relationship && m.otherTable === to.table)) return { ok: false, error: "no-relationship" };
+    const existing = scenario.associations ?? [];
+    // The same relationship between the same two cards is one link, whichever side names it.
+    const taken = existing.some(
+        (a) => a.relationship === link.relationship && ((a.from === link.from && a.to === link.to) || (a.from === link.to && a.to === link.from)),
+    );
+    if (taken) return { ok: false, error: "already-associated" };
+    return { ok: true, scenario: withAssociations(scenario, [...existing, { ...link, id: nextId("a", existing) }]) };
+}
+
+/** Changes how the records of a link are joined. */
+export function setAssociationMode(scenario: Scenario, associationId: string, mode: PlanAssociation["mode"]): Scenario {
+    return { ...scenario, associations: (scenario.associations ?? []).map((a) => (a.id === associationId ? { ...a, mode } : a)) };
+}
+
+/** Takes a link off the plan. */
+export function disassociate(scenario: Scenario, associationId: string): Scenario {
+    return withAssociations(
+        scenario,
+        (scenario.associations ?? []).filter((a) => a.id !== associationId),
+    );
 }
 
 function updateNode(scenario: Scenario, nodeId: string, change: Partial<Omit<PlanNode, "id" | "table">>): Scenario {

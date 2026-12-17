@@ -6,6 +6,7 @@ import { clampCount, MAX_COUNT, MIN_COUNT, type ExistingRecord } from "../../cor
 import { addableOf, cardModel, findableColumns } from "../cardModel";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
+import { Associations } from "./Associations";
 import { DraftInput } from "./DraftInput";
 import { FieldValue } from "./FieldValue";
 import { Icon } from "./Icon";
@@ -302,6 +303,7 @@ export function Inspector({ plan, labels, displayName, open, onToggle }: Inspect
                             )}
                         </>
                     )}
+                    <Associations plan={plan} nodeId={id} labels={labels} />
                 </div>
             )}
         </aside>

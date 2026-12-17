@@ -86,6 +86,8 @@ const RELATIONSHIP_PROPERTIES = new Set([
     "ReferencedEntityNavigationPropertyName",
 ]);
 
+const MANY_TO_MANY_PROPERTIES = new Set(["MetadataId", "SchemaName", "Entity1LogicalName", "Entity2LogicalName"]);
+
 /** Navigation properties of attribute types: never returned unless expanded. */
 const EXPANDABLE = new Set(["OptionSet", "GlobalOptionSet"]);
 const OPTION_SET_PROPERTIES = new Set(["Name", "IsGlobal", "OptionSetType", "Options", "TrueOption", "FalseOption"]);
@@ -242,6 +244,12 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
         return { value: matching.map((r) => project(r, query.select, RELATIONSHIP_PROPERTIES, "OneToManyRelationshipMetadata", query.expand)) };
     }
 
+    function manyToManyQuery(table: string, query: ParsedQuery): unknown {
+        findTable(table);
+        const matching = (env.manyToMany ?? []).filter((r) => r.Entity1LogicalName === table || r.Entity2LogicalName === table);
+        return { value: matching.map((r) => project(r, query.select, MANY_TO_MANY_PROPERTIES, "ManyToManyRelationshipMetadata", query.expand)) };
+    }
+
     /** The rows that exist in a table of the environment; the columns are the attributes of the table. */
     function recordsOf(table: string, query: ParsedQuery): unknown {
         const columns = new Set((env.attributes[table] ?? []).map((a) => String(a.LogicalName)));
@@ -261,12 +269,16 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
         if (path === "EntityDefinitions") {
             return { value: tables.map((t) => project(t, query.select, ENTITY_PROPERTIES, "EntityMetadata", new Map())) };
         }
-        const m = /^EntityDefinitions\(LogicalName='([^']+)'\)(?:\/(Attributes|ManyToOneRelationships|OneToManyRelationships)(.*))?$/.exec(path);
+        const m =
+            /^EntityDefinitions\(LogicalName='([^']+)'\)(?:\/(Attributes|ManyToOneRelationships|OneToManyRelationships|ManyToManyRelationships)(.*))?$/.exec(
+                path,
+            );
         if (!m) throw new FakeDataverseError(400, `Fake does not support the URL ${relativeUrl}`);
         const [, table = "", segment, rest = ""] = m;
         if (!segment) return project(findTable(table), query.select, ENTITY_PROPERTIES, "EntityMetadata", new Map());
         if (segment === "Attributes") return attributesQuery(table, rest, query);
         if (rest) throw new FakeDataverseError(400, `Fake does not support ${segment}${rest}`);
+        if (segment === "ManyToManyRelationships") return manyToManyQuery(table, query);
         return relationshipsQuery(table, segment === "ManyToOneRelationships" ? "ManyToOne" : "OneToMany", query);
     }
 

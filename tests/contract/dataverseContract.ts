@@ -94,6 +94,19 @@ export function describeDataverseContract(name: string, createClient: () => Prom
             expect((customer.Targets as string[]).sort()).toEqual(["account", "contact"]);
         });
 
+        it("lists many-to-many relationships with the names of both tables", async () => {
+            const client = await createClient();
+            const relationships = await collection(
+                client,
+                "EntityDefinitions(LogicalName='contact')/ManyToManyRelationships?$select=SchemaName,Entity1LogicalName,Entity2LogicalName",
+            );
+            // Some environments have none for contact; every one that exists names contact on one side.
+            for (const r of relationships) {
+                expect(typeof r.SchemaName).toBe("string");
+                expect([r.Entity1LogicalName, r.Entity2LogicalName]).toContain("contact");
+            }
+        });
+
         it("expands the option set of status columns with their state", async () => {
             const client = await createClient();
             const cols = await collection(

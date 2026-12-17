@@ -106,9 +106,17 @@ export interface ReferencingLookup {
     relationship: string;
 }
 
+/** A many-to-many relationship seen from this table: records of this table and of `otherTable` can be associated through it. */
+export interface ManyToManyInfo {
+    /** The relationship's schema name, which names it when records are associated. */
+    relationship: string;
+    otherTable: string;
+}
+
 export interface TableDetail {
     table: TableSummary;
     columns: ColumnInfo[];
     lookups: LookupInfo[];
     referencedBy: ReferencingLookup[];
+    manyToMany: ManyToManyInfo[];
 }

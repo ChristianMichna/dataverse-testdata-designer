@@ -72,6 +72,12 @@ function completeEdges(edges: unknown, nodes: readonly unknown[]): unknown {
     });
 }
 
+/** A link between cards says its two cards and the relationship; it links every record with every record unless it says mode "turn". */
+function completeAssociations(associations: unknown): unknown {
+    if (!Array.isArray(associations)) return associations;
+    return associations.map((link: unknown, index) => (isObject(link) ? { ...link, id: link.id ?? `a${String(index + 1)}`, mode: link.mode ?? "all" } : link));
+}
+
 /**
  * Cards without a position go to the column of their plan level, so parents stand left of their children; a column stacks its
  * cards without overlap. Cards for existing records stand in a first column of their own, and the levels move one column right.
@@ -124,6 +130,7 @@ export function readAgentPlan(input: unknown): AgentPlanResult {
                       name: DEFAULT_NAME,
                       nodes,
                       edges: completeEdges(input.edges, Array.isArray(nodes) ? nodes : []),
+                      associations: completeAssociations(input.associations),
                       // Checked by parseCollection: a language or factor the tool does not know is an error, not ignored.
                       locale: input.locale,
                       scale: input.scale,

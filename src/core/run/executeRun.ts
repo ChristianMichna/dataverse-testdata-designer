@@ -6,7 +6,7 @@
  */
 import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
 import type { ColumnInfo, TableDetail } from "../metadata";
-import { buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanNode, type Scenario } from "../plan";
+import { associationPairs, buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanAssociation, type PlanNode, type Scenario } from "../plan";
 import type { DataverseClient, DataverseWriter } from "../ports";
 import { resolveExistingRecords } from "./existing";
 import { statusSteps } from "./statusSteps";
@@ -32,6 +32,8 @@ export type RunEvent = CreatedEvent | FailureEvent;
 export interface RunResult {
     runId: string;
     created: number;
+    /** Pairs of records linked through many-to-many relationships. */
+    associated: number;
     failed: number;
     skipped: number;
     aborted: boolean;
@@ -96,7 +98,7 @@ export async function executeRun(
     const { runId, records } = previewRun(scenario, tables, options);
     const nodes = new Map(scenario.nodes.map((n) => [n.id, n]));
     const ids = new Map<string, string>();
-    const result: RunResult = { runId, created: 0, failed: 0, skipped: 0, aborted: false };
+    const result: RunResult = { runId, created: 0, associated: 0, failed: 0, skipped: 0, aborted: false };
 
     // Existing records first: when one is missing nothing is created, so a typo costs no cleanup.
     if (options.signal?.aborted) return { ...result, aborted: true };
@@ -166,6 +168,44 @@ export async function executeRun(
             options.signal,
         );
     }
+
+    /** Links the pairs of one association; a pair whose records were not both created is left out, and a refused link is a failure of the `from` record. */
+    async function link(association: PlanAssociation) {
+        const from = nodes.get(association.from) as PlanNode;
+        const to = nodes.get(association.to) as PlanNode;
+        const names = new Map(records.map((r) => [keyOf(r), prefixColumn(tables[r.nodeId === from.id ? from.table : to.table] as TableDetail)] as const));
+        await inParallel(
+            associationPairs(scenario, association),
+            PARALLEL_REQUESTS,
+            async (pair) => {
+                const fromKey = keyOf({ nodeId: from.id, number: pair.from });
+                const toKey = keyOf({ nodeId: to.id, number: pair.to });
+                const [id, otherId] = [ids.get(fromKey), ids.get(toKey)];
+                if (!id || !otherId) return;
+                try {
+                    await writer.associate({ table: from.table, id, relationship: association.relationship, otherTable: to.table, otherId });
+                    result.associated++;
+                } catch (error) {
+                    const prefix = names.get(fromKey);
+                    const record = records.find((r) => keyOf(r) === fromKey);
+                    const name = prefix && record ? String(record.values[prefix]) : null;
+                    result.failed++;
+                    options.onEvent?.({
+                        nodeId: from.id,
+                        number: pair.from,
+                        name,
+                        outcome: "failed",
+                        id,
+                        message: `Could not link to ${to.table} record ${String(pair.to)} through ${association.relationship}: ${messageOf(error)}`,
+                    });
+                }
+            },
+            options.signal,
+        );
+    }
+
+    // Links come last: both ends of every pair exist by then.
+    for (const association of scenario.associations ?? []) await link(association);
     result.aborted = options.signal?.aborted ?? false;
     return result;
 }

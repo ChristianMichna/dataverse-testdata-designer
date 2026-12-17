@@ -5,7 +5,17 @@
 import { createRunId, previewRun } from "../generate";
 import { loadTableDetail, type TableDetail } from "../metadata";
 import { resolveExistingRecords } from "../run";
-import { buildPlan, MAX_RECORDS_PER_CARD, RUN_ID_LENGTH, runPrefix, validateScenario, type Issue, type IssueCode, type Scenario } from "../plan";
+import {
+    buildPlan,
+    MAX_ASSOCIATIONS,
+    MAX_RECORDS_PER_CARD,
+    RUN_ID_LENGTH,
+    runPrefix,
+    validateScenario,
+    type Issue,
+    type IssueCode,
+    type Scenario,
+} from "../plan";
 import type { DataverseClient } from "../ports";
 
 interface CheckOptions {
@@ -58,6 +68,10 @@ const PROBLEM_TEXT: Record<IssueCode, (table: string, column: string) => string>
     "required-lookup": (t, c) => `Lookup "${c}" on "${t}" is required: add an edge for it.`,
     "bad-reference": (t, c) =>
         `The pattern for "${c}" on "${t}" uses {lookup.column}, but that lookup is not bound on this card, or the parent card does not fill that column. Name a lookup that has an edge and a column the parent card sets or requires.`,
+    "unknown-relationship": (t, c) =>
+        `"${t}" has no many-to-many relationship "${c}" to the table of the other card. Describe the table to see its relationships.`,
+    "too-many-associations": (t, c) =>
+        `The link "${c}" from "${t}" would join more than ${String(MAX_ASSOCIATIONS)} pairs of records. Lower a count or use mode "turn".`,
     "no-prefix-column": (t) => `"${t}" has no writable text column for the run prefix.`,
     "prefix-too-long": (_t, c) => `The value for "${c}" is too long to leave room for the run prefix ${runPrefix("X".repeat(RUN_ID_LENGTH))}.`,
     "existing-incomplete": (t) => `The card of "${t}" stands for an existing record but names no column and value to find it.`,
