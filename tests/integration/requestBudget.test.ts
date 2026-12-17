@@ -26,16 +26,17 @@ function governed(reject?: (call: number) => Error | undefined) {
         create: simulate((table: string, record: Record<string, unknown>) => fake.create(table, record), writeStats, clock, reject),
         update: (table, id, record) => fake.update(table, id, record),
         execute: (action) => fake.execute(action),
+        associate: (link) => fake.associate(link),
     });
     return { clock, client, writer, fake, readStats, writeStats };
 }
 
 describe("metadata", () => {
-    it("loads a table with 18 requests, and twelve tables at once never put more than eight in flight", async () => {
+    it("loads a table with 19 requests, and twelve tables at once never put more than eight in flight", async () => {
         const { client, readStats } = governed();
         const details = await Promise.all(TABLES.map((table) => loadTableDetail(client, table)));
         expect(details).toHaveLength(TABLES.length);
-        expect(readStats.calls).toBe(TABLES.length * 18);
+        expect(readStats.calls).toBe(TABLES.length * 19);
         expect(readStats.maxInFlight).toBe(8);
     });
 });

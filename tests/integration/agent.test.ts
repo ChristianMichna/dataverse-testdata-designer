@@ -147,6 +147,33 @@ describe("existing records in a plan from an AI", () => {
     });
 });
 
+describe("many-to-many links in a plan from an AI", () => {
+    const linked = (relationship: string, counts = [1, 1]) => ({
+        nodes: [
+            { table: "contact", count: 1 },
+            { table: "new_anfrage", count: counts[0] },
+            { table: "product", count: counts[1] },
+        ],
+        edges: [{ from: "n2", column: "new_kundeid", to: "n1" }],
+        associations: [{ from: "n2", to: "n3", relationship }],
+    });
+
+    it("tells which relationships a table has, completes the id and the mode of a link, and checks the plan", async () => {
+        const described = await describeTables(client, ["new_anfrage"]);
+        expect(described.tables[0]?.manyToMany).toEqual([{ relationship: "new_anfrage_product", otherTable: "product" }]);
+        const plan = planOf(linked("new_anfrage_product"));
+        expect(plan.associations).toEqual([{ id: "a1", from: "n2", to: "n3", relationship: "new_anfrage_product", mode: "all" }]);
+        expect((await checkPlan(client, plan, { seed: 1, now })).problems).toEqual([]);
+    });
+
+    it("explains a relationship the table does not have, and a link that would join too many records", async () => {
+        const unknown = await checkPlan(client, planOf(linked("no_such_relationship")), { seed: 1, now });
+        expect(unknown.problems).toEqual([expect.objectContaining({ code: "unknown-relationship", message: containing("no_such_relationship") })]);
+        const huge = await checkPlan(client, planOf(linked("new_anfrage_product", [1000, 1000])), { seed: 1, now });
+        expect(huge.problems.map((p) => p.code)).toContain("too-many-associations");
+    });
+});
+
 describe("reading a plan from an AI", () => {
     it("takes the language and the factor of the plan, and refuses what the tool does not know", () => {
         const scenario = planOf({ ...requestPlan, locale: "fr", scale: 5 });

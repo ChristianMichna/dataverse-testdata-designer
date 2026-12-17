@@ -3,7 +3,7 @@
  * satisfies `Messages`, so the compiler names every text a new translation is still missing.
  * Texts with values are functions. Wording that needs a plural form decides it inside the language.
  */
-import { MAX_RECORDS_PER_CARD, RUN_PREFIX_START, type IssueCode } from "../../core/plan";
+import { MAX_ASSOCIATIONS, MAX_RECORDS_PER_CARD, RUN_PREFIX_START, type IssueCode } from "../../core/plan";
 import type { PlanProblem } from "../../app/planStore";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
@@ -213,6 +213,14 @@ export const en = {
         noLookups: "This table has no lookups.",
         fields: "Fields",
     },
+    associations: {
+        section: "Many-to-many links",
+        add: "Link with",
+        addPlaceholder: "+ Link with …",
+        modeLabel: (other: string) => `How the records are linked with ${other}`,
+        modes: { all: "each with each", turn: "in turn" },
+        remove: (other: string) => `Remove link with ${other}`,
+    },
     dock: {
         label: "Dock",
         tabsLabel: "Dock tabs",
@@ -311,6 +319,9 @@ export const en = {
             "no-prefix-column": () => "The table has no writable text column for the run prefix.",
             "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix ${RUN_PREFIX_START}…-.`,
             "existing-incomplete": () => "Choose the column and value that find the existing record.",
+            "unknown-relationship": (c) => `The many-to-many relationship “${c}” does not exist for these two tables in this environment.`,
+            "too-many-associations": (c) =>
+                `The link “${c}” would join more than ${MAX_ASSOCIATIONS.toLocaleString("en")} pairs of records. Lower a count or let the records take turns.`,
             "bad-reference": (c) =>
                 `“${c}” uses a value of a parent record that does not exist: the lookup must be bound on this card, and the parent must fill that column.`,
             "too-many-records": () =>
@@ -331,6 +342,8 @@ export const en = {
         "invalid-status": "This status reason does not belong to this status.",
         "existing-record": "A card for an existing record has no values, status or lookups of its own.",
         "not-existing-record": "This card does not stand for an existing record.",
+        "no-relationship": "These two tables have no many-to-many relationship with this name.",
+        "already-associated": "These two cards are already linked through this relationship.",
         "has-lookups": "Unbind the lookups of this card first: an existing record keeps the lookups it has.",
         "invalid-json": "The file is not valid JSON.",
         "wrong-format": "The file is not a testdata collection.",
@@ -367,6 +380,10 @@ export const en = {
         idle: "No run yet. “Start run” creates the records of the preview.",
         phases: { running: "Running", failed: "Failed", aborted: "Aborted", done: "Done" },
         progress: (created: number, total: number) => `${created} of ${total} created`,
+        progressWithLinks: (created: number, total: number, links: number) =>
+            `${created} of ${total} created · ${links} ${plural(links, "link", "links")} made`,
+        linksGivenUp: (relationship: string) => `the remaining links through ${relationship} were not tried after repeated failures.`,
+        linkFailed: (other: string, relationship: string, reason: string) => `could not link to ${other} through ${relationship}: ${reason}`,
         progressLabel: "Run progress",
         cleanUpRun: "Clean up this run",
         abort: "Abort run",

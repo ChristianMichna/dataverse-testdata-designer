@@ -1,5 +1,5 @@
 import type { Messages } from "./en";
-import { MAX_RECORDS_PER_CARD, RUN_PREFIX_START } from "../../core/plan";
+import { MAX_ASSOCIATIONS, MAX_RECORDS_PER_CARD, RUN_PREFIX_START } from "../../core/plan";
 
 const plural = (n: number, one: string, other: string) => (n === 1 ? one : other);
 
@@ -196,6 +196,14 @@ export const de: Messages = {
         noLookups: "Diese Tabelle hat keine Verweise.",
         fields: "Felder",
     },
+    associations: {
+        section: "N:N-Verknüpfungen",
+        add: "Verknüpfen mit",
+        addPlaceholder: "+ Verknüpfen mit …",
+        modeLabel: (other) => `Art der Verknüpfung mit ${other}`,
+        modes: { all: "jeder mit jedem", turn: "abwechselnd" },
+        remove: (other) => `Verknüpfung mit ${other} entfernen`,
+    },
     dock: {
         label: "Dock",
         tabsLabel: "Dock-Reiter",
@@ -292,6 +300,9 @@ export const de: Messages = {
             "no-prefix-column": () => "Die Tabelle hat keine beschreibbare Textspalte für das Lauf-Präfix.",
             "prefix-too-long": (c) => `„${c}“ ist zu lang, um noch das Lauf-Präfix ${RUN_PREFIX_START}…- aufzunehmen.`,
             "existing-incomplete": () => "Wähle Spalte und Wert, mit denen der vorhandene Datensatz gefunden wird.",
+            "unknown-relationship": (c) => `Die N:N-Beziehung „${c}“ gibt es für diese beiden Tabellen in dieser Umgebung nicht.`,
+            "too-many-associations": (c) =>
+                `Die Verknüpfung „${c}“ würde mehr als ${MAX_ASSOCIATIONS.toLocaleString("de")} Paare von Datensätzen verbinden. Senke eine Anzahl oder lass die Datensätze abwechselnd verknüpfen.`,
             "bad-reference": (c) =>
                 `„${c}“ nutzt einen Wert eines übergeordneten Datensatzes, den es nicht gibt: Der Verweis muss an dieser Karte gebunden sein und der übergeordnete Datensatz muss diese Spalte füllen.`,
             "too-many-records": () =>
@@ -312,6 +323,8 @@ export const de: Messages = {
         "invalid-status": "Dieser Statusgrund gehört nicht zu diesem Status.",
         "existing-record": "Eine Karte für einen vorhandenen Datensatz hat keine eigenen Werte, keinen Status und keine Verweise.",
         "not-existing-record": "Diese Karte steht nicht für einen vorhandenen Datensatz.",
+        "no-relationship": "Diese beiden Tabellen haben keine N:N-Beziehung mit diesem Namen.",
+        "already-associated": "Diese beiden Karten sind über diese Beziehung bereits verknüpft.",
         "has-lookups": "Löse zuerst die Verweise dieser Karte: ein vorhandener Datensatz behält seine Verweise.",
         "invalid-json": "Die Datei ist kein gültiges JSON.",
         "wrong-format": "Die Datei ist keine Testdata-Sammlung.",
@@ -344,6 +357,10 @@ export const de: Messages = {
         idle: "Noch kein Lauf. „Lauf starten“ legt die Datensätze der Vorschau an.",
         phases: { running: "Läuft", failed: "Fehlgeschlagen", aborted: "Abgebrochen", done: "Fertig" },
         progress: (created, total) => `${created} von ${total} angelegt`,
+        progressWithLinks: (created, total, links) =>
+            `${created} von ${total} angelegt · ${links} ${plural(links, "Verknüpfung", "Verknüpfungen")} hergestellt`,
+        linksGivenUp: (relationship) => `die übrigen Verknüpfungen über ${relationship} wurden nach wiederholten Fehlern nicht mehr versucht.`,
+        linkFailed: (other, relationship, reason) => `Verknüpfung mit ${other} über ${relationship} fehlgeschlagen: ${reason}`,
         progressLabel: "Fortschritt des Laufs",
         cleanUpRun: "Diesen Lauf aufräumen",
         abort: "Lauf abbrechen",

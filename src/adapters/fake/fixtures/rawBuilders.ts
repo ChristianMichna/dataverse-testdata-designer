@@ -262,3 +262,21 @@ export function relationship(r: RelSpec): Raw {
         ReferencedEntityNavigationPropertyName: r.referencedNav,
     };
 }
+
+export interface ManyToManySpec {
+    schemaName: string;
+    entity1: string;
+    entity2: string;
+}
+
+/** A many-to-many relationship, as ManyToManyRelationships returns it. */
+export function manyToMany(r: ManyToManySpec): Raw {
+    return {
+        "@odata.type": "#Microsoft.Dynamics.CRM.ManyToManyRelationshipMetadata",
+        MetadataId: metadataId(),
+        SchemaName: r.schemaName,
+        RelationshipType: "ManyToManyRelationship",
+        Entity1LogicalName: r.entity1,
+        Entity2LogicalName: r.entity2,
+    };
+}
