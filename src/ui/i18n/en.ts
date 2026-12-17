@@ -193,7 +193,12 @@ export const en = {
         onCard: "on the card",
         valueFor: (column: string) => `Value for ${column}`,
         dateHint:
-            "Date as YYYY-MM-DD, or relative to the run in UTC: today, today+14d, today-3m, today+1y, now+2h. A date picker appears once the value is a calendar date.",
+            "Date as YYYY-MM-DD, or relative to the run in UTC: today, today+14d, today-3m, today+1y, now+2h. range(today-30d, today) picks a random date between two dates, a | b picks one of several. A date picker appears once the value is a calendar date.",
+        textHint:
+            "{n} is the record number, {lookup.column} a value of the parent record (e.g. {customerid.name}). a | b*3 | c picks one of several, a value with *3 three times as often. faker(city) picks a kind of fake text: firstName, lastName, fullName, company, jobTitle, city, street, zipCode, country, email, phone, url, word, sentence.",
+        numberHint:
+            "A number with a decimal point. seq(100, 5) counts 100, 105, 110 …, range(10, 99) picks a random number, 5 | 10*4 picks one of several, a value with *4 four times as often.",
+        several: (list: string) => `One of: ${list}`,
         automatic: "automatic",
         empty: "empty",
     },
@@ -241,6 +246,8 @@ export const en = {
             "no-prefix-column": () => "The table has no writable text column for the run prefix.",
             "prefix-too-long": (c) => `“${c}” is too long to still hold the run prefix ${RUN_PREFIX_START}…-.`,
             "existing-incomplete": () => "Choose the column and value that find the existing record.",
+            "bad-reference": (c) =>
+                `“${c}” uses a value of a parent record that does not exist: the lookup must be bound on this card, and the parent must fill that column.`,
             "too-many-records": () =>
                 `This card would create more than ${MAX_RECORDS_PER_CARD.toLocaleString("en")} records. Lower a count or the factor: counts multiply along lookups.`,
         } satisfies Record<IssueCode, (column: string) => string>,

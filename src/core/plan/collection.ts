@@ -8,9 +8,13 @@ import { brokenPlanRule, MAX_COUNT, MAX_SCALE, MIN_COUNT } from "./commands";
 import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
+    FAKER_CATEGORIES,
+    isFakerCategory,
     type Collection,
     type ExistingRecord,
     type FieldSetting,
+    type FixedValue,
+    type ListItem,
     type PlanEdge,
     type PlanNode,
     type Scenario,
@@ -80,16 +84,50 @@ function whole(record: Json, key: string, path: string): number {
     return value;
 }
 
+const isFixed = (value: unknown): value is FixedValue =>
+    typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
+
+function readItem(value: unknown, path: string): ListItem {
+    const item = object(value, path);
+    if (!isFixed(item.value)) throw new ShapeError(`${path}.value must be a text, number or true/false`);
+    // A weight is optional in a file written by hand.
+    const weight = item.weight === undefined ? 1 : finite(item, "weight", path);
+    if (weight <= 0) throw new ShapeError(`${path}.weight must be greater than 0`);
+    return { value: item.value, weight };
+}
+
+function readEnd(record: Json, key: string, path: string): string | number {
+    const end = record[key];
+    if (typeof end !== "string" && !(typeof end === "number" && Number.isFinite(end))) throw new ShapeError(`${path}.${key} must be a number or a date`);
+    return end;
+}
+
 function readField(value: unknown, path: string): FieldSetting {
     const field = object(value, path);
-    if (field.kind === "pattern") return { kind: "pattern", pattern: text(field, "pattern", path) };
-    if (field.kind === "generated") return { kind: "generated" };
-    if (field.kind !== "fixed") throw new ShapeError(`${path}.kind must be "fixed", "pattern" or "generated"`);
-    const fixed = field.value;
-    if (typeof fixed !== "string" && typeof fixed !== "boolean" && !(typeof fixed === "number" && Number.isFinite(fixed))) {
-        throw new ShapeError(`${path}.value must be a text, number or true/false`);
+    switch (field.kind) {
+        case "pattern":
+            return { kind: "pattern", pattern: text(field, "pattern", path) };
+        case "generated":
+            return { kind: "generated" };
+        case "list": {
+            if (!Array.isArray(field.items)) throw new ShapeError(`${path}.items must be a list`);
+            return { kind: "list", items: field.items.map((item: unknown, index) => readItem(item, `${path}.items[${String(index)}]`)) };
+        }
+        case "sequence":
+            return { kind: "sequence", start: finite(field, "start", path), step: finite(field, "step", path) };
+        case "range":
+            return { kind: "range", min: readEnd(field, "min", path), max: readEnd(field, "max", path) };
+        case "faker": {
+            const category = text(field, "category", path);
+            if (!isFakerCategory(category)) throw new ShapeError(`${path}.category must be one of ${FAKER_CATEGORIES.join(", ")}`);
+            return { kind: "faker", category };
+        }
+        case "fixed":
+            if (!isFixed(field.value)) throw new ShapeError(`${path}.value must be a text, number or true/false`);
+            return { kind: "fixed", value: field.value };
+        default:
+            throw new ShapeError(`${path}.kind must be "fixed", "pattern", "list", "sequence", "range", "faker" or "generated"`);
     }
-    return { kind: "fixed", value: fixed };
 }
 
 /** Files written before fields and status existed have neither; both default to "nothing chosen". */
