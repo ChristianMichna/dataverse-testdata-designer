@@ -319,13 +319,7 @@ function ExistingRecordFields({ plan, nodeId, existing, table }: ExistingRecordF
                         column={column}
                         setting={existing.value === null ? undefined : { kind: "fixed", value: existing.value }}
                         className="field-input"
-                        onChange={(setting) =>
-                            state.setExisting(
-                                nodeId,
-                                column.logicalName,
-                                setting?.kind === "fixed" ? setting.value : setting?.kind === "pattern" ? setting.pattern : null,
-                            )
-                        }
+                        onChange={(setting) => state.setExisting(nodeId, column.logicalName, setting?.kind === "fixed" ? setting.value : null)}
                     />
                 </div>
             )}

@@ -19,6 +19,7 @@ import {
     serializeCollection,
     setCount,
     setExistingFilter,
+    setScale,
     setField,
     setStatus,
     totalRecords,
@@ -115,7 +116,41 @@ describe("a card for an existing record", () => {
     });
 });
 
+describe("an existing card next to the other plan rules", () => {
+    it("stays one record when the plan is scaled, and the quotes pointing to it grow by the factor", () => {
+        const scaled = setScale(quotes(), 5);
+        expect(totalRecords(scaled)).toBe(15);
+        expect(previewRun(scaled, tables, { seed: 1, now }).records.every((r) => r.links.pricelevelid?.number === 1)).toBe(true);
+    });
+
+    it("hands the one record to every quote in turn when the link assigns instead of creating per parent", () => {
+        const s = { ...quotes(), edges: quotes().edges.map((e) => ({ ...e, mode: "assign" as const })) };
+        const { records } = previewRun(s, tables, { seed: 1, now });
+        expect(records).toHaveLength(3);
+        expect(records.map((r) => r.links.pricelevelid?.number)).toEqual([1, 1, 1]);
+    });
+
+    it("still cleans up the created records of a table that is also used as an existing card", () => {
+        let s = quotes();
+        s = setCount(addNode(s, "pricelevel", { x: 0, y: 200 }).scenario, "n3", 2);
+        expect(cleanupQueries(s, tables, "ABCDE").map((q) => q.table)).toEqual(["quote", "pricelevel"]);
+        expect(previewRun(s, tables, { seed: 1, now }).records.filter((r) => r.nodeId === "n3")).toHaveLength(2);
+    });
+
+    it("refuses a file or an AI plan that finds the record by a column that cannot be searched", () => {
+        const dateColumn = { ...quotes(), nodes: quotes().nodes.map((n) => (n.id === "n1" ? { ...n, existing: { column: "begindate", value: "today" } } : n)) };
+        expect(validateScenario(dateColumn, tables, []).map((i) => i.code)).toEqual(["invalid-value"]);
+    });
+});
+
 describe("running a plan with an existing record", () => {
+    it("cannot look a record up without a connection and creates nothing", async () => {
+        const writer = createFakeDataverseWriter();
+        const result = await executeRun(quotes(), tables, writer, { seed: 1, now });
+        expect(result).toMatchObject({ created: 0, failed: 1 });
+        expect(writer.requests).toEqual([]);
+    });
+
     it("binds the new records to the record it finds and creates only the other cards", async () => {
         const { result, writer } = await run(quotes());
         expect(result).toMatchObject({ created: 3, failed: 0, skipped: 0 });

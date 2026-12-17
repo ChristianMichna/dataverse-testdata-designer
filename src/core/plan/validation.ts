@@ -4,7 +4,7 @@
  * environment, so nothing here trusts what the file says.
  */
 import { isLookupRequired, type TableDetail } from "../metadata";
-import { fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
+import { canFindBy, fitsColumn, maxLengthOf, PATTERN_NUMBER, statusChoices, statusPath } from "./fields";
 import { prefixColumn, PREFIX_LENGTH } from "./identifier";
 import type { ExistingRecord, FieldSetting, PlanNode, Scenario } from "./model";
 import { recordTotals } from "./planner";
@@ -51,7 +51,7 @@ function existingIssues(node: PlanNode, detail: TableDetail, existing: ExistingR
     if (existing.column === null || existing.value === null) return issue("existing-incomplete");
     const column = detail.columns.find((c) => c.logicalName === existing.column);
     if (!column) return issue("unknown-column", existing.column);
-    return fitsColumn(column, { kind: "fixed", value: existing.value }) ? [] : issue("invalid-value", existing.column);
+    return canFindBy(column) && fitsColumn(column, { kind: "fixed", value: existing.value }) ? [] : issue("invalid-value", existing.column);
 }
 
 function nodeIssues(scenario: Scenario, node: PlanNode, detail: TableDetail, total: number): Issue[] {

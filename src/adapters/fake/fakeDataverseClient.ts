@@ -130,8 +130,10 @@ function parseQuery(query: string): ParsedQuery {
                 parsed.expand.set(m[1] ?? "", m[2] ? m[2].split(",") : null);
             }
         } else if (key === "$filter") parsed.filter = decodeURIComponent(value);
-        else if (key === "$top") parsed.top = Number(value);
-        else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
+        else if (key === "$top") {
+            parsed.top = Number(value);
+            if (!Number.isInteger(parsed.top) || parsed.top < 1) throw new FakeDataverseError(400, `Fake does not support $top=${value}`);
+        } else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
     }
     return parsed;
 }
@@ -152,16 +154,17 @@ function splitTopLevel(value: string): string[] {
     return out;
 }
 
-/** One condition: a column `eq` a boolean, a number, a GUID or a quoted text (quotes doubled inside). */
-const CONDITION = /(\w+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|'(?:[^']|'')*')(?: and |$)/iy;
+/** One condition: a column `eq` a boolean, a number, a GUID or a quoted text (quotes doubled inside), then `and` or the end. */
+const CONDITION_SOURCE = String.raw`(\w+) eq (true|false|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|'(?:[^']|'')*')(?: and |$)`;
 
 /** Understands what the core sends: conditions on one column each, joined by `and`. Text compares without regard to case, as Dataverse does. */
 function matchesFilter(row: Json, filter: string | null): boolean {
     if (!filter) return true;
-    CONDITION.lastIndex = 0;
+    const text = filter.trim();
+    const condition = new RegExp(CONDITION_SOURCE, "iy");
     let matches = true;
-    while (CONDITION.lastIndex < filter.length) {
-        const m = CONDITION.exec(filter.trim());
+    while (condition.lastIndex < text.length) {
+        const m = condition.exec(text);
         if (!m) throw new FakeDataverseError(400, `Fake does not support the filter '${filter}'`);
         const [, column = "", literal = ""] = m;
         const value = row[column];

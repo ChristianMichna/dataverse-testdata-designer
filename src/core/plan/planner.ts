@@ -12,6 +12,8 @@ export interface PlanStep {
     total: number;
 }
 
+const isExistingIn = (scenario: Scenario, nodeId: string) => scenario.nodes.some((n) => n.id === nodeId && n.existing);
+
 /**
  * Records per card in the whole run: its count, times the parent's total for a per-parent lookup.
  * The plan's scale factor multiplies the cards that have no such parent, so a chain grows evenly.
@@ -28,7 +30,8 @@ export function recordTotals(scenario: Scenario): Map<string, number> {
             return 1;
         }
         const count = node?.count ?? 0;
-        const perParent = scenario.edges.find((e) => e.from === nodeId && e.mode === "perParent");
+        // Records per existing record are not "per parent": there is only one, so such a card counts as a root and the factor applies.
+        const perParent = scenario.edges.find((e) => e.from === nodeId && e.mode === "perParent" && !isExistingIn(scenario, e.to));
         const result = perParent ? count * totalOf(perParent.to) : count * (scenario.scale ?? 1);
         totals.set(nodeId, result);
         return result;

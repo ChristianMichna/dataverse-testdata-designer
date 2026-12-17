@@ -50,6 +50,13 @@ describe("existing records in a plan from an AI", () => {
         expect(check.preview.map((p) => p.links.pricelevelid)).toEqual(["n1#1", "n1#1"]);
     });
 
+    it("lays an existing card out in a column of its own, left of the cards that point to it", () => {
+        const [existing, created] = planOf(quotes("Standardpreisliste")).nodes;
+        expect(existing?.position.x).toBeLessThan(created?.position.x ?? 0);
+        const rect = (n: typeof existing) => ({ left: n?.position.x ?? 0, top: n?.position.y ?? 0 });
+        expect(rect(existing)).not.toEqual(rect(created));
+    });
+
     it("reports a record that does not exist, and an incomplete card, as problems", async () => {
         const missing = await checkPlan(client, planOf(quotes("Gibt es nicht")), { seed: 1, now });
         expect(missing.ok).toBe(false);
