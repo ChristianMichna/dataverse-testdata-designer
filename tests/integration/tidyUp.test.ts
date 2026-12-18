@@ -9,9 +9,10 @@ import { memoryFiles } from "../support/memoryFiles";
 async function setup() {
     const store = createPlanStore(createTableDetails(createFakeDataverseClient()), memoryFiles().files, en.defaults);
     const get = () => store.getState();
-    await get().addTable("contact", { x: 40, y: 40 });
-    await get().addTable("new_anfrage", { x: 340, y: 40 });
-    await get().addTable("contact", { x: 640, y: 40 });
+    // Added like the "+" button does: the automatic grid places them at 40, 340 and 640, and they are free to move.
+    await get().addTable("contact");
+    await get().addTable("new_anfrage");
+    await get().addTable("contact");
     return { store, get, pos: (id: string) => get().scenario.nodes.find((n) => n.id === id)?.position };
 }
 
@@ -93,6 +94,49 @@ describe("a card that gets linked", () => {
         get().tidyUp();
         get().connect("n3", "parentcustomerid", "n1");
         expect(pos("n3")?.x).toBeLessThan(900);
+    });
+
+    it("stays where the user dropped it from the explorer, however far from its partner, and undo takes the mark back", async () => {
+        const { get, pos } = await setup();
+        await get().addTable("new_anfrage", { x: 1500, y: 900 });
+        expect(get().scenario.nodes.find((n) => n.id === "n4")?.placedByHand).toBe(true);
+        const before = get().scenario;
+        get().connect("n4", "new_kundeid", "n1");
+        expect(pos("n4")).toEqual({ x: 1500, y: 900 });
+        get().undo();
+        expect(get().scenario).toEqual(before);
+        get().undo();
+        expect(get().scenario.nodes.find((n) => n.id === "n4")).toBeUndefined();
+        get().redo();
+        expect(get().scenario.nodes.find((n) => n.id === "n4")?.placedByHand).toBe(true);
+    });
+
+    it("moves a card added with the automatic placement, which is not placed by hand", async () => {
+        const { get, pos } = await setup();
+        // The eighth slot of the grid is in the fourth column, far from the first card.
+        for (let i = 0; i < 5; i++) await get().addTable("new_anfrage");
+        expect(get().scenario.nodes.find((n) => n.id === "n8")?.placedByHand).toBeUndefined();
+        const far = pos("n8");
+        get().connect("n8", "new_kundeid", "n1");
+        expect(pos("n8")?.x).toBeLessThan(far?.x ?? 0);
+    });
+
+    it("keeps pasted and duplicated cards where the user put them", async () => {
+        const { get, pos } = await setup();
+        get().setSelection(["n2"]);
+        await get().duplicateSelection();
+        expect(get().scenario.nodes.find((n) => n.id === "n4")?.placedByHand).toBe(true);
+        get().copySelection();
+        await get().paste({ x: 2000, y: 700 });
+        expect(pos("n5")).toEqual({ x: 2000, y: 700 });
+        expect(get().scenario.nodes.find((n) => n.id === "n5")?.placedByHand).toBe(true);
+        get().connect("n5", "new_kundeid", "n1");
+        expect(pos("n5")).toEqual({ x: 2000, y: 700 });
+        // The original is a free card and stays one.
+        expect(get().scenario.nodes.find((n) => n.id === "n2")?.placedByHand).toBeUndefined();
+        get().undo();
+        get().undo();
+        expect(get().scenario.nodes.find((n) => n.id === "n5")).toBeUndefined();
     });
 
     it("does not mark a card that was dropped where it already was", async () => {
