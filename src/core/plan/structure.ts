@@ -12,8 +12,9 @@
  * running anyway, so its exact number is not worth the time. A cut total is only a lower bound and is flagged in
  * `truncated`; callers say "more than" instead of the number.
  */
+import { deriveSeed, seededRandom } from "../generate/random";
 import { setMultipliers } from "./commands";
-import type { PlanEdge, PlanNode, Scenario } from "./model";
+import type { ExistingPool, PlanEdge, PlanNode, Scenario } from "./model";
 
 /**
  * Most records one card may create in a run (a limit per card on purpose: it stops the multiplication). Counts multiply along per-parent lookups, so a few
@@ -33,7 +34,7 @@ export interface PlanStructure {
     /** The cards whose total is cut off (see above): their real number is higher than the one in `totals`, and over MAX_RECORDS_PER_CARD. */
     truncated: ReadonlySet<string>;
     /** The 1-based number of the record of `edge.to` that record `number` (1-based) of `edge.from` points to. */
-    parentNumber(edge: PlanEdge, number: number): number;
+    parentNumber(edge: PlanEdge, number: number, seed?: number): number;
 }
 
 /** The lookups that multiply the card's records: bound, set to "for each" and pointing to a card that creates records. */
@@ -46,8 +47,8 @@ export function multipliersOf(scenario: Scenario, nodeId: string): PlanEdge[] {
 interface Shape {
     total: number;
     truncated: boolean;
-    /** Number of the record of `edge.to` that the record points to. */
-    link(edge: PlanEdge, number: number): number;
+    /** Number of the record of `edge.to` that the record points to; `seed` decides a pool that is drawn by chance. */
+    link(edge: PlanEdge, number: number, seed: number): number;
 }
 
 /** What the cards of a scenario are, read once per structure. */
@@ -141,12 +142,19 @@ function build(scenario: Scenario): PlanStructure {
         totals.set(node.id, shape.total);
         if (shape.truncated) truncated.add(node.id);
     }
-    return { totals, truncated, parentNumber: (edge, number) => graph.shapeOf(edge.from).link(edge, number) };
+    return { totals, truncated, parentNumber: (edge, number, seed = 0) => graph.shapeOf(edge.from).link(edge, number, seed) };
+}
+
+/** Which record of a pool the record `number` of a card gets: in turn, or by chance that is the same for the same seed and plan. */
+function poolNumber(pool: ExistingPool, edge: PlanEdge, number: number, seed: number): number {
+    if (pool.order === "turn") return ((number - 1) % pool.size) + 1;
+    return Math.floor(seededRandom(deriveSeed(seed, `${edge.id}#${String(number)}`)).next() * pool.size) + 1;
 }
 
 /** The record of `target` the record `number` points to when the lookup hands the target's records out in turn. */
-function assigned(graph: Graph, edge: PlanEdge, number: number): number {
-    if (graph.nodes.get(edge.to)?.existing) return 1;
+function assigned(graph: Graph, edge: PlanEdge, number: number, seed: number): number {
+    const existing = graph.nodes.get(edge.to)?.existing;
+    if (existing) return existing.pool ? poolNumber(existing.pool, edge, number, seed) : 1;
     const total = graph.shapeOf(edge.to).total;
     return total === 0 ? 1 : ((number - 1) % total) + 1;
 }
@@ -155,7 +163,7 @@ function cardShape(graph: Graph, node: PlanNode): Shape {
     const { count } = node;
     const multipliers = multipliersOf(graph.scenario, node.id);
     if (multipliers.length === 0)
-        return { total: count * (graph.scenario.scale ?? 1), truncated: false, link: (edge, number) => assigned(graph, edge, number) };
+        return { total: count * (graph.scenario.scale ?? 1), truncated: false, link: (edge, number, seed) => assigned(graph, edge, number, seed) };
     const parents = multipliers.map((e) => graph.shapeOf(e.to));
     const combos = combinations(graph, multipliers, parents, combinationLimit(count));
     const total = count * combos.size;
@@ -163,9 +171,9 @@ function cardShape(graph: Graph, node: PlanNode): Shape {
         total,
         // A total of nothing is exact even when a parent is cut off: the card creates no records either way.
         truncated: total > 0 && (combos.truncated || parents.some((p) => p.truncated)),
-        link: (edge, number) => {
+        link: (edge, number, seed) => {
             const position = multipliers.findIndex((e) => e.id === edge.id);
-            return position < 0 ? assigned(graph, edge, number) : combos.at(Math.floor((number - 1) / count), position);
+            return position < 0 ? assigned(graph, edge, number, seed) : combos.at(Math.floor((number - 1) / count), position);
         },
     };
 }
@@ -218,7 +226,8 @@ function reacher(graph: Graph, wanted: ReadonlySet<string>): Reach {
         for (const e of graph.scenario.edges) {
             if (e.from !== target || !graph.nodes.has(e.to) || graph.nodes.get(e.to)?.existing) continue;
             if (![...graph.ancestorsOf(e.to)].some((a) => wanted.has(a))) continue;
-            const parent = graph.shapeOf(target).link(e, number);
+            // Cards for existing records are skipped above, so the seed that draws a pool is not needed here.
+            const parent = graph.shapeOf(target).link(e, number, 0);
             for (const [card, numbers] of reach(e.to, parent)) {
                 const have = result.get(card) ?? [];
                 for (const n of numbers) if (!have.includes(n)) have.push(n);

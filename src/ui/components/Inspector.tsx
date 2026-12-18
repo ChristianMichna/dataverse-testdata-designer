@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { TableDetail } from "../../core/metadata";
-import { clampCount, MAX_COUNT, MIN_COUNT, multipliersOf, recordTotals, type ExistingRecord } from "../../core/plan";
+import { clampCount, MAX_COUNT, MAX_POOL, MIN_COUNT, multipliersOf, recordTotals, type ExistingRecord } from "../../core/plan";
 import { addableOf, cardModel, findableColumns, forEachModel } from "../cardModel";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
@@ -413,6 +413,33 @@ function ExistingRecordFields({ plan, nodeId, existing, table }: ExistingRecordF
                         className="field-input"
                         plain
                         onChange={(setting) => state.setExisting(nodeId, column.logicalName, setting?.kind === "fixed" ? setting.value : null)}
+                    />
+                </div>
+            )}
+            <div className="inspector-row" title={m.poolTitle}>
+                <span>{m.poolSize}</span>
+                <DraftInput
+                    className="field-input"
+                    type="number"
+                    min={1}
+                    max={MAX_POOL}
+                    aria-label={m.poolSize}
+                    value={String(existing.pool?.size ?? 1)}
+                    onCommit={(text) => state.setPool(nodeId, Number(text), existing.pool?.order ?? "turn")}
+                />
+            </div>
+            {existing.pool && (
+                <div className="inspector-row" title={m.poolTitle}>
+                    <span>{m.poolOrder}</span>
+                    <Select
+                        className="field-input"
+                        label={m.poolOrder}
+                        value={existing.pool.order}
+                        options={[
+                            { value: "turn", label: m.poolTurn },
+                            { value: "random", label: m.poolRandom },
+                        ]}
+                        onChange={(order) => state.setPool(nodeId, existing.pool?.size ?? 1, order === "random" ? "random" : "turn")}
                     />
                 </div>
             )}

@@ -88,7 +88,7 @@ function cardRecords(
         const number = index + 1;
         // The structure knows which record of the other card each record points to: for each parent record or
         // combination of parent records (the first records belong to the first one), or handed out in turn.
-        const links = Object.fromEntries(edges.map((e) => [e.column, { nodeId: e.to, number: structure.parentNumber(e, number) }]));
+        const links = Object.fromEntries(edges.map((e) => [e.column, { nodeId: e.to, number: structure.parentNumber(e, number, options.seed) }]));
         // The parent's value as designed: its run prefix is left off, because the record carries its own.
         const reference = ({ lookup, column }: PatternReference) => {
             const parent = links[lookup];

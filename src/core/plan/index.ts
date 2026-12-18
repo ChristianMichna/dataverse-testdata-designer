@@ -33,6 +33,7 @@ export {
     setMultipliers,
     setScale,
     setEdgeCases,
+    setPool,
     setStatus,
 } from "./commands";
 export {
@@ -51,7 +52,7 @@ export {
 } from "./fields";
 export { fileType, sampleFile, sampleFileLength } from "./sampleFile";
 export { formatSetting, optionLabels, parseSetting } from "./fieldSyntax";
-export { DATA_LOCALES, DEFAULT_LOCALE, FILE_FORMATS } from "./model";
+export { DATA_LOCALES, DEFAULT_LOCALE, FILE_FORMATS, MAX_POOL } from "./model";
 export type * from "./model";
 export { isRelativeDate, resolveRelativeDate } from "./relativeDate";
 export { prefixColumn, PREFIX_LENGTH, RUN_ID_LENGTH, RUN_PREFIX_START, runPrefix, runPrefixPattern } from "./identifier";

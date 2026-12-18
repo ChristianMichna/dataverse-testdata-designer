@@ -255,6 +255,15 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(await find("No solution has this name")).toEqual([]);
             });
 
+            it("takes a limit: the first N matches, never more", async () => {
+                const client = await createClient();
+                // Every environment has several unmanaged solutions (at least Default and Active).
+                const two = await collection(client, existingRecordUrl("solutions", "solutionid", "ismanaged", false, 2));
+                const one = await collection(client, existingRecordUrl("solutions", "solutionid", "ismanaged", false, 1));
+                expect(two).toHaveLength(2);
+                expect(one).toHaveLength(1);
+            });
+
             it("takes a quote and other special characters in the value as text", async () => {
                 const client = await createClient();
                 expect(await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "O'Brien & Sons #1 100% +plus"))).toEqual([]);

@@ -114,7 +114,14 @@ export async function executeRun(
         options.onEvent?.({ nodeId, number: 1, name: null, outcome: "failed", message });
     }
     if (existing.unresolved.length > 0) return result;
-    for (const [nodeId, id] of existing.ids) ids.set(keyOf({ nodeId, number: 1 }), id);
+    // A pool of N records is N numbered records; with fewer found than asked for, the found ones are used again in turn.
+    for (const [nodeId, found] of existing.ids) {
+        const size = scenario.nodes.find((n) => n.id === nodeId)?.existing?.pool?.size ?? 1;
+        for (let number = 1; number <= size; number++) {
+            const id = found[(number - 1) % found.length];
+            if (id !== undefined) ids.set(keyOf({ nodeId, number }), id);
+        }
+    }
 
     /** `<navigation property>@odata.bind` for each lookup, or null when a parent record is missing. */
     function bindings(node: PlanNode, record: PreviewRecord): Record<string, string> | null {

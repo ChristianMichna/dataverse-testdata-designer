@@ -172,6 +172,13 @@ export const en = {
         existingValue: "Value",
         existingNotChosen: "not chosen yet",
         existingFirst: "The first record that matches is used.",
+        poolSize: "Records to take",
+        poolTitle:
+            "The first N records that match form a pool: the records that point to this card get one of them each, in turn or by chance. 1 is the first record only.",
+        poolOrder: "Handed out",
+        poolTurn: "In turn",
+        poolRandom: "By chance",
+        existingPoolBadge: (size: number) => `pool of ${size}`,
         statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {

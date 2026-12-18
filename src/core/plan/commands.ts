@@ -7,6 +7,7 @@ import { canFindBy, editableKind, fitsColumn, fitsSearchValue, statusChoices } f
 import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
+    MAX_POOL,
     type CommandResult,
     type FieldSetting,
     type PlanAssociation,
@@ -159,7 +160,17 @@ export function setExistingFilter(scenario: Scenario, nodeId: string, column: Co
     if (!node.existing) return { ok: false, error: "not-existing-record" };
     if (!canFindBy(column)) return { ok: false, error: "not-editable" };
     if (value !== null && !fitsSearchValue(column, value)) return { ok: false, error: "invalid-value" };
-    return { ok: true, scenario: updateNode(scenario, nodeId, { existing: { column: column.logicalName, value } }) };
+    return { ok: true, scenario: updateNode(scenario, nodeId, { existing: { ...node.existing, column: column.logicalName, value } }) };
+}
+
+/** Makes a card for an existing record a pool of `size` matching records (2 to MAX_POOL), or a single record again (1 or less). */
+export function setPool(scenario: Scenario, nodeId: string, size: number, order: "turn" | "random"): CommandResult {
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, error: "unknown-node" };
+    if (!node.existing) return { ok: false, error: "not-existing-record" };
+    const single = { column: node.existing.column, value: node.existing.value };
+    const whole = Math.min(MAX_POOL, Math.round(Number.isFinite(size) ? size : 1));
+    return { ok: true, scenario: updateNode(scenario, nodeId, { existing: whole >= 2 ? { ...single, pool: { size: whole, order } } : single }) };
 }
 
 /** The count a typed number stands for: a whole number from MIN_COUNT to MAX_COUNT; anything that is not a number becomes MIN_COUNT. */
