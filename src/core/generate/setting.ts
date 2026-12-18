@@ -84,6 +84,11 @@ function toWorkingDay(time: number, low: number, high: number): number {
     return moved ?? time;
 }
 
+/** Where record `number` of `total` stands on a span: the first at 0, the last at `span`, the others evenly between. */
+function spreadStep({ number, total }: { number: number; total: number }, span: number): number {
+    return total > 1 ? Math.round(((number - 1) / (total - 1)) * span) : 0;
+}
+
 function dateIn(
     column: ColumnInfo,
     setting: { min: string; max: string; spread?: true; weekdays?: true },
@@ -101,11 +106,7 @@ function dateIn(
     const first = Math.ceil(low / unit);
     const last = Math.floor(high / unit);
     // Spread: record 1 at the start, the last record at the end, the others evenly between, without any chance.
-    const step = setting.spread
-        ? place.total > 1
-            ? Math.round(((place.number - 1) / (place.total - 1)) * (last - first))
-            : 0
-        : integerIn(random, 0, last - first);
+    const step = setting.spread ? spreadStep(place, last - first) : integerIn(random, 0, last - first);
     const drawn = (first + step) * unit;
     const iso = new Date(setting.weekdays ? toWorkingDay(drawn, low, high) : drawn).toISOString();
     return column.dateOnly ? iso.slice(0, 10) : iso.slice(0, 16);

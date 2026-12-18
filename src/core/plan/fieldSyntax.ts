@@ -7,6 +7,7 @@
  *   seq(100, 5)                  100, 105, 110, … (number columns; the step defaults to 1)
  *   range(10, 99)                a random number from 10 to 99 (number columns)
  *   range(today-30d, today)      a random date between two dates (date columns)
+ *   range(a, b, spread, weekdays) dates handed out evenly over the records, kept to working days (either word, or both)
  *   faker(city)                  a kind of fake text (text columns)
  *   file(png)                    a small sample file as base64 (image columns; text columns for attachments: png, txt, csv, pdf)
  *

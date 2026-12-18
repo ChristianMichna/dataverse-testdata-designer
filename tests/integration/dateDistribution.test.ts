@@ -55,10 +55,38 @@ describe("dates over time", () => {
         expect(new Set(dates).size).toBeGreaterThan(30);
     });
 
-    it("moves a weekend inside a range that only has weekend days at its edges to the day that is still inside", () => {
+    it("leaves the dates as drawn when the range has no working day", () => {
         // Saturday 3 Jan to Sunday 4 Jan 2026 has no working day: the date stays as drawn.
         const dates = datesOf(planWith("range(2026-01-03, 2026-01-04, spread, weekdays)", 2));
         expect(dates.map((d) => d.slice(0, 10))).toEqual(["2026-01-03", "2026-01-04"]);
+    });
+
+    it("moves a weekend at the edge of the range to the working day inside it", () => {
+        // Sunday 4 Jan to Saturday 10 Jan 2026: the first record becomes Monday, the last Friday.
+        const dates = datesOf(planWith("range(2026-01-04, 2026-01-10, spread, weekdays)", 7)).map((d) => d.slice(0, 10));
+        expect(dates[0]).toBe("2026-01-05");
+        expect(dates.at(-1)).toBe("2026-01-09");
+        expect(dates.every((d) => ![0, 6].includes(dayOfWeek(d)))).toBe(true);
+    });
+
+    it("keeps the time of day on a date-time column and still moves the weekend", () => {
+        const column = { ...tables.new_anfrage!.columns.find((c) => c.logicalName === "overriddencreatedon")!, dateOnly: false } as ColumnInfo;
+        const detail: TableDetail = {
+            ...tables.new_anfrage!,
+            columns: tables.new_anfrage!.columns.map((c) => (c.logicalName === "overriddencreatedon" ? column : c)),
+        };
+        const setting = parseSetting(column, "range(2026-01-02T08:30, 2026-01-12T08:30, spread, weekdays)");
+        if (!setting) throw new Error("no setting");
+        const set = setField(
+            setCount(addNode({ id: "s1", name: "p", nodes: [], edges: [] }, "new_anfrage", { x: 0, y: 0 }).scenario, "n1", 6),
+            "n1",
+            column,
+            setting,
+        );
+        if (!set.ok) throw new Error(set.error);
+        const scenario = set.scenario;
+        const dates = previewRun(scenario, { new_anfrage: detail }, { seed: 3, now }).records.map((r) => String(r.values.overriddencreatedon));
+        expect(dates.every((d) => d.endsWith("T08:30") && ![0, 6].includes(dayOfWeek(d)))).toBe(true);
     });
 
     it("draws by chance within the range without the flags", () => {
