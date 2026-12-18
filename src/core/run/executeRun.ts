@@ -54,6 +54,15 @@ export interface RunResult {
     aborted: boolean;
 }
 
+/**
+ * What an earlier part of the same run already did, to continue it: `done` are records that are created and have their
+ * status (key `<node>#<number>` to id), `statusOnly` are records that were created but whose status steps failed.
+ */
+export interface ResumeState {
+    done: ReadonlyMap<string, string>;
+    statusOnly: ReadonlyMap<string, string>;
+}
+
 export interface RunOptions {
     /** Looks up the records that cards for existing records stand for; without it such a plan cannot run. */
     client?: DataverseClient;
@@ -63,6 +72,10 @@ export interface RunOptions {
     now: Date;
     signal?: AbortSignal;
     onEvent?: (event: RunEvent) => void;
+    /** Continues a run that was aborted or had failures: creates only what is missing, with the same seed and time as before. */
+    resume?: ResumeState;
+    /** The pairs of records linked so far (`<link>|<from>|<to>`): a pair in it is not linked again, a pair that is made is added. */
+    linked?: Set<string>;
 }
 
 /** Failed links after which the rest of an association is not tried: a host that cannot link at all would otherwise fail every pair. */
@@ -71,7 +84,10 @@ const MAX_LINK_FAILURES = 10;
 /** Close activities' subject holds 200 characters; the record's name may be longer. */
 const SUBJECT_LENGTH = 200;
 
-const keyOf = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
+const pairKey = (association: PlanAssociation, pair: { from: number; to: number }) => `${association.id}|${String(pair.from)}|${String(pair.to)}`;
+
+/** The key of a record of a plan: its card and number. */
+export const recordKey = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
 
 /**
  * A value as the Web API expects it. Columns with the DateOnly behaviour are Edm.Date ("2026-12-16");
@@ -119,15 +135,18 @@ export async function executeRun(
         const size = scenario.nodes.find((n) => n.id === nodeId)?.existing?.pool?.size ?? 1;
         for (let number = 1; number <= size; number++) {
             const id = found[(number - 1) % found.length];
-            if (id !== undefined) ids.set(keyOf({ nodeId, number }), id);
+            if (id !== undefined) ids.set(recordKey({ nodeId, number }), id);
         }
     }
+    // The records of an earlier part of this run: their ids are what the records still to create point to.
+    const resume = options.resume ?? { done: new Map<string, string>(), statusOnly: new Map<string, string>() };
+    for (const [key, id] of [...resume.done, ...resume.statusOnly]) ids.set(key, id);
 
     /** `<navigation property>@odata.bind` for each lookup, or null when a parent record is missing. */
     function bindings(node: PlanNode, record: PreviewRecord): Record<string, string> | null {
         const out: Record<string, string> = {};
         for (const [column, link] of Object.entries(record.links)) {
-            const parentId = ids.get(keyOf(link));
+            const parentId = ids.get(recordKey(link));
             if (!parentId) return null;
             const edge = scenario.edges.find((e) => e.from === node.id && e.column === column);
             const target = tables[node.table]?.lookups.find((l) => l.column === column)?.targets.find((t) => t.table === edge?.targetTable);
@@ -172,7 +191,9 @@ export async function executeRun(
     async function createGroup(table: string, records: PreviewRecord[]): Promise<RunEvent[]> {
         const prepared = records.map(prepare);
         const items = prepared.flatMap((p) => ("item" in p ? [p.item] : []));
-        const outcomes = await batchOrSingles(items, {
+        // A record that is created already (only its status steps failed) is not sent again.
+        const fresh = items.filter((item) => !resume.statusOnly.has(recordKey(item.ref)));
+        const freshOutcomes = await batchOrSingles(fresh, {
             key: `create:${table}`,
             givenUp,
             signal: options.signal,
@@ -188,13 +209,15 @@ export async function executeRun(
         });
         const created: Array<{ item: Item; id: string }> = [];
         const outcomeOf = new Map<Item, Outcome<string>>();
-        items.forEach((item, i) => {
-            const outcome = outcomes[i] as Outcome<string>;
-            outcomeOf.set(item, outcome);
-            if (!outcome.ok) return;
-            ids.set(keyOf(item.ref), outcome.value);
+        fresh.forEach((item, i) => outcomeOf.set(item, freshOutcomes[i] as Outcome<string>));
+        for (const item of items) {
+            const known = resume.statusOnly.get(recordKey(item.ref));
+            if (known !== undefined) outcomeOf.set(item, { ok: true, value: known });
+            const outcome = outcomeOf.get(item) as Outcome<string>;
+            if (!outcome.ok) continue;
+            ids.set(recordKey(item.ref), outcome.value);
             created.push({ item, id: outcome.value });
-        });
+        }
         const statusTargets = created.flatMap(({ item, id }) => {
             const { detail, node, record } = item;
             if (!node.status || node.status.state === INITIAL_STATE) return [];
@@ -222,6 +245,7 @@ export async function executeRun(
         // Records of one table go together, at most BATCH_SIZE to a request (one to a request on a host without batches).
         const byTable = new Map<string, PreviewRecord[]>();
         for (const record of level) {
+            if (resume.done.has(recordKey(record))) continue;
             const table = (nodes.get(record.nodeId) as PlanNode).table;
             const group = byTable.get(table) ?? [];
             group.push(record);
@@ -260,8 +284,9 @@ export async function executeRun(
             pairs,
             PARALLEL_REQUESTS,
             async (pair) => {
-                const [id, otherId] = [ids.get(keyOf({ nodeId: from.id, number: pair.from })), ids.get(keyOf({ nodeId: to.id, number: pair.to }))];
+                const [id, otherId] = [ids.get(recordKey({ nodeId: from.id, number: pair.from })), ids.get(recordKey({ nodeId: to.id, number: pair.to }))];
                 if (!id || !otherId) return;
+                if (options.linked?.has(pairKey(association, pair))) return;
                 if (failures >= MAX_LINK_FAILURES) {
                     result.skipped++;
                     // One entry per relationship says why the rest was not tried; the count above has all of them.
@@ -272,6 +297,7 @@ export async function executeRun(
                 try {
                     await writer.associate({ table: from.table, id, relationship: association.relationship, otherTable: to.table, otherId });
                     result.associated++;
+                    options.linked?.add(pairKey(association, pair));
                 } catch (error) {
                     failures++;
                     result.failed++;

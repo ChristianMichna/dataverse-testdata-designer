@@ -421,6 +421,19 @@ export const de: Messages = {
         automationIncomplete: "Die Prüfung durfte nicht alles lesen, die Liste kann deshalb unvollständig sein.",
         skipPlugins: "Eigene Plug-ins für diesen Lauf überspringen",
         skipPluginsHint: "Braucht die Berechtigung „Bypass Custom Business Logic“, sonst schlägt der Lauf fehl. Workflows und Cloud-Flows laufen trotzdem.",
+        continueRun: "Lauf fortsetzen",
+        continueTitle: "Diesen Lauf fortsetzen?",
+        continueBody: (missing): [before: string, after: string] => [
+            missing === 0
+                ? "Einige Verknüpfungen fehlen noch. Gemacht wird nur, was fehlt, in "
+                : `${missing} ${plural(missing, "Datensatz ist", "Datensätze sind")} noch nicht vollständig. Angelegt wird nur, was fehlt, in `,
+            ".",
+        ],
+        continueHint:
+            "Der Lauf behält seine Lauf-ID und seine Werte. Bereits angelegte Datensätze bleiben, fehlgeschlagene Datensätze und Statusschritte werden erneut versucht, bestehende Verknüpfungen werden nicht ein zweites Mal gemacht. Ein Datensatz, dessen Antwort verloren ging (Zeitüberschreitung oder Serverfehler, bei einem Stapel bis zu 100 Datensätze), kann schon existieren: er wird neu angelegt. Danach lohnt ein Blick in den Reiter Aufräumen.",
+        continueElsewhere: (url) =>
+            `Dieser Lauf wurde in ${url ?? "einer anderen Umgebung"} gestartet. Verbinde dich mit dieser Umgebung, um ihn fortzusetzen.`,
+        continueConfirm: "Fortsetzen",
         estimateLabel: "Schätzung",
         estimateRequests: (total, reads, creates, steps, links) =>
             `Etwa ${total.toLocaleString("de-DE")} ${total === 1 ? "Anfrage" : "Anfragen"}` +
