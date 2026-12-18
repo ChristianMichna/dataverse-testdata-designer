@@ -12,6 +12,7 @@
  * running anyway, so its exact number is not worth the time. A cut total is only a lower bound and is flagged in
  * `truncated`; callers say "more than" instead of the number.
  */
+import { deriveSeed, seededRandom } from "../generate/random";
 import { setMultipliers } from "./commands";
 import type { ExistingPool, PlanEdge, PlanNode, Scenario } from "./model";
 
@@ -144,24 +145,10 @@ function build(scenario: Scenario): PlanStructure {
     return { totals, truncated, parentNumber: (edge, number, seed = 0) => graph.shapeOf(edge.from).link(edge, number, seed) };
 }
 
-/** A whole number from 0 to 2^32 - 1 that mixes its inputs well: the same inputs give the same number, near ones do not give near ones. */
-function mix(...parts: number[]): number {
-    let hash = 0x811c9dc5;
-    for (const part of parts) {
-        hash = Math.imul(hash ^ part, 0x01000193);
-        hash ^= hash >>> 15;
-        hash = Math.imul(hash, 0x2c1b3c6d);
-        hash ^= hash >>> 12;
-    }
-    return hash >>> 0;
-}
-
 /** Which record of a pool the record `number` of a card gets: in turn, or by chance that is the same for the same seed and plan. */
 function poolNumber(pool: ExistingPool, edge: PlanEdge, number: number, seed: number): number {
     if (pool.order === "turn") return ((number - 1) % pool.size) + 1;
-    let idHash = 0;
-    for (let i = 0; i < edge.id.length; i++) idHash = Math.imul(idHash ^ edge.id.charCodeAt(i), 0x01000193);
-    return (mix(seed, number, idHash >>> 0) % pool.size) + 1;
+    return Math.floor(seededRandom(deriveSeed(seed, `${edge.id}#${String(number)}`)).next() * pool.size) + 1;
 }
 
 /** The record of `target` the record `number` points to when the lookup hands the target's records out in turn. */

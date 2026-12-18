@@ -257,11 +257,11 @@ export function describeDataverseContract(name: string, createClient: () => Prom
 
             it("takes a limit: the first N matches, never more", async () => {
                 const client = await createClient();
-                const [exact] = await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "Default", 1));
-                const few = await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "Default", 5));
-                expect(few.length).toBeGreaterThanOrEqual(1);
-                expect(few.length).toBeLessThanOrEqual(5);
-                expect(few[0]).toEqual(exact);
+                // Every environment has several unmanaged solutions (at least Default and Active).
+                const two = await collection(client, existingRecordUrl("solutions", "solutionid", "ismanaged", false, 2));
+                const one = await collection(client, existingRecordUrl("solutions", "solutionid", "ismanaged", false, 1));
+                expect(two).toHaveLength(2);
+                expect(one).toHaveLength(1);
             });
 
             it("takes a quote and other special characters in the value as text", async () => {

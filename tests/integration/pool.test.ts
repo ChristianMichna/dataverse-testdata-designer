@@ -80,15 +80,23 @@ describe("a pool of existing records", () => {
         expect(bound).toEqual([1, 2, 3, 1].map((n) => `/contacts(${id(n)})`));
     });
 
+    /** The contact each created request points to, in creation order. */
+    const boundContacts = (writer: ReturnType<typeof createFakeDataverseWriter>) =>
+        writer.requests.filter((r) => r.table === "new_anfrage").map((r) => String(Object.values(r.values).find((v) => String(v).startsWith("/contacts("))));
+
     it("uses the records found again in turn when fewer exist than asked for", async () => {
         const writer = createFakeDataverseWriter(environment);
-        const s = requests(10, "turn", 6);
-        const result = await executeRun(s, tables, singlesOnly(writer), { seed: 7, now, client: world() });
+        const result = await executeRun(requests(10, "turn", 6), tables, singlesOnly(writer), { seed: 7, now, client: world() });
         expect(result.failed).toBe(0);
-        const bound = writer.requests
-            .filter((r) => r.table === "new_anfrage")
-            .map((r) => String(Object.values(r.values).find((v) => String(v).startsWith("/contacts("))));
-        expect(new Set(bound).size).toBe(4);
+        expect(boundContacts(writer)).toEqual([1, 2, 3, 4, 1, 2].map((n) => `/contacts(${id(n)})`));
+    });
+
+    it("binds by chance what the preview showed for the same seed", async () => {
+        const writer = createFakeDataverseWriter(environment);
+        const s = requests(4, "random", 8);
+        const result = await executeRun(s, tables, singlesOnly(writer), { seed: 5, now, client: world() });
+        expect(result.failed).toBe(0);
+        expect(boundContacts(writer)).toEqual(numbers(s, 5).map((n) => `/contacts(${id(n ?? 0)})`));
     });
 
     it("fails before creating anything when no record matches", async () => {
