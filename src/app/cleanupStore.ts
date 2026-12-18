@@ -49,6 +49,8 @@ export function createCleanupStore(writer: DataverseWriter, run: RunStore, now: 
             const gone = goneOf(get().deleting, runId);
             const remaining = createdRecordsOf(ran.scenario, records, failures).filter((r) => !gone.includes(r.id));
             if (remaining.length === 0) return;
+            // The records a run would build on are going away (and a continuation would add records the list above does not know).
+            run.getState().recordsDeleted();
             controller = new AbortController();
             set({ deleting: { status: "running", runId, total: remaining.length, deleted: 0, failed: 0, gone } });
             try {
