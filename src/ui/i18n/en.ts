@@ -487,6 +487,24 @@ export const en = {
         recentLabel: "Created last",
         skipped: "skipped because a linked record is missing.",
         statusNotSet: (reason: string) => `created, but status not set: ${reason}`,
+        hints: {
+            privilege:
+                "The user running this lacks a privilege on this table (create, or append and assign for a lookup). Ask an administrator for a role that has it, or run as a user who does.",
+            duplicate:
+                "A duplicate rule or an alternate key refused the record. Change the values it looks at (a pattern with {n} makes each one different) or switch the rule off in the test environment.",
+            "missing-record":
+                "A record this one points to does not exist. Check the card for the existing record, and that nothing deleted a parent record during the run.",
+            required: "A column that must have a value is empty. Fill it on the card, then run again.",
+            plugin: "Custom logic on this table (a plug-in or business rule) refused the record. Read its message, adjust the values, or skip custom plug-ins in the confirmation.",
+            value: "A value does not fit its column (length, range, option or format). Check the fields of this card; the edge cases switch in the plan bar may be on.",
+            status: "The target status cannot be reached from the first status. Pick another status on the card, or check the state transitions of the table.",
+            throttle:
+                "Dataverse slowed the run down because it sent too many requests. The tool tries again by itself; if records still failed, run again later.",
+            unavailable: "The service did not answer, so the record may exist anyway. Look at the Cleanup tab before running again.",
+            stopped: "The run was aborted before this record was sent. Nothing was created for it.",
+        },
+        showCard: "Show card",
+        showCardFor: (record: string) => `Show the card of ${record}`,
     },
     runLog: {
         empty: "No run yet. After the first run you find here what it created.",

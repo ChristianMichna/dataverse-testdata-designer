@@ -3,6 +3,7 @@ import type { RunStore } from "../../app/runStore";
 import type { CreatedEvent, FailureEvent, RunEvent } from "../../core/run";
 import type { Messages } from "../i18n";
 import { useMessages } from "../i18n/useMessages";
+import { failureHint } from "../failureHint";
 import { Icon } from "./Icon";
 
 interface RunPanelProps {
@@ -11,6 +12,8 @@ interface RunPanelProps {
     labels: Record<string, string>;
     /** Opens the cleanup tab, where the finished run's records can be removed. */
     onOpenCleanup: () => void;
+    /** Selects a card on the canvas, so the failed record's card can be fixed. */
+    onSelect: (nodeId: string) => void;
 }
 
 const recordName = (event: RunEvent, labels: Record<string, string>) => `${labels[event.nodeId] ?? event.nodeId} ${String(event.number)}`;
@@ -30,7 +33,7 @@ function failureText(event: FailureEvent, m: Messages["run"], labels: Record<str
 }
 
 /** The run tab: progress of the current run, every failed or skipped record and the records created last. */
-export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
+export function RunPanel({ run, labels, onOpenCleanup, onSelect }: RunPanelProps) {
     const messages = useMessages();
     const m = messages.run;
     const state = useStore(run);
@@ -75,12 +78,32 @@ export function RunPanel({ run, labels, onOpenCleanup }: RunPanelProps) {
                 )}
                 {state.failures.length > 0 && (
                     <ul className="problems" aria-label={m.failuresLabel}>
-                        {state.failures.map((event, index) => (
-                            <li key={`${event.nodeId}#${String(event.number)}#${String(index)}`} className="problem static">
-                                <Icon name="alert" size={14} />
-                                <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event, m, labels)}
-                            </li>
-                        ))}
+                        {state.failures.map((event, index) => {
+                            // A failed link is not about a column of the card, so the hints for values and columns do not fit it.
+                            const hint = event.outcome === "failed" && !event.link ? failureHint(event.message, m) : null;
+                            return (
+                                <li key={`${event.nodeId}#${String(event.number)}#${String(index)}`} className="problem static">
+                                    <Icon name="alert" size={14} />
+                                    <span className="problem-body">
+                                        <span>
+                                            <span className="problem-card">{recordName(event, labels)}:</span> {failureText(event, m, labels)}
+                                        </span>
+                                        {hint && <span className="problem-hint">{hint}</span>}
+                                    </span>
+                                    {/* A card that was deleted since the run has nothing to show. */}
+                                    {labels[event.nodeId] && (
+                                        <button
+                                            type="button"
+                                            className="btn"
+                                            aria-label={m.showCardFor(recordName(event, labels))}
+                                            onClick={() => onSelect(event.nodeId)}
+                                        >
+                                            {m.showCard}
+                                        </button>
+                                    )}
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
                 <ul className="run-log" aria-label={m.recentLabel}>
