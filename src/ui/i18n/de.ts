@@ -440,6 +440,23 @@ export const de: Messages = {
         recentLabel: "Zuletzt angelegt",
         skipped: "übersprungen, weil ein verknüpfter Datensatz fehlt.",
         statusNotSet: (reason) => `angelegt, aber Status nicht gesetzt: ${reason}`,
+        hints: {
+            privilege:
+                "Dem ausführenden Benutzer fehlt ein Recht auf diese Tabelle (Erstellen, bei Verweisen auch Anfügen und Zuweisen). Bitte einen Administrator um eine Rolle mit dem Recht, oder führe den Lauf als passender Benutzer aus.",
+            duplicate:
+                "Eine Duplikatregel oder ein alternativer Schlüssel hat den Datensatz abgelehnt. Ändere die Werte, die sie prüfen (ein Muster mit {n} macht jeden anders), oder schalte die Regel in der Testumgebung aus.",
+            "missing-record":
+                "Ein Datensatz, auf den dieser zeigt, existiert nicht. Prüfe die Karte für den vorhandenen Datensatz und ob während des Laufs ein übergeordneter Datensatz gelöscht wurde.",
+            required: "Eine Spalte, die einen Wert braucht, ist leer. Fülle sie auf der Karte und starte den Lauf neu.",
+            plugin: "Eigene Logik auf dieser Tabelle (ein Plug-in oder eine Geschäftsregel) hat den Datensatz abgelehnt. Lies ihre Meldung, passe die Werte an oder überspringe eigene Plug-ins in der Bestätigung.",
+            value: "Ein Wert passt nicht in seine Spalte (Länge, Bereich, Option oder Format). Prüfe die Felder dieser Karte; vielleicht ist der Schalter für Grenzfälle in der Planleiste an.",
+            status: "Der Zielstatus ist vom ersten Status aus nicht erreichbar. Wähle einen anderen Status auf der Karte oder prüfe die Statusübergänge der Tabelle.",
+            throttle:
+                "Dataverse hat den Lauf gebremst, weil zu viele Anfragen kamen. Das Tool versucht es von selbst erneut; sind Datensätze trotzdem fehlgeschlagen, starte später neu.",
+            unavailable: "Der Dienst hat nicht geantwortet, der Datensatz kann also trotzdem existieren. Schau in den Reiter Aufräumen, bevor du neu startest.",
+            stopped: "Der Lauf wurde abgebrochen, bevor dieser Datensatz gesendet wurde. Für ihn wurde nichts angelegt.",
+        },
+        showCard: "Karte zeigen",
     },
     runLog: {
         empty: "Noch kein Lauf. Nach dem ersten Lauf findest du hier, was er angelegt hat.",

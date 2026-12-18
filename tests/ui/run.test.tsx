@@ -252,6 +252,33 @@ describe("run", () => {
         expect(within(failures).getByRole("listitem").textContent).toContain("Der Datensatz ist gesperrt.");
     });
 
+    it("says what probably happened and what to do for a failure it knows, and shows the card of the record", async () => {
+        const { user, writer, add, startButton, addContacts } = await setup();
+        writer.failNext("contact", "Principal user (Id=1b0c, type=8), is missing prvCreateContact privilege (Id=2f3a)");
+        await addContacts();
+        await add("Firma");
+        // The company card is the one in the inspector; the failed record belongs to the contact card.
+        const inspector = await editCard(user, "Firma");
+        expect(within(inspector).queryByText("contact")).toBeNull();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+
+        const failures = await screen.findByRole("list", { name: "Fehler" });
+        expect(within(failures).getByText(/lacks|fehlt ein Recht/)).toBeTruthy();
+        await user.click(within(failures).getByRole("button", { name: "Karte zeigen" }));
+        expect(await within(await screen.findByRole("complementary", { name: "Inspector" })).findByText("contact")).toBeTruthy();
+    });
+
+    it("shows a failure it does not know as it is, without a hint", async () => {
+        const { user, writer, startButton, addContacts } = await setup();
+        writer.failNext("contact", "Der Datensatz ist gesperrt.");
+        await addContacts();
+        await user.click(startButton());
+        await user.click(screen.getByRole("button", { name: "Anlegen" }));
+        const failures = await screen.findByRole("list", { name: "Fehler" });
+        expect(within(failures).getByRole("listitem").textContent).toBe("Kontakt 1: Der Datensatz ist gesperrt.Karte zeigen");
+    });
+
     it("aborts a running run: the requests in flight finish, no new ones start", async () => {
         const { user, writer, startButton, addContacts } = await setup();
         // 1000 records go in ten requests, four at a time: the four in flight finish, the other six never start.

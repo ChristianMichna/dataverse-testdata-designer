@@ -5,6 +5,7 @@ import type { Clipboard } from "../../core/ports";
 import { recordLink, type RunLogEntry } from "../../core/run";
 import { cardLabels } from "../cardLabels";
 import { useMessages } from "../i18n/useMessages";
+import { failureHint } from "../failureHint";
 import { Icon } from "./Icon";
 
 interface RunLogPanelProps {
@@ -115,15 +116,21 @@ function RunLogBody({
             )}
             {failures.length > 0 && (
                 <ul className="problems" role="list" aria-label={messages.run.failuresLabel}>
-                    {failures.map(({ key, text, failure }) => (
-                        <li key={key} className="problem static">
-                            <Icon name="alert" size={14} />
-                            <span>
-                                <span className="problem-card">{text}</span>
-                                {failure.id ? messages.run.statusNotSet(failure.message) : failure.message}
-                            </span>
-                        </li>
-                    ))}
+                    {failures.map(({ key, text, failure }) => {
+                        const hint = failureHint(failure.message, messages.run);
+                        return (
+                            <li key={key} className="problem static">
+                                <Icon name="alert" size={14} />
+                                <span className="problem-body">
+                                    <span>
+                                        <span className="problem-card">{text}</span>
+                                        {failure.id ? messages.run.statusNotSet(failure.message) : failure.message}
+                                    </span>
+                                    {hint && <span className="problem-hint">{hint}</span>}
+                                </span>
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
             {entry.cards

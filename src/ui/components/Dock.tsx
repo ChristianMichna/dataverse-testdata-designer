@@ -219,7 +219,9 @@ export function Dock({ store, plan, run, cleanup, environment, log, library, cli
                         />
                     )}
                     {tab === "preview" && <PreviewPanel plan={plan} labels={labels} />}
-                    {tab === "run" && <RunPanel run={run} labels={labels} onOpenCleanup={() => onTab("cleanup")} />}
+                    {tab === "run" && (
+                        <RunPanel run={run} labels={labels} onOpenCleanup={() => onTab("cleanup")} onSelect={(nodeId) => plan.getState().select(nodeId)} />
+                    )}
                     {tab === "runlog" && <RunLogPanel log={log} clipboard={clipboard} tableName={tableName} />}
                     {tab === "library" && <LibraryPanel library={library} plan={plan} />}
                     {tab === "cleanup" && (
