@@ -32,6 +32,7 @@ export {
     setLocale,
     setMultipliers,
     setScale,
+    setEdgeCases,
     setStatus,
 } from "./commands";
 export {

@@ -188,6 +188,9 @@ export const en = {
         dataLocaleLabel: "Language of the generated values",
         dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
         scaleLabel: "Factor for the number of records",
+        edgeCases: "Edge cases",
+        edgeCasesTitle:
+            "Fill every column that takes a value with its limits: longest text, special characters, smallest and largest number, empty. A value you set stays as it is.",
         save: "Save",
         unsaved: "Unsaved changes",
         warning: "Warning",

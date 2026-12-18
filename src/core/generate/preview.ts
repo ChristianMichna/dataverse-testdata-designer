@@ -20,6 +20,7 @@ import {
     type Scenario,
 } from "../plan";
 import { attachmentValues } from "./attachment";
+import { edgeValue } from "./edgeValues";
 import { settingValue } from "./setting";
 import { createFaker, generateValue, type GeneratedValue } from "./values";
 import { deriveSeed, integerIn, seededRandom } from "./random";
@@ -59,8 +60,9 @@ export interface PreviewOptions {
 }
 
 /** Columns that get a value: the card's settings, required columns and the prefix column, in metadata order. */
-function columnsToFill(node: PlanNode, detail: TableDetail, prefix: string | null) {
-    return detail.columns.filter((c) => editableKind(c) && (c.logicalName in node.fields || isRequired(c) || c.logicalName === prefix));
+function columnsToFill(node: PlanNode, detail: TableDetail, prefix: string | null, edgeCases: boolean) {
+    // With edge cases every column that takes a value is tried, because the empty and the extreme values are the point.
+    return detail.columns.filter((c) => editableKind(c) && (edgeCases || c.logicalName in node.fields || isRequired(c) || c.logicalName === prefix));
 }
 
 function cardRecords(
@@ -78,7 +80,8 @@ function cardRecords(
     const locale = scenario.locale ?? DEFAULT_LOCALE;
     const faker = createFaker(random, locale);
     const prefix = prefixColumn(detail);
-    const columns = columnsToFill(node, detail, prefix);
+    const edgeCases = scenario.edgeCases === true;
+    const columns = columnsToFill(node, detail, prefix, edgeCases);
     const edges = scenario.edges.filter((e) => e.from === node.id);
 
     return Array.from({ length: Math.min(total, options.maxPerCard ?? total) }, (_, index): PreviewRecord => {
@@ -97,10 +100,14 @@ function cardRecords(
             const name = column.logicalName;
             const setting = node.fields[name];
             const room = name === prefix ? PREFIX_LENGTH : 0;
-            const value =
-                setting && setting.kind !== "generated" && fitsColumn(column, setting)
-                    ? settingValue(column, setting, { random, faker, now: options.now, locale, number, room, reference })
-                    : generateValue(column, random, faker, options.now, room, locale);
+            const chosen = setting && setting.kind !== "generated" && fitsColumn(column, setting);
+            // A column the user set stays as set; the others take the edge value when the plan asks for it.
+            const edge = chosen || !edgeCases ? null : edgeValue(column, number, room, isRequired(column) || name === prefix);
+            const value = chosen
+                ? settingValue(column, setting, { random, faker, now: options.now, locale, number, room, reference })
+                : edge === null
+                  ? generateValue(column, random, faker, options.now, room, locale)
+                  : edge;
             if (value === undefined) continue;
             values[name] = name === prefix ? runPrefix(runId) + String(value) : value;
         }

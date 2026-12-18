@@ -685,6 +685,26 @@
         }
     }
 
+    /* Edge-case values on or off: a toggle in the row, pressed state shown by the tint, never by colour alone (aria-pressed and the border). */
+    .planbar-edge {
+        flex: none;
+        min-height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+
+        &[aria-pressed="true"] {
+            border-color: var(--accent);
+            background: var(--accent-tint);
+            color: var(--accent-text);
+            font-weight: 600;
+        }
+    }
+
     /* The numbers are the point of this row: they never shrink or get cut off; the name gives way instead. */
     .planbar-size {
         flex: none;
