@@ -504,6 +504,7 @@ export const en = {
             stopped: "The run was aborted before this record was sent. Nothing was created for it.",
         },
         showCard: "Show card",
+        showCardFor: (record: string) => `Show the card of ${record}`,
     },
     runLog: {
         empty: "No run yet. After the first run you find here what it created.",

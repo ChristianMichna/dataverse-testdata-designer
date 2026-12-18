@@ -79,7 +79,8 @@ export function RunPanel({ run, labels, onOpenCleanup, onSelect }: RunPanelProps
                 {state.failures.length > 0 && (
                     <ul className="problems" aria-label={m.failuresLabel}>
                         {state.failures.map((event, index) => {
-                            const hint = event.outcome === "failed" ? failureHint(event.message, m) : null;
+                            // A failed link is not about a column of the card, so the hints for values and columns do not fit it.
+                            const hint = event.outcome === "failed" && !event.link ? failureHint(event.message, m) : null;
                             return (
                                 <li key={`${event.nodeId}#${String(event.number)}#${String(index)}`} className="problem static">
                                     <Icon name="alert" size={14} />
@@ -91,7 +92,12 @@ export function RunPanel({ run, labels, onOpenCleanup, onSelect }: RunPanelProps
                                     </span>
                                     {/* A card that was deleted since the run has nothing to show. */}
                                     {labels[event.nodeId] && (
-                                        <button type="button" className="btn" onClick={() => onSelect(event.nodeId)}>
+                                        <button
+                                            type="button"
+                                            className="btn"
+                                            aria-label={m.showCardFor(recordName(event, labels))}
+                                            onClick={() => onSelect(event.nodeId)}
+                                        >
                                             {m.showCard}
                                         </button>
                                     )}

@@ -481,6 +481,7 @@ export const de: Messages = {
             stopped: "Der Lauf wurde abgebrochen, bevor dieser Datensatz gesendet wurde. Für ihn wurde nichts angelegt.",
         },
         showCard: "Karte zeigen",
+        showCardFor: (record) => `Karte von ${record} zeigen`,
     },
     runLog: {
         empty: "Noch kein Lauf. Nach dem ersten Lauf findest du hier, was er angelegt hat.",

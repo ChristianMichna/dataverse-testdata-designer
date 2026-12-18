@@ -264,8 +264,8 @@ describe("run", () => {
         await user.click(screen.getByRole("button", { name: "Anlegen" }));
 
         const failures = await screen.findByRole("list", { name: "Fehler" });
-        expect(within(failures).getByText(/lacks|fehlt ein Recht/)).toBeTruthy();
-        await user.click(within(failures).getByRole("button", { name: "Karte zeigen" }));
+        expect(within(failures).getByText(/fehlt ein Recht/)).toBeTruthy();
+        await user.click(within(failures).getByRole("button", { name: "Karte von Kontakt 1 zeigen" }));
         expect(await within(await screen.findByRole("complementary", { name: "Inspector" })).findByText("contact")).toBeTruthy();
     });
 

@@ -28,6 +28,9 @@ describe("the class of a failed record", () => {
         ["Request failed with HTTP 429", "throttle"],
         ["HTTP 503 Service Unavailable", "unavailable"],
         ["connect ETIMEDOUT 20.50.1.1:443", "unavailable"],
+        ["Unexpected exception from plug-in (Execute): Contoso.Orders: duplicate order number", "plugin"],
+        ["Unexpected exception from plug-in (Execute): Contoso.Orders: the user lacks privilege to approve", "plugin"],
+        ["Unexpected exception from plug-in (Execute): Contoso.Orders: timed out calling the external service", "plugin"],
         [NOT_SENT, "stopped"],
     ])("%s -> %s", (message, kind) => {
         expect(failureKind(message)).toBe(kind);
@@ -36,5 +39,7 @@ describe("the class of a failed record", () => {
     it("has no class for a text it does not know, and for an empty one", () => {
         expect(failureKind("Something nobody has seen before happened")).toBeNull();
         expect(failureKind("")).toBeNull();
+        // A host's generic wording for an HTTP answer says nothing about the record's status.
+        expect(failureKind("Request failed with status code 400")).toBeNull();
     });
 });
