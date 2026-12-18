@@ -206,7 +206,10 @@ describe("run log tab", () => {
         const [entry] = entries() as [HTMLElement];
         expect(entry.textContent).toContain("1 angelegt");
         expect(entry.textContent).toContain("1 fehlgeschlagen");
-        expect(within(within(entry).getByRole("list", { name: "Fehler" })).getByRole("listitem").textContent).toBe("Kontakt 1: Ein Plug-in hat abgelehnt.");
+        // A plug-in is a class the tool knows, so the failure comes with what to do.
+        expect(within(within(entry).getByRole("list", { name: "Fehler" })).getByRole("listitem").textContent).toBe(
+            "Kontakt 1: Ein Plug-in hat abgelehnt.Eigene Logik auf dieser Tabelle (ein Plug-in oder eine Geschäftsregel) hat den Datensatz abgelehnt. Lies ihre Meldung, passe die Werte an oder überspringe eigene Plug-ins in der Bestätigung.",
+        );
     });
 
     it("tells when the runs could not be saved", async () => {
