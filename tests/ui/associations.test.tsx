@@ -64,6 +64,30 @@ describe("many-to-many links in the inspector", () => {
         expect(await exported()).toBeUndefined();
     });
 
+    it("explains the dotted line of a link on the canvas in the legend", async () => {
+        const node = (id: string, table: string, y: number) => ({ id, table, alias: null, count: 1, position: { x: y, y: 0 }, fields: {}, status: null });
+        const collection = JSON.stringify({
+            format: "tdg-collection",
+            version: 1,
+            name: "Links",
+            scenarios: [
+                {
+                    id: "s1",
+                    name: "Szenario 1",
+                    nodes: [node("n2", "new_anfrage", 0), node("n3", "product", 400)],
+                    edges: [],
+                    associations: [{ id: "a1", from: "n2", to: "n3", relationship: "new_anfrage_product", mode: "all" }],
+                },
+            ],
+        });
+        const { user } = await setup(collection);
+        await user.click(screen.getByRole("button", { name: "Importieren" }));
+        await screen.findByRole("group", { name: "Karte Anfrage" });
+        const legend = screen.getByText("Verweislinien").closest("div") as HTMLElement;
+        expect(legend.textContent).toContain("Mehrfach-Verknüpfung");
+        expect(legend.textContent).not.toContain("Verteilt");
+    });
+
     it("reports a refused link in the run tab as a link that failed, not as a status that was not set", async () => {
         const node = (id: string, table: string, y: number) => ({ id, table, alias: null, count: 1, position: { x: 0, y }, fields: {}, status: null });
         const collection = JSON.stringify({

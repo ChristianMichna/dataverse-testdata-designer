@@ -459,6 +459,11 @@
             stroke-dasharray: var(--link-dash);
         }
 
+        & .react-flow__edge.edge-association .react-flow__edge-path {
+            stroke-dasharray: 2 6;
+            stroke-linecap: round;
+        }
+
         & .react-flow__edge:hover {
             --xy-edge-stroke: var(--accent);
             --xy-edge-stroke-width: 3;
@@ -517,6 +522,12 @@
         & .legend-spread {
             stroke: var(--muted);
             stroke-dasharray: var(--link-dash);
+        }
+
+        & .legend-association {
+            stroke: var(--muted);
+            stroke-dasharray: 2 6;
+            stroke-linecap: round;
         }
     }
 
