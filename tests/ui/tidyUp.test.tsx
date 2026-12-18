@@ -117,6 +117,19 @@ describe("tidy up", () => {
         await user.keyboard("{Control>}{Shift>}l{/Shift}{/Control}");
         expect(await positions()).not.toEqual(before);
     });
+
+    it("does nothing behind an open menu and leaves the menu open", async () => {
+        const { user, positions } = await linkedPlan();
+        const before = await positions();
+        fireEvent.contextMenu(screen.getByRole("group", { name: "Karte Kontakt" }));
+        await screen.findByRole("menu", { name: "Befehle der Fläche" });
+        // Whether the focus is in the menu or somewhere else on the page.
+        await user.keyboard("{Control>}{Shift>}l{/Shift}{/Control}");
+        fireEvent.keyDown(document.body, { key: "L", ctrlKey: true, shiftKey: true });
+        expect(screen.getByRole("menu", { name: "Befehle der Fläche" })).toBeTruthy();
+        await user.keyboard("{Escape}");
+        expect(await positions()).toEqual(before);
+    });
 });
 
 describe("canvas menu", () => {

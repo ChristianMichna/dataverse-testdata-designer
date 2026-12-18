@@ -125,6 +125,36 @@ DATAVERSE_URL=https://yourorg.crm4.dynamics.com npm run test:contract:live
 
 To load the tool into the ToolBox desktop app, run `npm run build` and add the project folder as a local tool.
 
+### Live check without a desktop (cloud container)
+
+`scripts/cloud-pptb/` runs the real Power Platform ToolBox on Linux, in a headless cloud session, so a live check needs
+no desktop and no one's PC. It builds the open-source ToolBox from source at a pinned commit (release downloads are
+blocked there), starts it under Xvfb, drives it over the Chrome DevTools Protocol, loads this tool as a local tool and
+talks to the ToolBox MCP server like an AI assistant would. Needs Node, pnpm, `xvfb-run` and access to GitHub and npm.
+
+```bash
+node scripts/cloud-pptb/cloud-pptb.mjs setup          # once per container: fetch + build ToolBox and this tool
+export PPTB_CONNECTION_URL=https://yourorg.crm4.dynamics.com
+node scripts/cloud-pptb/cloud-pptb.mjs start          # start ToolBox, add the connection
+node scripts/cloud-pptb/cloud-pptb.mjs signin start   # prints the URL and a device code: the owner enters it once
+node scripts/cloud-pptb/cloud-pptb.mjs signin wait
+node scripts/cloud-pptb/cloud-pptb.mjs load           # Local Development load + MCP server
+node scripts/cloud-pptb/cloud-pptb.mjs mcp dataverse-testdata-designer '{"action":"describe","tables":["account"],"__pptb":{"connectionNames":["Cloud test env"]}}'
+node scripts/cloud-pptb/cloud-pptb.mjs stop
+```
+
+The ToolBox only offers a browser sign-in with a `localhost` redirect, which a cloud container cannot receive. A small
+patch (`device-code.patch`, applied by `setup`) makes it use the device-code flow when `PPTB_DEVICE_CODE` is set; the
+owner opens the printed URL and enters the code once. While it runs, the ToolBox keeps the sign-in in memory and a
+short-lived (about an hour) access token in its own connection store under `PPTB_CLOUD_DIR/user-data` (default
+`/tmp/pptb-cloud`, owner-only). No refresh token is written. `stop` deletes that folder, and so does `start` when it
+finds one left behind, so after a `stop` the owner enters a new code.
+
+Verified end to end on 2026-12-17 against a real environment: device-code sign-in, loading this tool, and the MCP
+actions `describe` and `check`. `start`, `shot` and `stop` (including removal of the user data) were run on their own.
+Not verified: `setup` as one run on a fresh container (its steps were run by hand), and a windowed `run`, which needs
+the confirmation click in the tool window.
+
 Contributors using Claude Code: see `CLAUDE.md`. Restore the third-party agent skills with `npm run skills:install`.
 
 ## License

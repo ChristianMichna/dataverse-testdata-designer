@@ -61,6 +61,20 @@ describe("derive a plan from a record", () => {
         expect(await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Karte Anfrage" })).toBeTruthy();
     });
 
+    // A modal dialog is drawn in the top layer, above everything else on the page: a list drawn outside it opens behind it, unseen.
+    it("opens a dropdown list inside the dialog, so it is not hidden behind it, and Escape closes only the list", async () => {
+        const { user, dialog } = await openDialog();
+        const table = within(dialog).getByRole("combobox", { name: "Tabelle" });
+        await user.click(table);
+        const list = screen.getByRole("listbox", { name: "Tabelle" });
+        expect(dialog.contains(list)).toBe(true);
+
+        await user.keyboard("{Escape}");
+        expect(screen.queryByRole("listbox")).toBeNull();
+        expect(dialog.hasAttribute("open")).toBe(true);
+        expect(document.activeElement).toBe(table);
+    });
+
     it("says a typed value does not fit the column and does not read until it does", async () => {
         const { user, dialog } = await openDialog();
         await pick(user, within(dialog).getByRole("combobox", { name: "Datensatz finden über" }), "Wahrscheinlichkeit (new_wahrscheinlichkeit)");

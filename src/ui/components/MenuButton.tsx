@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { overlayHost } from "../overlayHost";
 import { MenuList, type MenuAnchor, type MenuItem } from "./MenuList";
 
 interface MenuButtonProps {
@@ -33,7 +34,7 @@ export function MenuButton({ label, items, children, className = "", title, alig
 
     const show = (focusOn: "first" | "last") => {
         if (!button.current) return;
-        setOpened({ anchor: { kind: "button", element: button.current, align }, host: button.current.closest(".app") ?? document.body, focusOn });
+        setOpened({ anchor: { kind: "button", element: button.current, align }, host: overlayHost(button.current), focusOn });
     };
     const close = (restoreFocus: boolean) => {
         setOpened(null);

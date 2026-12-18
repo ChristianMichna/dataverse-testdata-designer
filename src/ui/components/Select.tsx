@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { overlayHost } from "../overlayHost";
 import { Icon } from "./Icon";
 
 interface SelectOption {
@@ -35,7 +36,7 @@ interface Placement {
 /**
  * The tool's own dropdown (a "select-only combobox"): the browser's native menu ignores the theme and opens
  * in system colours, so the list is drawn here. The button keeps the focus while the list is open and points
- * at the active option; the list is placed in the themed app (not the bare page) and positioned from the
+ * at the active option; the list is placed in the themed app (not the bare page; in the dialog under an open modal one) and positioned from the
  * button, so canvas zoom and clipping areas do not distort or cut it.
  */
 export function Select({ label, value, options, onChange, className = "" }: SelectProps) {
@@ -48,7 +49,7 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const [placement, setPlacement] = useState<Placement | null>(null);
-    /** Where the list is drawn: inside the themed app, found when it opens. */
+    /** Where the list is drawn (see `overlayHost`), found when it opens. */
     const [host, setHost] = useState<Element | null>(null);
     const selectedIndex = Math.max(
         0,
@@ -60,7 +61,7 @@ export function Select({ label, value, options, onChange, className = "" }: Sele
 
     const show = (index: number) => {
         setActive(index);
-        setHost(button.current?.closest(".app") ?? document.body);
+        setHost(overlayHost(button.current));
         setOpen(true);
     };
     const close = () => {

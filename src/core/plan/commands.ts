@@ -31,8 +31,18 @@ function nextId(prefix: string, taken: readonly { id: string }[]): string {
     return `${prefix}${Math.max(0, ...numbers) + 1}`;
 }
 
-export function addNode(scenario: Scenario, table: string, position: Position): { scenario: Scenario; node: PlanNode } {
-    const node: PlanNode = { id: nextId("n", scenario.nodes), table, alias: null, count: 1, position, fields: {}, status: null };
+/** Adds a card; `byHand` says the user chose the position (a drop at a spot), as opposed to the automatic placement. */
+export function addNode(scenario: Scenario, table: string, position: Position, byHand = false): { scenario: Scenario; node: PlanNode } {
+    const node: PlanNode = {
+        id: nextId("n", scenario.nodes),
+        table,
+        alias: null,
+        count: 1,
+        position,
+        fields: {},
+        status: null,
+        ...(byHand ? { placedByHand: true as const } : {}),
+    };
     return { scenario: { ...scenario, nodes: [...scenario.nodes, node] }, node };
 }
 
@@ -431,6 +441,8 @@ export function pasteCards(scenario: Scenario, clip: CardClip, offset: Position)
         id: copies[i]?.to ?? n.id,
         fields: { ...n.fields },
         position: { x: n.position.x + offset.x, y: n.position.y + offset.y },
+        // A copy lands where the user pastes it (at the mouse or beside the original), so it is placed by hand.
+        placedByHand: true as const,
     }));
     const edges: PlanEdge[] = [...scenario.edges];
     // Every edge the copies would have, also those that are dropped: a copy that loses its "for each" lookup lets the next one take over.

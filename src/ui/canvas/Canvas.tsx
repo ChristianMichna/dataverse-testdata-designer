@@ -5,6 +5,7 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import { multipliersOf, type PlanEdge, type Position } from "../../core/plan";
 import { cardLabels } from "../cardLabels";
+import { overlayHost } from "../overlayHost";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
 import { Icon } from "../components/Icon";
 import { MenuList, type MenuItem } from "../components/MenuList";
@@ -87,8 +88,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
     const openMenu = useCallback(
         (at: { x: number; y: number }, returnTo: HTMLElement | null) => {
             // The menu is drawn inside the themed app (the page has no theme), like the menu button's.
-            if (store.getState().scenario.nodes.length > 0)
-                setMenu({ anchor: { kind: "point", ...at }, host: returnTo?.closest(".app") ?? document.body, returnTo });
+            if (store.getState().scenario.nodes.length > 0) setMenu({ anchor: { kind: "point", ...at }, host: overlayHost(returnTo), returnTo });
         },
         [store],
     );

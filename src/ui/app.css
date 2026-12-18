@@ -2324,6 +2324,14 @@
         align-items: flex-start;
         font-weight: 400;
 
+        /* The dialog sits inside the top bar and would inherit its single line; the warning has to wrap. */
+        white-space: normal;
+        overflow-wrap: anywhere;
+
+        & > div {
+            min-width: 0;
+        }
+
         & p {
             margin: 0;
             font-weight: 600;

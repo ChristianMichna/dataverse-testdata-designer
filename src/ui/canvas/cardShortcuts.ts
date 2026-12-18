@@ -1,12 +1,17 @@
 import { useEffect } from "react";
 import type { PlanStore } from "../../app/planStore";
 import type { Position } from "../../core/plan";
-import { dialogOpen } from "../dialogOpen";
+import { dialogOpen, menuOpen } from "../dialogOpen";
 
 /** True where the keys belong to the user's typing, not to the cards: fields and menus. */
 function isTyping(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
-    return target.closest('input, textarea, select, [contenteditable=true], [contenteditable=""], [role=combobox], [role=listbox]') !== null;
+    return target.closest('input, textarea, select, [contenteditable=true], [contenteditable=""], [role=combobox], [role=listbox], [role=menu]') !== null;
+}
+
+/** True where the keys are not for the plan: typing, a dialog, or any open menu (even when the focus is elsewhere, the menu would stay open behind the change). */
+function keysElsewhere(target: EventTarget | null): boolean {
+    return isTyping(target) || dialogOpen() || menuOpen();
 }
 
 /**
@@ -17,7 +22,7 @@ function isTyping(target: EventTarget | null): boolean {
 export function useCardShortcuts(store: PlanStore, mousePosition: () => Position | null) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || isTyping(e.target) || dialogOpen()) return;
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || keysElsewhere(e.target)) return;
             const state = store.getState();
             switch (e.key.toLowerCase()) {
                 case "c":
@@ -54,7 +59,7 @@ export function useCardShortcuts(store: PlanStore, mousePosition: () => Position
 export function useTidyShortcut(tidy: () => void) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "l" || isTyping(e.target) || dialogOpen()) return;
+            if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "l" || keysElsewhere(e.target)) return;
             e.preventDefault();
             tidy();
         };
@@ -91,7 +96,7 @@ export function useCanvasMenuKey(open: (at: { x: number; y: number }, returnTo: 
 export function useUndoShortcuts(store: PlanStore) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target) || dialogOpen()) return;
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || keysElsewhere(e.target)) return;
             const key = e.key.toLowerCase();
             const redo = (key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey && !e.metaKey);
             const undo = key === "z" && !e.shiftKey;
@@ -121,7 +126,7 @@ export function useDeleteShortcut(store: PlanStore) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
             if ((e.key !== "Delete" && e.key !== "Backspace") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-            if (isTyping(e.target) || (e.target instanceof HTMLElement && e.target.closest(".nokey")) || !onCanvasOrPage(e.target) || dialogOpen()) return;
+            if (keysElsewhere(e.target) || (e.target instanceof HTMLElement && e.target.closest(".nokey")) || !onCanvasOrPage(e.target)) return;
             const { selection } = store.getState();
             if (selection.length > 0) store.getState().removeNodes(selection);
         };

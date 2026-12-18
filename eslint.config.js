@@ -68,4 +68,10 @@ export default defineConfig(
         languageOptions: { globals: { ...globals.node } },
         rules: { "@typescript-eslint/no-non-null-assertion": "off" },
     },
+    {
+        // The cloud PPTB driver talks to Electron and Playwright dependencies that live outside this repository, so it has no types to check.
+        files: ["scripts/cloud-pptb/**"],
+        extends: [tseslint.configs.disableTypeChecked],
+        rules: { "@typescript-eslint/ban-ts-comment": "off" },
+    },
 );
