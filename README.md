@@ -106,7 +106,7 @@ talks to the ToolBox MCP server like an AI assistant would. Needs Node, pnpm, `x
 node scripts/cloud-pptb/cloud-pptb.mjs setup          # once per container: fetch + build ToolBox and this tool
 export PPTB_CONNECTION_URL=https://yourorg.crm4.dynamics.com
 node scripts/cloud-pptb/cloud-pptb.mjs start          # start ToolBox, add the connection
-node scripts/cloud-pptb/cloud-pptb.mjs signin start   # prints a device code: the owner enters it once at https://login.microsoft.com/device
+node scripts/cloud-pptb/cloud-pptb.mjs signin start   # prints the URL and a device code: the owner enters it once
 node scripts/cloud-pptb/cloud-pptb.mjs signin wait
 node scripts/cloud-pptb/cloud-pptb.mjs load           # Local Development load + MCP server
 node scripts/cloud-pptb/cloud-pptb.mjs mcp dataverse-testdata-designer '{"action":"describe","tables":["account"],"__pptb":{"connectionNames":["Cloud test env"]}}'
@@ -114,9 +114,11 @@ node scripts/cloud-pptb/cloud-pptb.mjs stop
 ```
 
 The ToolBox only offers a browser sign-in with a `localhost` redirect, which a cloud container cannot receive. A small
-patch (`device-code.patch`, applied by `setup`) makes it use the device-code flow when `PPTB_DEVICE_CODE` is set. The
-sign-in lives in the ToolBox process only: nothing is written to disk, so after `stop` or a restart the owner enters a
-new code.
+patch (`device-code.patch`, applied by `setup`) makes it use the device-code flow when `PPTB_DEVICE_CODE` is set; the
+owner opens the printed URL and enters the code once. While it runs, the ToolBox keeps the sign-in in memory and a
+short-lived (about an hour) access token in its own connection store under `PPTB_CLOUD_DIR/user-data` (default
+`/tmp/pptb-cloud`, owner-only). No refresh token is written. `stop` deletes that folder, and so does `start` when it
+finds one left behind, so after a `stop` the owner enters a new code.
 
 Verified end to end on 2026-12-17 against a real environment: device-code sign-in, loading this tool, and the MCP actions
 `describe` and `check`. Not verified: `setup` and `start` as one run on a fresh container (their steps were run by
