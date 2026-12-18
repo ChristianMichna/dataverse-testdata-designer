@@ -17,6 +17,11 @@ export interface PlanNode {
     /** Records to create: in total, or per parent record (or per combination of parent records) when the node has perParent edges. */
     count: number;
     position: Position;
+    /**
+     * Set when the user dragged the card to where it stands. A card that was not placed by hand follows its link partner
+     * when it gets linked (see moveBesidePartner); "Tidy up" clears the mark. Absent means not placed by hand.
+     */
+    placedByHand?: true;
     /** Values the user chose per column. Columns without an entry are generated when required, else left out of the record. */
     fields: Record<string, FieldSetting>;
     /** The status the records end in; null keeps the status Dataverse gives a new record. */

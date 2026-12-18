@@ -48,6 +48,43 @@ export function useCardShortcuts(store: PlanStore, mousePosition: () => Position
 }
 
 /**
+ * Ctrl/Cmd+Shift+L tidies the cards up. Not in fields and menus, and not behind a dialog. (Ctrl+L, Ctrl+Shift+L belong to no
+ * other command of the tool; the browser's own Ctrl+L, the address bar, has no Shift.)
+ */
+export function useTidyShortcut(tidy: () => void) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "l" || isTyping(e.target) || dialogOpen()) return;
+            e.preventDefault();
+            tidy();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [tidy]);
+}
+
+/**
+ * Shift+F10 and the context menu key open the canvas menu where the focus is on the canvas (the canvas itself or a card), at the
+ * focused card or else at the top left of the canvas. `open` gets the point in window coordinates and the element that had the focus.
+ */
+export function useCanvasMenuKey(open: (at: { x: number; y: number }, returnTo: HTMLElement | null) => void) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const asked = e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey);
+            if (!asked || isTyping(e.target) || dialogOpen() || !(e.target instanceof HTMLElement)) return;
+            const stage = e.target.closest<HTMLElement>("[data-area=canvas]");
+            if (!stage) return;
+            e.preventDefault();
+            const card = e.target.closest<HTMLElement>(".react-flow__node");
+            const rect = (card ?? stage).getBoundingClientRect();
+            open(card ? { x: rect.left + 16, y: rect.bottom - 4 } : { x: rect.left + 32, y: rect.top + 32 }, e.target);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [open]);
+}
+
+/**
  * Ctrl/Cmd+Z undoes the last change of the plan, Ctrl/Cmd+Shift+Z and Ctrl+Y redo it. In a field the browser's own
  * undo of the text wins, and behind a dialog the plan is not the user's business.
  */

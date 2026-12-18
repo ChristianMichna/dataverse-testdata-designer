@@ -1,17 +1,19 @@
 import { Background, BackgroundVariant, MarkerType, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import { multipliersOf, type PlanEdge, type Position } from "../../core/plan";
 import { cardLabels } from "../cardLabels";
 import { TABLE_DRAG_TYPE } from "../components/Explorer";
 import { Icon } from "../components/Icon";
+import { MenuList, type MenuItem } from "../components/MenuList";
 import { UndoNotice } from "../components/UndoNotice";
 import { useMessages } from "../i18n/useMessages";
 import { focusArea } from "../focusAreas";
 import { motionDuration } from "../motion";
-import { useCardShortcuts, useDeleteShortcut, useUndoShortcuts } from "./cardShortcuts";
+import { useCanvasMenuKey, useCardShortcuts, useDeleteShortcut, useTidyShortcut, useUndoShortcuts } from "./cardShortcuts";
+import { LinkEdge } from "./LinkEdge";
 import { orderedSelection } from "./orderedSelection";
 import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
@@ -19,6 +21,12 @@ import { useRevealBesideDrawer } from "./useRevealBesideDrawer";
 import { useViewFollowsPlan } from "./useViewFollowsPlan";
 
 const nodeTypes = { table: TableCard };
+const edgeTypes = { link: LinkEdge };
+
+/** Links that need a lane above the cards take one of this many, so a few of them do not run on top of each other. */
+const LANES = 3;
+/** How far apart (in pixels) the labels of the links into one card sit. */
+const LABEL_STEP = 16;
 
 /** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
 const lookupColumnOf = (c: { sourceHandle?: string | null }) => (c.sourceHandle && c.sourceHandle !== "out" ? c.sourceHandle : null);
@@ -51,6 +59,34 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
     const mouse = useRef<{ x: number; y: number } | null>(null);
     const mousePosition = useCallback((): Position | null => (mouse.current ? screenToFlowPosition(mouse.current) : null), [screenToFlowPosition]);
     useCardShortcuts(store, mousePosition);
+    // Tidy up changes the plan; the view then shows the whole plan again (fitting waits for the cards to be drawn where they are now).
+    const [fitRequests, setFitRequests] = useState(0);
+    const tidy = useCallback(
+        (only?: readonly string[]) => {
+            store.getState().tidyUp(only);
+            setFitRequests((n) => n + 1);
+        },
+        [store],
+    );
+    useEffect(() => {
+        if (fitRequests > 0) void fitView({ maxZoom: 1, duration: motionDuration(200) });
+    }, [fitRequests, fitView]);
+    const canTidy = scenario.nodes.length >= 2;
+    const tidyAll = useCallback(() => {
+        if (store.getState().scenario.nodes.length >= 2) tidy();
+    }, [store, tidy]);
+    useTidyShortcut(tidyAll);
+    // The canvas menu: where it opens and what had the focus, so that closing it with the keyboard gives the focus back.
+    const [menu, setMenu] = useState<{ anchor: { kind: "point"; x: number; y: number }; host: Element; returnTo: HTMLElement | null } | null>(null);
+    const openMenu = useCallback(
+        (at: { x: number; y: number }, returnTo: HTMLElement | null) => {
+            // The menu is drawn inside the themed app (the page has no theme), like the menu button's.
+            if (store.getState().scenario.nodes.length > 0)
+                setMenu({ anchor: { kind: "point", ...at }, host: returnTo?.closest(".app") ?? document.body, returnTo });
+        },
+        [store],
+    );
+    useCanvasMenuKey(openMenu);
     useUndoShortcuts(store);
     useDeleteShortcut(store);
     useViewFollowsPlan(stage, scenario.nodes, revision);
@@ -85,6 +121,15 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
         const next = changes.applyTo(nodes);
         // Clicks, Ctrl+click, a dragged box and the keyboard all arrive as selection changes of the cards.
         const picked = next.filter((n) => n.selected).map((n) => n.id);
+        // What was measured, for the layout (real card heights instead of estimates).
+        const sizes = Object.fromEntries(
+            next.flatMap((n) => (n.measured?.width && n.measured.height ? [[n.id, { width: n.measured.width, height: n.measured.height }] as const] : [])),
+        );
+        const known = store.getState().cardSizes;
+        const sameSizes =
+            Object.keys(sizes).length === Object.keys(known).length &&
+            Object.entries(sizes).every(([id, s]) => known[id]?.width === s.width && known[id].height === s.height);
+        if (!sameSizes) store.getState().setCardSizes(sizes);
         const current = store.getState().selection;
         if (picked.length !== current.length || picked.some((id) => !current.includes(id))) store.getState().setSelection(orderedSelection(current, picked));
         // Entries that say the same as before keep their object, so only the cards that changed are redrawn.
@@ -110,13 +155,19 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
             if (!each.has(e.id)) return card.edgeSpread;
             return card.edgeEach(multipliersOf(scenario, e.from).length === 1 ? (scenario.nodes.find((n) => n.id === e.from)?.count ?? 1) : null);
         };
-        return scenario.edges.map((e) => ({
+        // The links into one card: their labels sit one above the other instead of on top of each other.
+        const labelShift = (e: PlanEdge) => {
+            const group = scenario.edges.filter((o) => o.to === e.to);
+            return (group.indexOf(e) - (group.length - 1) / 2) * LABEL_STEP;
+        };
+        return scenario.edges.map((e, index) => ({
             id: e.id,
             source: e.from,
             target: e.to,
             sourceHandle: e.column,
             targetHandle: "in",
-            type: "step",
+            type: "link",
+            data: { lane: index % LANES, labelShift: labelShift(e) },
             // The arrow ends at the card the lookup points to; its colour comes from CSS (--xy-edge-stroke, see app.css).
             markerEnd: { type: MarkerType.ArrowClosed, width: 36, height: 36, markerUnits: "userSpaceOnUse" },
             // A wider invisible hit area, so a thin link is easy to hover and focus with the mouse.
@@ -128,6 +179,23 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
     }, [scenario, tables, card]);
 
     const state = store.getState();
+    const menuId = useId();
+    const closeMenu = useCallback((restoreFocus: boolean) => {
+        setMenu((open) => {
+            if (open && restoreFocus) open.returnTo?.focus();
+            return null;
+        });
+    }, []);
+    const openContextMenu = (e: MouseEvent | ReactMouseEvent) => {
+        e.preventDefault();
+        openMenu({ x: e.clientX, y: e.clientY }, e.currentTarget instanceof Element ? e.currentTarget.closest<HTMLElement>("[data-area=canvas]") : null);
+    };
+    const menuItems: MenuItem[] = [
+        ...(canTidy ? [{ id: "tidy", label: m.tidyUp, detail: m.shortcutTidyUp, onSelect: () => tidy() }] : []),
+        ...(canTidy && selection.length > 1 ? [{ id: "tidy-selection", label: m.tidyUpSelection(selection.length), onSelect: () => tidy(selection) }] : []),
+        { id: "fit", label: m.fitView, separated: canTidy, onSelect: () => void fitView({ maxZoom: 1, duration: motionDuration(200) }) },
+        { id: "select-all", label: m.selectAll, detail: m.shortcutSelectAll, onSelect: () => state.setSelection(scenario.nodes.map((n) => n.id)) },
+    ];
     const moveDragged = (dragged: ReadonlyArray<{ id: string; position: Position }>) =>
         state.moveNodes(Object.fromEntries(dragged.map((n) => [n.id, n.position])));
     return (
@@ -136,6 +204,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
             onNodeDragStop={(_, __, dragged) => moveDragged(dragged)}
             onSelectionDragStop={(_, dragged) => moveDragged(dragged)}
@@ -144,6 +213,12 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
             }}
             onMouseLeave={() => {
                 mouse.current = null;
+            }}
+            // A right click on the empty canvas or on a card opens the canvas menu (the keyboard does the same, see useCanvasMenuKey).
+            onPaneContextMenu={(e) => openContextMenu(e)}
+            onNodeContextMenu={(e, node) => {
+                if (!selection.includes(node.id)) state.select(node.id);
+                openContextMenu(e);
             }}
             onPaneClick={() => {
                 state.select(null);
@@ -223,9 +298,14 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
                 >
                     <Icon name="fit" size={16} />
                 </button>
+                <button type="button" className="tool-btn" title={m.tidyUpTitle} disabled={!canTidy} onClick={() => tidy()}>
+                    <Icon name="tidy" size={16} />
+                    <span>{m.tidyUp}</span>
+                </button>
             </Panel>
             {scenario.edges.length > 0 && <LinkLegend />}
             <UndoNotice store={store} />
+            {menu && <MenuList id={menuId} label={m.menuLabel} items={menuItems} anchor={menu.anchor} host={menu.host} onClose={closeMenu} />}
         </ReactFlow>
     );
 }

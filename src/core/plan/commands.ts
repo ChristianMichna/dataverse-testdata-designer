@@ -115,8 +115,11 @@ function updateNode(scenario: Scenario, nodeId: string, change: Partial<Omit<Pla
     return { ...scenario, nodes: scenario.nodes.map((n) => (n.id === nodeId ? { ...n, ...change } : n)) };
 }
 
+/** The user put a card somewhere: it is placed by hand from now on (a card dropped where it already is changes nothing). */
 export function moveNode(scenario: Scenario, nodeId: string, position: Position): Scenario {
-    return updateNode(scenario, nodeId, { position });
+    const node = scenario.nodes.find((n) => n.id === nodeId);
+    if (!node || (node.position.x === position.x && node.position.y === position.y)) return scenario;
+    return updateNode(scenario, nodeId, { position, placedByHand: true });
 }
 
 const isExisting = (scenario: Scenario, nodeId: string) => scenario.nodes.some((n) => n.id === nodeId && n.existing);

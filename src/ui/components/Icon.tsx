@@ -12,6 +12,7 @@ const PATHS = {
     panelRight: "M3 4h14v12H3zM12 4v12",
     panelBottom: "M3 4h14v12H3zM3 12h14",
     fit: "M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4",
+    tidy: "M3 8h4v4H3zM13 4h4v4h-4zM13 12h4v4h-4zM7 10h3M10 6v8M10 6h3M10 14h3",
     undo: "M7 4L3 8l4 4M3 8h9a5 5 0 0 1 0 10H8",
     redo: "M13 4l4 4-4 4M17 8H8a5 5 0 0 0 0 10h4",
     check: "M4 10.5l4 4 8-9",

@@ -530,6 +530,33 @@
             width: 28px;
             height: 28px;
         }
+
+        /* A command with its word (Tidy up): icon and label, set off from the icon buttons by a rule. */
+        & .tool-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            height: 28px;
+            padding: 0 10px 0 8px;
+            border: 0;
+            border-left: 1px solid var(--line-2);
+            border-radius: var(--radius);
+            background: transparent;
+            color: var(--ink);
+            font: inherit;
+            font-weight: 500;
+            white-space: nowrap;
+            cursor: pointer;
+
+            &:hover:not(:disabled) {
+                background: var(--surface-2);
+            }
+
+            &:disabled {
+                cursor: not-allowed;
+                opacity: 0.45;
+            }
+        }
     }
 
     .undo-notice {
