@@ -18,6 +18,7 @@ import {
     disconnect,
     emptyScenario,
     markExisting,
+    moveBesidePartner,
     moveNode,
     parseCollection,
     pasteCards,
@@ -31,7 +32,9 @@ import {
     setMultipliers,
     setScale,
     setStatus,
+    tidyUp,
     type CardClip,
+    type CardSizes,
     type CommandResult,
     type FieldSetting,
     type PlanAssociation,
@@ -87,6 +90,11 @@ export interface PlanState {
      * view of a card, not part of the plan: an opened lookup without a target creates nothing.
      */
     shownLookups: Record<string, string[]>;
+    /**
+     * What the canvas measured of each card, so layouts use real heights. Not part of the plan or its history; the canvas
+     * keeps it up to date, and a card that was not measured yet is estimated.
+     */
+    cardSizes: CardSizes;
     /** Metadata per table on the canvas, loaded when the table is added. */
     tables: Record<string, TableDetail>;
     /** Tables whose metadata could not be loaded; their cards cannot be connected. */
@@ -116,9 +124,17 @@ export interface PlanState {
     select(nodeId: string | null): void;
     /** Selects several cards; the last one becomes `selected`. */
     setSelection(nodeIds: readonly string[]): void;
+    /** A card was dragged to `position`: it counts as placed by hand from now on. */
     move(nodeId: string, position: Position): void;
     /** Moves several cards in one change, for example after a selected group was dragged. */
     moveNodes(positions: Record<string, Position>): void;
+    /**
+     * Arranges the cards by their links (see tidyLayout in core) as one step of the history; selection and everything else
+     * stay. With `only` just those cards are arranged among themselves and the rest stays where it is.
+     */
+    tidyUp(only?: readonly string[]): void;
+    /** The canvas reports the measured sizes of its cards (not a plan change, no history). */
+    setCardSizes(sizes: CardSizes): void;
     /** Remembers the selected cards for paste; without a selection the clipboard stays as it was. */
     copySelection(): void;
     /** Puts the copied cards on the plan: at `at` (the top left of the group) or a bit beside the original. */
@@ -275,7 +291,11 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
         const fail = (code: PlanProblem["code"], detail: string | null = null) => set({ problem: { code, detail } });
 
         /** Runs a command that needs the metadata of the node's table; refused while it is missing. */
-        function applyWithTable(nodeId: string, command: (scenario: Scenario, table: TableDetail) => CommandResult): boolean {
+        function applyWithTable(
+            nodeId: string,
+            command: (scenario: Scenario, table: TableDetail) => CommandResult,
+            then?: (scenario: Scenario) => Scenario,
+        ): boolean {
             const { scenario, tables } = get();
             const node = scenario.nodes.find((n) => n.id === nodeId);
             const table = node && tables[node.table];
@@ -288,9 +308,12 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                 fail(result.error);
                 return false;
             }
-            change(result.scenario);
+            change(then ? then(result.scenario) : result.scenario);
             return true;
         }
+
+        /** After a lookup was bound the card follows its partner, unless the user placed it by hand; the move is part of the same step. */
+        const followPartner = (from: string, to: string) => (scenario: Scenario) => moveBesidePartner(scenario, from, to, get().cardSizes);
 
         /** Puts a clip on the plan moved by `offset`, selects the copies and loads the metadata of their tables. */
         async function place(clipboard: Clipboard, offset: Position): Promise<void> {
@@ -323,6 +346,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             selection: [],
             clipboard: null,
             shownLookups: {},
+            cardSizes: {},
             tables: {},
             failedTables: [],
             problem: null,
@@ -356,6 +380,12 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             },
             moveNodes(positions) {
                 change(Object.entries(positions).reduce((scenario, [id, position]) => moveNode(scenario, id, position), get().scenario));
+            },
+            tidyUp(only) {
+                change(tidyUp(get().scenario, { sizes: get().cardSizes, ...(only ? { only } : {}) }));
+            },
+            setCardSizes(sizes) {
+                set({ cardSizes: sizes });
             },
             copySelection() {
                 const clipboard = clipOfSelection();
@@ -434,10 +464,10 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                 return table !== undefined && connect(scenario, { from, column, to }, table.lookups).ok;
             },
             connect(from, column, to) {
-                return applyWithTable(from, (scenario, table) => connect(scenario, { from, column, to }, table.lookups));
+                return applyWithTable(from, (scenario, table) => connect(scenario, { from, column, to }, table.lookups), followPartner(from, to));
             },
             connectAny(from, to) {
-                return applyWithTable(from, (scenario, table) => connectFirstFree(scenario, from, to, table.lookups));
+                return applyWithTable(from, (scenario, table) => connectFirstFree(scenario, from, to, table.lookups), followPartner(from, to));
             },
             disconnect(from, column) {
                 change(disconnect(get().scenario, from, column));

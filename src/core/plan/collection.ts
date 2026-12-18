@@ -175,6 +175,8 @@ function readNode(value: unknown, path: string): PlanNode {
         fields: readFields(node.fields, `${path}.fields`),
         status: readStatus(node.status, `${path}.status`),
         ...(existing ? { existing } : {}),
+        // Optional: files from before "Tidy up" have none.
+        ...(node.placedByHand === true ? { placedByHand: true as const } : {}),
     };
 }
 

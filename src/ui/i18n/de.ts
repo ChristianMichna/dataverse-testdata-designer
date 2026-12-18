@@ -55,6 +55,13 @@ export const de: Messages = {
         empty: "Zieh eine Tabelle aus der Liste hierher oder nutze „+“ neben ihrem Namen.",
         fitView: "Ansicht einpassen",
         fitViewTitle: "Alle Karten anzeigen",
+        tidyUp: "Aufräumen",
+        tidyUpTitle: "Karten nach ihren Verweisen anordnen, Eltern links (Strg+Umschalt+L)",
+        tidyUpSelection: (n: number) => `Auswahl aufräumen (${n})`,
+        selectAll: "Alles auswählen",
+        menuLabel: "Befehle der Fläche",
+        shortcutTidyUp: "Strg+Umschalt+L",
+        shortcutSelectAll: "Strg+A",
     },
     undo: {
         undo: "Rückgängig",
