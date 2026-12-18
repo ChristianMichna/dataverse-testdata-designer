@@ -71,7 +71,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 </div>
                 {node.existing ? (
                     <span className="card-count-badge" title={m.existingTitle}>
-                        <span className="card-count-unit">{m.existingBadge}</span>
+                        <span className="card-count-unit">{node.existing.pool ? m.existingPoolBadge(node.existing.pool.size) : m.existingBadge}</span>
                     </span>
                 ) : (
                     <span className="card-count-badge" title={perParents.length > 0 ? m.countPerTitle(perParents) : m.countTitle}>
