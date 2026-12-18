@@ -36,8 +36,8 @@ export function safeFileName(name: string): string {
         .replace(/[\\/:*?"<>|]+/g, "-")
         // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name must not hold
         .replace(/[\u0000-\u001f]+/g, "-")
-        .replace(/[. ]+$/, "")
         .slice(0, 100)
+        .replace(/[. ]+$/, "")
         .trim();
     const base = cleaned === "" ? "plan" : cleaned;
     return /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(base) ? `${base}-` : base;

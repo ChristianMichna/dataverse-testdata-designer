@@ -146,17 +146,24 @@ const PARALLEL_GAP = 28;
 const SPREAD_X = 1.6;
 const SPREAD_Y = 1.25;
 
-const escapeXml = (value: string) => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c] ?? c);
+// eslint-disable-next-line no-control-regex -- control characters (except tab and line breaks) are not allowed in XML at all
+const XML_FORBIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g;
+const escapeXml = (value: string) =>
+    value.replace(XML_FORBIDDEN, "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c] ?? c);
 
-/** A standalone SVG at the positions of the cards on the canvas: a lookup is a curve from the child's left edge to the parent's right edge. */
+/**
+ * A standalone SVG at the positions of the cards on the canvas. A join is a curve from the facing edge of one card to the
+ * facing edge of the other: from the right edge of the card on the left to the left edge of the card on the right.
+ * A lookup has its arrowhead at the parent, an N:N link is dotted with an arrowhead at both ends.
+ */
 export function toSvg(diagram: Diagram, words: DiagramWords, palette: DiagramPalette): string {
     const boxes = diagram.cards.map((card) => {
         const lines = cardLines(card, words);
         const width = Math.max(MIN_CARD_WIDTH, Math.max(0, ...lines.map((l) => l.length)) * CHAR_WIDTH + PADDING * 2);
         return { card, lines, width, height: PADDING * 2 + lines.length * LINE_HEIGHT };
     });
-    const minX = Math.min(0, ...boxes.map((b) => b.card.x));
-    const minY = Math.min(0, ...boxes.map((b) => b.card.y));
+    const minX = boxes.length > 0 ? Math.min(...boxes.map((b) => b.card.x)) : 0;
+    const minY = boxes.length > 0 ? Math.min(...boxes.map((b) => b.card.y)) : 0;
     const place = new Map(
         boxes.map((b) => [b.card.id, { x: (b.card.x - minX) * SPREAD_X + MARGIN, y: (b.card.y - minY) * SPREAD_Y + MARGIN, width: b.width, height: b.height }]),
     );
@@ -181,10 +188,14 @@ export function toSvg(diagram: Diagram, words: DiagramWords, palette: DiagramPal
         if (!a || !b) continue;
         const group = sameCards(join);
         const shift = (group.indexOf(join) - (group.length - 1) / 2) * PARALLEL_GAP;
-        const [x1, y1, x2, y2] = [a.x, a.y + a.height / 2 + shift, b.x + b.width, b.y + b.height / 2 + shift];
-        const bend = Math.max(40, Math.abs(x1 - x2) / 2);
+        // Leave the first card on the side that faces the second one.
+        const toTheRight = a.x + a.width / 2 <= b.x + b.width / 2;
+        const [x1, x2] = toTheRight ? [a.x + a.width, b.x] : [a.x, b.x + b.width];
+        const [y1, y2] = [a.y + a.height / 2 + shift, b.y + b.height / 2 + shift];
+        const bend = (toTheRight ? 1 : -1) * Math.max(40, Math.abs(x1 - x2) / 2);
+        const markers = `${join.dashed ? ' marker-start="url(#diagram-arrow)"' : ""} marker-end="url(#diagram-arrow)"`;
         parts.push(
-            `<path d="M${String(x1)} ${String(y1)} C${String(x1 - bend)} ${String(y1)} ${String(x2 + bend)} ${String(y2)} ${String(x2)} ${String(y2)}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="1.5"${join.dashed ? ' stroke-dasharray="6 4"' : ""} marker-end="url(#diagram-arrow)"/>`,
+            `<path d="M${String(x1)} ${String(y1)} C${String(x1 + bend)} ${String(y1)} ${String(x2 - bend)} ${String(y2)} ${String(x2)} ${String(y2)}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="1.5"${join.dashed ? ' stroke-dasharray="6 4"' : ""}${markers}/>`,
             `<text x="${String((x1 + x2) / 2)}" y="${String((y1 + y2) / 2 - 6)}" text-anchor="middle" fill="${escapeXml(palette.muted)}" font-size="11" stroke="${escapeXml(palette.background)}" stroke-width="4" paint-order="stroke">${escapeXml(join.label)}</text>`,
         );
     }

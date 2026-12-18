@@ -130,6 +130,71 @@ describe("the plan as a diagram", () => {
         expect(toDescription(diagram, words)).toContain("- Firma und Kontakt sind über new_a_b verknüpft (der Reihe nach)");
     });
 
+    describe("the geometry of a join", () => {
+        const pathOf = (svg: string) => {
+            const numbers = [...(/<path d="([^"]+)" fill="none"/.exec(svg)?.[1] ?? "").matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+            return { xs: numbers.filter((_, i) => i % 2 === 0), start: numbers.slice(0, 2), end: numbers.slice(-2) };
+        };
+        const rects = (svg: string) =>
+            [...svg.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g)].map((m) => ({ x: Number(m[1]), width: Number(m[3]) }));
+        const widthOf = (svg: string) => Number(/ width="([^"]+)" height/.exec(svg)?.[1]);
+        const withCards = (move: (x: number) => number) => {
+            const base = buildDiagram(plan(), names);
+            return { ...base, cards: base.cards.map((c) => ({ ...c, x: move(c.x) })) };
+        };
+
+        it("runs an N:N link from the right edge of the card on the left to the left edge of the card on the right, inside the picture", () => {
+            const diagram = {
+                ...buildDiagram(plan(), names),
+                links: [],
+                associations: [{ from: "n1", to: "n2", relationship: "new_a_b", mode: "all" as const }],
+            };
+            const svg = toSvg(diagram, words, palette);
+            const [first, second] = rects(svg);
+            const { xs, start, end } = pathOf(svg);
+            expect(start[0]).toBe((first?.x ?? 0) + (first?.width ?? 0));
+            expect(end[0]).toBe(second?.x);
+            expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+            expect(Math.max(...xs)).toBeLessThanOrEqual(widthOf(svg));
+            expect(svg).toContain('marker-start="url(#diagram-arrow)"');
+        });
+
+        it("turns around when the child stands left of its parent", () => {
+            const diagram = buildDiagram(plan(), names);
+            const left = { ...diagram, cards: diagram.cards.map((c) => ({ ...c, x: c.id === "n2" ? 0 : 400 })) };
+            const svg = toSvg(left, words, palette);
+            const { xs, start, end } = pathOf(svg);
+            const [parent, child] = rects(svg);
+            expect(start[0]).toBe((child?.x ?? 0) + (child?.width ?? 0));
+            expect(end[0]).toBe(parent?.x);
+            expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+            expect(Math.max(...xs)).toBeLessThanOrEqual(widthOf(svg));
+        });
+
+        it("starts the picture at the cards, not at the origin of the canvas", () => {
+            const svg = toSvg(
+                withCards((x) => x + 5000),
+                words,
+                palette,
+            );
+            expect(widthOf(svg)).toBe(
+                widthOf(
+                    toSvg(
+                        withCards((x) => x),
+                        words,
+                        palette,
+                    ),
+                ),
+            );
+        });
+    });
+
+    it("leaves characters out that XML does not allow", () => {
+        const svg = toSvg(buildDiagram(plan(), { ...names, label: (id) => (id === "n1" ? "Fir\u0001ma" : "Kontakt") }), words, palette);
+        expect(svg).not.toContain("\u0001");
+        expect(svg).toContain(">Firma<");
+    });
+
     it("is valid for a plan without cards", () => {
         expect(toMermaid(emptyDiagram(), words)).toBe("flowchart LR\n");
         expect(toDescription(emptyDiagram(), words)).toBe("Leer\n");
@@ -153,6 +218,7 @@ describe("a name as a file name", () => {
         ["CON", "CON-"],
         ["nul.txt", "nul.txt-"],
         ["a".repeat(300), "a".repeat(100)],
+        [`${"a".repeat(99)}.b`, "a".repeat(99)],
     ])("%j becomes %j", (name, expected) => {
         expect(safeFileName(name)).toBe(expected);
     });

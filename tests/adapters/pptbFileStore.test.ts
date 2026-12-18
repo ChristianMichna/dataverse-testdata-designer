@@ -7,15 +7,19 @@ import { createPptbFileStore } from "../../src/adapters/pptb/pptbFileStore";
 
 function host(selected: string | null) {
     const read: string[] = [];
+    const filters: unknown[] = [];
     const fileSystem: Parameters<typeof createPptbFileStore>[0] = {
-        saveFile: (name: string) => Promise.resolve(`C:/Users/dev/${name}`),
+        saveFile: (name: string, _content: string, saveFilters?: unknown) => {
+            filters.push(saveFilters);
+            return Promise.resolve(`C:/Users/dev/${name}`);
+        },
         selectPath: () => Promise.resolve(selected),
         readText: (path: string) => {
             read.push(path);
             return Promise.resolve('{"format":"tdg-collection"}');
         },
     };
-    return { files: createPptbFileStore(fileSystem, { collectionType: "Testdata collection", importTitle: "Import collection" }), read };
+    return { files: createPptbFileStore(fileSystem, { collectionType: "Testdata collection", importTitle: "Import collection" }), read, filters };
 }
 
 describe("PPTB file store", () => {
@@ -34,5 +38,12 @@ describe("PPTB file store", () => {
     it("returns where the host saved the file", async () => {
         const { files } = host(null);
         expect(await files.saveText("plan.tdg.json", "{}")).toBe("C:/Users/dev/plan.tdg.json");
+    });
+
+    it("offers the file type of the name in the save dialog", async () => {
+        const { files, filters } = host(null);
+        await files.saveText("plan.tdg.json", "{}");
+        await files.saveText("plan.svg", "<svg/>");
+        expect(filters).toEqual([[{ name: "Testdata collection", extensions: ["json"] }], [{ name: "SVG", extensions: ["svg"] }]]);
     });
 });
