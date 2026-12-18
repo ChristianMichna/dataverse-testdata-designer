@@ -193,6 +193,8 @@ const attributes: Record<string, Raw[]> = {
         // Set by the system, never by the caller: a lookup a record cannot be created with.
         A.lookup("createdby", "Erstellt von", ["systemuser"], { create: false, update: false }),
         A.helperName("createdbyname", "createdby"),
+        // The date a record counts as created, settable once when it is created (for data that should look older).
+        A.date("overriddencreatedon", "Datensatz erstellt am", true, { update: false }),
         A.lookup("new_kampagnenkanalid", "Kampagnenkanal", ["new_kampagnenkanal"]),
         A.choice(
             "new_kanal",

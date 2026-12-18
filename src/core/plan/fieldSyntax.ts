@@ -52,9 +52,20 @@ export function parseSetting(column: ColumnInfo, text: string): FieldSetting | n
         if (name === "seq" && kind === "number" && args.length <= 2 && isNumber(first) && (args.length === 1 || isNumber(second))) {
             return { kind: "sequence", start: Number(first), step: args.length === 1 ? 1 : Number(second) };
         }
-        if (name === "range" && args.length === 2 && first !== "" && second !== "") {
-            if (kind === "number" && isNumber(first) && isNumber(second)) return { kind: "range", min: Number(first), max: Number(second) };
-            if (kind === "date") return { kind: "range", min: first, max: second };
+        if (name === "range" && args.length >= 2 && first !== "" && second !== "") {
+            const flags = args.slice(2);
+            if (kind === "number" && args.length === 2 && isNumber(first) && isNumber(second))
+                return { kind: "range", min: Number(first), max: Number(second) };
+            // Dates take the words "spread" and "weekdays" after the two ends, in any order.
+            if (kind === "date" && flags.every((f) => f === "spread" || f === "weekdays")) {
+                return {
+                    kind: "range",
+                    min: first,
+                    max: second,
+                    ...(flags.includes("spread") ? { spread: true as const } : {}),
+                    ...(flags.includes("weekdays") ? { weekdays: true as const } : {}),
+                };
+            }
         }
         const category = body.trim();
         if (name === "faker" && kind === "text" && isFakerCategory(category)) return { kind: "faker", category };
@@ -101,7 +112,7 @@ export function formatSetting(setting: FieldSetting | undefined, column?: Column
         case "sequence":
             return `seq(${String(setting.start)}, ${String(setting.step)})`;
         case "range":
-            return `range(${String(setting.min)}, ${String(setting.max)})`;
+            return `range(${[String(setting.min), String(setting.max), ...(setting.spread ? ["spread"] : []), ...(setting.weekdays ? ["weekdays"] : [])].join(", ")})`;
         case "faker":
             return `faker(${setting.category})`;
         case "file":
