@@ -213,10 +213,9 @@ export function App({
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
-            // The browser would focus its address bar; behind another dialog the palette stays away.
+            // The browser would focus its address bar. A press while the palette is open closes it; behind another dialog it stays away.
             event.preventDefault();
             if (event.repeat) return;
-            // Behind another dialog the palette stays away; a press while it is open closes it.
             if (paletteIsOpen.current) setPaletteOpen(false);
             else if (!dialogOpen()) setPaletteOpen(true);
         };
