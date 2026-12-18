@@ -42,14 +42,15 @@ and clean them up later with a bulk-delete job.
 The ToolBox desktop app has a built-in MCP server (preview). Connect your MCP client to it and enable this tool for
 agents. The tool is one MCP tool with an `action`; it needs a connection selected in the ToolBox:
 
-| Action     | What happens                                                                                                                                                                                 |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `describe` | Finds tables or describes them (settable columns, lookups with targets, statuses), so the assistant uses valid logical names. Runs without a window and only reads.                          |
-| `check`    | Validates a plan against the connected environment and previews its first records. Runs without a window, creates nothing, covers at most 12 tables per call.                                |
-| `run`      | Opens the tool window with the plan on the canvas. You review it and confirm as for any run; the result (run id, counts, record ids, failures, cleanup FetchXML) goes back to the assistant. |
+| Action     | What happens                                                                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `describe` | Finds tables or describes them (settable columns, lookups with targets, statuses), so the assistant uses valid logical names. Runs without a window and only reads.                                                            |
+| `check`    | Validates a plan against the connected environment and previews its first records. Runs without a window, creates nothing, covers at most 12 tables per call.                                                                  |
+| `run`      | Opens the tool window with the plan on the canvas. You review it and confirm as for any run; the result (run id, counts, record ids, failures, cleanup FetchXML) goes back to the assistant.                                   |
+| `cleanup`  | Opens the tool window with the plan of an earlier run and its run id. You confirm, and one bulk-delete job is created for the records of that run (prefix `TDG-<runId>-`); the job name and tables go back. One run at a time. |
 
 The assistant passes `__pptb.connectionNames` with every call (the ToolBox asks which connection to use otherwise).
-`run` must be called with `__pptb.executionMode` set to `windowed`; each such call opens its own tab in the ToolBox
+`run` and `cleanup` must be called with `__pptb.executionMode` set to `windowed`; each such call opens its own tab in the ToolBox
 and waits for your answer, so the client needs a long timeout (several minutes; many clients default to 60 s, and a
 call that timed out leaves its tab open, so close or discard it). Nothing is created without your confirmation, and
 every record carries the run prefix, so the cleanup works as for plans you built yourself.
@@ -59,14 +60,16 @@ columns with the `columns` text. The plan format is described in the tool's inpu
 format with optional ids, positions and edge details.
 Example prompt: _"Create two contacts with a request each, one request closed, in my dev environment."_
 
+The folder `agent-skill/` ships a skill (`testdata-designer/SKILL.md`, the usual skill format, copy it into your assistant's skills folder) that teaches an assistant the order describe, check, run, the plan format and the cleanup rules, and `agent-skill/prompts.md` with example prompts.
+
 ## What this tool changes
 
-- **In your environment:** it only creates and updates the records of a plan when you start a run. It installs no
+- **In your environment:** it creates and updates the records of a plan when you start a run, and deletes records only when you confirm a cleanup (the records of the last run, or one bulk-delete job by run prefix). It installs no
   solution, changes no schema and writes no configuration.
 - **On your machine:** the plan files you save yourself and the tool's preferences in the ToolBox: the sizes of the work areas and whether the table list and the bottom area are collapsed, the collections you saved with Save or Ctrl+S (up to 200; the whole plan, including fixed field values and patterns you typed, never metadata or tokens) and the log of your last 20 runs, and a copy of the table list and of the up to 40 tables you opened last (names, types and options per environment and language, no records), which shows at once next time and is replaced by what Dataverse answers
   (run id, time, environment, the ids and names of the records each run created and error messages, which can quote values; never other column values or tokens).
   The tab "Recent runs" shows it.
-- **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window.
+- **AI assistants:** an assistant can read metadata and propose plans, but only creates records after you confirm a run in the tool window, and only deletes (one bulk-delete job for one run) after you confirm that in the window.
 - **Network and data:** all requests go through the ToolBox host's Dataverse connection. The tool has no backend,
   sends no telemetry, calls no external endpoints and never reads or stores access tokens. Fonts are bundled.
 

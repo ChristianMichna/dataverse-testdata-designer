@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { createAgentSession } from "../../src/app/agentSession";
+import { createCleanupStore } from "../../src/app/cleanupStore";
 import { createPlanStore } from "../../src/app/planStore";
 import { createRunLogStore } from "../../src/app/runLogStore";
 import { createRunStore } from "../../src/app/runStore";
@@ -48,7 +49,16 @@ function setup(
     };
     const { preferences, saved: values } = memoryPreferences();
     const log = createRunLogStore({ preferences: saving ?? preferences, client, run: runStore });
-    const session = createAgentSession({ host, plan: planStore, run: runStore, log, logWaitMs: 50, client, now: () => now });
+    const session = createAgentSession({
+        host,
+        plan: planStore,
+        run: runStore,
+        cleanup: createCleanupStore(writer, runStore),
+        log,
+        logWaitMs: 50,
+        client,
+        now: () => now,
+    });
     /** The answer goes back once the run is in the log, so it arrives a moment after the run ends. */
     const answered = () => expect.poll(() => answers.length).toBeGreaterThan(0);
     return { session, planStore, runStore, writer, answers, log, values, answered };
@@ -254,6 +264,7 @@ describe("an AI launches the tool", () => {
             host: { getLaunch: () => Promise.reject(new Error("No launch context.")), returnData: () => Promise.resolve() },
             plan: planStore,
             run,
+            cleanup: createCleanupStore(createFakeDataverseWriter(), run),
             log: createRunLogStore({ preferences: memoryPreferences().preferences, client, run }),
             client,
             now: () => now,

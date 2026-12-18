@@ -88,9 +88,14 @@ describe("what the tool refuses", () => {
         expect(answer).toEqual({ status: "error", error: expect.stringContaining("windowed") as string });
     });
 
+    it("explains that deleting records needs the tool window, and never deletes", async () => {
+        const answer = await run({ action: "cleanup", plan, runId: "AB234" });
+        expect(answer).toEqual({ status: "error", error: expect.stringContaining("windowed") as string });
+    });
+
     it.each([
         ["no input", undefined, "action"],
-        ["an unknown action", { action: "delete" }, "describe, check, run"],
+        ["an unknown action", { action: "delete" }, "describe, check, run, cleanup"],
         ["a check without a plan", { action: "check" }, "plan"],
         ["tables that are not a list of names", { action: "describe", tables: "contact" }, "tables"],
         ["a column filter that is not a text", { action: "describe", tables: ["contact"], columns: ["mail"] }, "columns"],

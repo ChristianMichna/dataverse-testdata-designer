@@ -89,4 +89,43 @@ describe("a plan from an AI", () => {
         expect(alert.textContent).toMatch(/^Fehler:.*plan\.nodes\[0\]\.table/);
         expect(answers).toHaveLength(1);
     });
+
+    describe("a cleanup request", () => {
+        const cleanup = { action: "cleanup", plan, runId: "AB234" };
+
+        it("names the run and waits for the user, creating no job yet", async () => {
+            const { writer, answers } = setup(cleanup);
+            const banner = await screen.findByRole("status", { name: "Hinweis der KI" });
+            expect(banner.textContent).toContain("AB234");
+            expect(banner.textContent).toContain("bestätigst");
+            expect(writer.bulkDeleteJobs).toEqual([]);
+            expect(answers).toEqual([]);
+        });
+
+        it("creates the bulk-delete job for the run after the user's confirmation and tells the AI", async () => {
+            const { user, writer, answers } = setup(cleanup);
+            await screen.findByRole("status", { name: "Hinweis der KI" });
+            await user.click(await screen.findByRole("button", { name: "Aufräum-Job anlegen" }));
+            await waitFor(() => expect(answers).toHaveLength(1));
+            expect(answers[0]).toMatchObject({ status: "success", result: { runId: "AB234", tables: ["contact"] } });
+            expect(writer.bulkDeleteJobs).toHaveLength(1);
+            expect(writer.bulkDeleteJobs[0]?.queries).toMatchObject([{ table: "contact", beginsWith: "TDG-AB234-" }]);
+        });
+
+        it("tells the AI when the user discards the request", async () => {
+            const { user, writer, answers } = setup(cleanup);
+            await user.click(await screen.findByRole("button", { name: "Verwerfen" }));
+            await waitFor(() => expect(answers).toEqual([{ status: "cancelled" }]));
+            expect(writer.bulkDeleteJobs).toEqual([]);
+        });
+
+        it("refuses a run id that is not one, without asking the user", async () => {
+            const { answers, writer } = setup({ ...cleanup, runId: "TDG-%" });
+            const alert = await screen.findByRole("alert");
+            expect(alert.textContent).toContain("runId");
+            expect(answers).toHaveLength(1);
+            expect(answers[0]).toMatchObject({ status: "error" });
+            expect(writer.bulkDeleteJobs).toEqual([]);
+        });
+    });
 });
