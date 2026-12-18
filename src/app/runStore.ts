@@ -10,12 +10,14 @@ import { totalRecords, type Scenario } from "../core/plan";
 import type { DataverseClient, DataverseWriter, RequestHeaders } from "../core/ports";
 import {
     BYPASS_PLUGINS_HEADERS,
+    estimateRun,
     executeRun,
     findAutomation,
     impersonationHeaders,
     type AutomationReport,
     type CreatedEvent,
     type FailureEvent,
+    type RunEstimate,
     type RunEvent,
     type RunResult,
 } from "../core/run";
@@ -57,6 +59,8 @@ export interface RunState {
     automation: AutomationReport | null;
     /** Reads the automation on the tables the plan writes to, for the confirmation. */
     checkAutomation(): Promise<void>;
+    /** What a run of the plan on the canvas would cost on this host, for the confirmation. */
+    estimate(): RunEstimate;
     /**
      * `skipPlugins` sends the header that skips custom plug-ins with every request of the run; `runAs` is the full name
      * of a user the run acts as (found before anything is written, the run stops with an error when nobody has that name).
@@ -113,6 +117,10 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             result: null,
             error: null,
             automation: null,
+            estimate() {
+                const { scenario, tables } = plan.getState();
+                return estimateRun(scenario, tables, { batches: writer.createMany !== undefined });
+            },
             async checkAutomation() {
                 const check = ++checks;
                 set({ automation: null });

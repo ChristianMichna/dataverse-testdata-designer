@@ -414,6 +414,14 @@ describe("checking a plan", () => {
         expect(first?.links).toEqual({ new_kundeid: "n1#1", new_vermittlerid: "n2#1" });
     });
 
+    it("estimates what the run costs, and has no estimate while the plan has problems", async () => {
+        const check = await checkPlan(client, planOf(requestPlan), { seed: 7, now });
+        // Two levels (contacts, then requests), one request each on a host with batches.
+        expect(check.estimate).toMatchObject({ records: 7, requests: { creates: 2, total: 2 } });
+        const broken = await checkPlan(client, planOf({ nodes: [{ table: "no_such_table" }] }), { seed: 7, now });
+        expect(broken.estimate).toBeNull();
+    });
+
     it("creates a request for each of two contacts when both edges say perParent, and only for the pairs of the same account", async () => {
         const plan = {
             nodes: [

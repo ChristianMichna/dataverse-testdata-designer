@@ -2363,6 +2363,17 @@
         }
     }
 
+    .confirm-estimate {
+        display: grid;
+        gap: 2px;
+        margin: 8px 0;
+
+        & ul {
+            margin: 0;
+            padding-left: 16px;
+        }
+    }
+
     .confirm-runas {
         display: grid;
         gap: 2px;

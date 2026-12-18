@@ -414,6 +414,34 @@ export const de: Messages = {
         automationIncomplete: "Die Prüfung durfte nicht alles lesen, die Liste kann deshalb unvollständig sein.",
         skipPlugins: "Eigene Plug-ins für diesen Lauf überspringen",
         skipPluginsHint: "Braucht die Berechtigung „Bypass Custom Business Logic“, sonst schlägt der Lauf fehl. Workflows und Cloud-Flows laufen trotzdem.",
+        estimateLabel: "Schätzung",
+        estimateRequests: (total, reads, creates, steps, links) =>
+            `Etwa ${total.toLocaleString("de-DE")} ${total === 1 ? "Anfrage" : "Anfragen"}` +
+            ` (${[
+                `${creates.toLocaleString("de-DE")} zum Anlegen`,
+                steps > 0 ? `${steps.toLocaleString("de-DE")} für den Status` : "",
+                links > 0 ? `${links.toLocaleString("de-DE")} für Verknüpfungen` : "",
+                reads > 0 ? `${reads.toLocaleString("de-DE")} zum Nachschlagen` : "",
+            ]
+                .filter(Boolean)
+                .join(", ")})`,
+        estimateTime: (seconds) =>
+            seconds < 1
+                ? "unter einer Sekunde"
+                : seconds < 60
+                  ? `etwa ${Math.round(seconds).toLocaleString("de-DE")} Sekunden`
+                  : seconds < 5400
+                    ? `etwa ${Math.round(seconds / 60).toLocaleString("de-DE")} Minuten`
+                    : `etwa ${(Math.round(seconds / 360) / 10).toLocaleString("de-DE")} Stunden`,
+        estimateAllowance: (share, limit) =>
+            share > 1
+                ? `Mehr als die ${limit.toLocaleString("de-DE")} Anfragen pro fünf Minuten, die Dataverse erlaubt: Es bremst den Lauf.`
+                : `${share < 0.01 ? "Unter 1" : `Etwa ${String(Math.round(share * 100))}`} % der ${limit.toLocaleString("de-DE")} Anfragen pro fünf Minuten, die Dataverse erlaubt.`,
+        estimateStorage: (bytes) =>
+            bytes < 1024 * 1024
+                ? `etwa ${Math.max(1, Math.round(bytes / 1024)).toLocaleString("de-DE")} KB Speicher`
+                : `etwa ${(Math.round(bytes / 104857.6) / 10).toLocaleString("de-DE")} MB Speicher`,
+        estimateHint: "Eine grobe Schätzung allein aus dem Plan, ohne Plug-ins und Flows. Dateien, Notizen und Bilder brauchen mehr Speicher.",
         manyRecords: (records, limit) => `Dieser Lauf legt ${records.toLocaleString("de-DE")} Datensätze an, mehr als ${limit.toLocaleString("de-DE")}.`,
         more: (n) => `… und ${n} weitere`,
         cancel: "Abbrechen",
