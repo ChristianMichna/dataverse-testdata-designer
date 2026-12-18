@@ -3,7 +3,8 @@ import { useStore } from "zustand";
 import type { LibraryStore } from "../../app/libraryStore";
 import { rankMatches } from "../../app/paletteSearch";
 import type { PlanStore } from "../../app/planStore";
-import { isLookupRequired, type TableSummary } from "../../core/metadata";
+import type { TableSummary } from "../../core/metadata";
+import { freeLookupTo } from "../../core/plan";
 import { useMessages } from "../i18n/useMessages";
 import type { DockTab } from "./Dock";
 import { Icon } from "./Icon";
@@ -106,36 +107,37 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
     const entries = useMemo<Entry[]>(() => {
         if (!open) return [];
         const now = () => plan.getState();
-        const commands = (
-            [
-                canUndo && { id: "undo", label: p.commands.undo, keys: chord(k.ctrl, "Z"), run: () => now().undo() },
-                canRedo && { id: "redo", label: p.commands.redo, keys: chord(k.ctrl, k.shift, "Z"), run: () => now().redo() },
-                { id: "save", label: p.commands.save, keys: chord(k.ctrl, "S"), run: () => void library.getState().saveCurrent() },
-                { id: "export", label: p.commands.exportFile, run: () => void now().exportCollection() },
-                { id: "import", label: p.commands.importFile, run: () => void now().importCollection() },
-                { id: "values", label: p.commands.newValues, run: () => now().reseed() },
-                selectionSize > 0 && { id: "duplicate", label: p.commands.duplicate, keys: chord(k.ctrl, "D"), run: () => void now().duplicateSelection() },
-                selectionSize > 0 && { id: "delete", label: p.commands.deleteCards, keys: k.del, run: () => now().removeNodes(now().selection) },
-                { id: "explorer", label: p.commands.explorer, keys: chord(k.ctrl, "B"), run: () => areas.toggleExplorer() },
-                { id: "inspector", label: p.commands.inspector, keys: chord(k.ctrl, k.alt, "B"), run: () => areas.toggleInspector() },
-                { id: "dock", label: p.commands.dock, keys: chord(k.ctrl, "J"), run: () => areas.toggleDock() },
-                ...DOCK_TABS.map((tab) => ({ id: `tab-${tab.id}`, label: p.commands.openTab(m.dock.tabs[tab.label]), run: () => areas.openTab(tab.id) })),
-            ] as const
-        ).flatMap((c) => (c ? [c] : []));
-        const commandEntries: Entry[] = commands.map((c) => ({
-            key: `command:${c.id}`,
+        const command = (id: string, label: string, run: () => void, keys?: string): Entry => ({
+            key: `command:${id}`,
             group: "commands",
-            label: c.label,
-            ...("keys" in c ? { keys: c.keys } : {}),
+            label,
+            ...(keys ? { keys } : {}),
             texts: [],
-            run: c.run,
-        }));
+            run,
+        });
+        const commandEntries: Entry[] = [
+            ...(canUndo ? [command("undo", p.commands.undo, () => now().undo(), chord(k.ctrl, "Z"))] : []),
+            ...(canRedo ? [command("redo", p.commands.redo, () => now().redo(), chord(k.ctrl, k.shift, "Z"))] : []),
+            command("save", p.commands.save, () => void library.getState().saveCurrent(), chord(k.ctrl, "S")),
+            command("export", p.commands.exportFile, () => void now().exportCollection()),
+            command("import", p.commands.importFile, () => void now().importCollection()),
+            command("values", p.commands.newValues, () => now().reseed()),
+            ...(selectionSize > 0
+                ? [
+                      command("duplicate", p.commands.duplicate, () => void now().duplicateSelection(), chord(k.ctrl, "D")),
+                      command("delete", p.commands.deleteCards, () => now().removeNodes(now().selection), k.del),
+                  ]
+                : []),
+            command("explorer", p.commands.explorer, () => areas.toggleExplorer(), chord(k.ctrl, "B")),
+            command("inspector", p.commands.inspector, () => areas.toggleInspector(), chord(k.ctrl, k.alt, "B")),
+            command("dock", p.commands.dock, () => areas.toggleDock(), chord(k.ctrl, "J")),
+            ...DOCK_TABS.map((tab) => command(`tab-${tab.id}`, p.commands.openTab(m.dock.tabs[tab.label]), () => areas.openTab(tab.id))),
+        ];
 
         // What the selected card can be linked with, read from its table's metadata.
         const node = scenario.nodes.find((n) => n.id === selected);
         const detail = node && tables[node.table];
         const cardName = node ? (labels[node.id] ?? node.table) : "";
-        const bound = new Set(scenario.edges.filter((e) => e.from === node?.id).map((e) => e.column));
         // The card that was selected stays the one linked to, whatever is clicked while the new table's metadata loads.
         const addAndLink = (table: string, link: { from: "new" | "selected"; column: string } | null) => async (plain: boolean) => {
             const created = await plan.getState().addTable(table);
@@ -172,10 +174,8 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
                     run: addAndLink(table.logicalName, { from: "new", column: child.column }),
                 });
             }
-            // A card the selected card holds a free lookup to; an existing record takes no lookups.
-            const free = node.existing ? [] : detail.lookups.filter((l) => !bound.has(l.column) && l.targets.some((t) => t.table === table.logicalName));
-            // A required lookup first: it is the one the card cannot run without.
-            const parent = free.find(isLookupRequired) ?? free[0];
+            // A card the selected card holds a free lookup to.
+            const parent = freeLookupTo(scenario, node.id, table.logicalName, detail);
             if (parent) {
                 linkedEntries.push({
                     key: `parent:${table.logicalName}`,

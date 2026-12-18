@@ -308,6 +308,21 @@ export function connectFirstFree(scenario: Scenario, from: string, to: string, l
     return connect(scenario, { from, column: free.column, to }, lookupsOfFrom);
 }
 
+/**
+ * The lookup of card `from` a new link to a card of `targetTable` goes through: one that is free, can point to that
+ * table and can be set when a record is created (not `createdby` and the like). A required lookup wins, because the
+ * card cannot run without it; otherwise the first by name. Undefined when there is none, or the card is an existing record.
+ */
+export function freeLookupTo(scenario: Scenario, from: string, targetTable: string, detail: Pick<TableDetail, "lookups" | "columns">): LookupInfo | undefined {
+    if (scenario.nodes.find((n) => n.id === from)?.existing) return undefined;
+    const bound = new Set(scenario.edges.filter((e) => e.from === from).map((e) => e.column));
+    const free = detail.lookups.filter(
+        (l) =>
+            !bound.has(l.column) && l.targets.some((t) => t.table === targetTable) && detail.columns.find((c) => c.logicalName === l.column)?.isValidForCreate,
+    );
+    return free.find(isLookupRequired) ?? free[0];
+}
+
 export function disconnect(scenario: Scenario, from: string, column: string): Scenario {
     return {
         ...scenario,

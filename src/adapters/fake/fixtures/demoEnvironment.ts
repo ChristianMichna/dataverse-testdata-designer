@@ -190,6 +190,9 @@ const attributes: Record<string, Raw[]> = {
         A.helperName("new_ansprechpartneridname", "new_ansprechpartnerid"),
         A.lookup("new_vermittlerid", "Vermittler", ["contact"]),
         A.helperName("new_vermittleridname", "new_vermittlerid"),
+        // Set by the system, never by the caller: a lookup a record cannot be created with.
+        A.lookup("createdby", "Erstellt von", ["systemuser"], { create: false, update: false }),
+        A.helperName("createdbyname", "createdby"),
         A.lookup("new_kampagnenkanalid", "Kampagnenkanal", ["new_kampagnenkanal"]),
         A.choice(
             "new_kanal",
@@ -434,6 +437,15 @@ const relationships: Raw[] = [
     ...customerRels("annotation", "annotations", "objectid"),
     ...customerRels("task", "tasks", "regardingobjectid", "_task"),
     // Custom lookups: the navigation property follows the lookup's SchemaName, not its logical name.
+    rel({
+        schemaName: "lk_new_anfrage_createdby",
+        referencingEntity: "new_anfrage",
+        referencingAttribute: "createdby",
+        referencedEntity: "systemuser",
+        referencedAttribute: "systemuserid",
+        referencingNav: "createdby",
+        referencedNav: "lk_new_anfrage_createdby",
+    }),
     rel({
         schemaName: "new_contact_new_anfrage_kundeid",
         referencingEntity: "new_anfrage",

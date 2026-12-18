@@ -136,3 +136,15 @@ describe("command palette", () => {
         expect(screen.getByRole("option", { selected: true }).textContent).toBe(first);
     });
 });
+
+describe("command palette, lookups a record cannot be created with", () => {
+    it("does not offer a table through a lookup that is not settable on create, once the table is known", async () => {
+        const { user, addFromExplorer, openPalette, optionNames } = await setup();
+        await addFromExplorer("Anfrage");
+        await addFromExplorer("Benutzer");
+        const dialog = await openPalette();
+        await user.keyboard("anfrage");
+        // The request is on the plan, so its metadata is known: the user who created it is not settable.
+        expect(optionNames(dialog).filter((o) => o.includes("zeigt auf Benutzer"))).toEqual([]);
+    });
+});
