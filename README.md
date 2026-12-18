@@ -120,9 +120,10 @@ short-lived (about an hour) access token in its own connection store under `PPTB
 `/tmp/pptb-cloud`, owner-only). No refresh token is written. `stop` deletes that folder, and so does `start` when it
 finds one left behind, so after a `stop` the owner enters a new code.
 
-Verified end to end on 2026-12-17 against a real environment: device-code sign-in, loading this tool, and the MCP actions
-`describe` and `check`. Not verified: `setup` and `start` as one run on a fresh container (their steps were run by
-hand), and a windowed `run`, which needs the confirmation click in the tool window.
+Verified end to end on 2026-12-17 against a real environment: device-code sign-in, loading this tool, and the MCP
+actions `describe` and `check`. `start`, `shot` and `stop` (including removal of the user data) were run on their own.
+Not verified: `setup` as one run on a fresh container (its steps were run by hand), and a windowed `run`, which needs
+the confirmation click in the tool window.
 
 Contributors using Claude Code: see `CLAUDE.md`. Restore the third-party agent skills with `npm run skills:install`.
 
