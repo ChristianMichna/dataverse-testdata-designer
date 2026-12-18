@@ -101,6 +101,13 @@ function readItem(value: unknown, path: string): ListItem {
     return { value: item.value, weight };
 }
 
+/** An optional yes/no flag of a setting; absent and false are the same. */
+function readFlag(record: Json, key: string, path: string): boolean {
+    const flag = record[key];
+    if (flag !== undefined && typeof flag !== "boolean") throw new ShapeError(`${path}.${key} must be true or false`);
+    return flag === true;
+}
+
 function readEnd(record: Json, key: string, path: string): string | number {
     const end = record[key];
     if (typeof end !== "string" && !(typeof end === "number" && Number.isFinite(end))) throw new ShapeError(`${path}.${key} must be a number or a date`);
@@ -121,7 +128,13 @@ function readField(value: unknown, path: string): FieldSetting {
         case "sequence":
             return { kind: "sequence", start: finite(field, "start", path), step: finite(field, "step", path) };
         case "range":
-            return { kind: "range", min: readEnd(field, "min", path), max: readEnd(field, "max", path) };
+            return {
+                kind: "range",
+                min: readEnd(field, "min", path),
+                max: readEnd(field, "max", path),
+                ...(readFlag(field, "spread", path) ? { spread: true as const } : {}),
+                ...(readFlag(field, "weekdays", path) ? { weekdays: true as const } : {}),
+            };
         case "faker": {
             const category = text(field, "category", path);
             if (!isFakerCategory(category)) throw new ShapeError(`${path}.category must be one of ${FAKER_CATEGORIES.join(", ")}`);

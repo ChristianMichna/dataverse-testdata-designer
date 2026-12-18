@@ -29,6 +29,8 @@ export interface SettingContext {
     locale: DataLocale;
     /** 1-based number of the record within its card. */
     number: number;
+    /** How many records the card creates. */
+    total: number;
     /** Characters of a text column that are already taken (the run prefix). */
     room: number;
     /** The text of a parent value that a pattern refers to; empty when the parent has none. */
@@ -71,15 +73,42 @@ function moment(text: string, now: Date, dateOnly: boolean): number | null {
     return Number.isNaN(time) ? null : time;
 }
 
-function dateIn(column: ColumnInfo, min: string, max: string, now: Date, random: Random): string | undefined {
+const DAY_OF_WEEK_SATURDAY = 6;
+
+/** A Saturday or Sunday moved to the nearest working day inside [low, high] (Friday or Monday); unchanged when none fits. */
+function toWorkingDay(time: number, low: number, high: number): number {
+    const day = new Date(time).getUTCDay();
+    if (day !== 0 && day !== DAY_OF_WEEK_SATURDAY) return time;
+    const near = day === DAY_OF_WEEK_SATURDAY ? [-1, 2] : [1, -2];
+    const moved = near.map((d) => time + d * DAY_MS).find((t) => t >= low && t <= high);
+    return moved ?? time;
+}
+
+/** Where record `number` of `total` stands on a span: the first at 0, the last at `span`, the others evenly between. */
+function spreadStep({ number, total }: { number: number; total: number }, span: number): number {
+    return total > 1 ? Math.round(((number - 1) / (total - 1)) * span) : 0;
+}
+
+function dateIn(
+    column: ColumnInfo,
+    setting: { min: string; max: string; spread?: true; weekdays?: true },
+    now: Date,
+    random: Random,
+    place: { number: number; total: number },
+): string | undefined {
+    const { min, max } = setting;
     if (column.type !== "datetime") return undefined;
     const from = moment(min, now, column.dateOnly);
     const to = moment(max, now, column.dateOnly);
     if (from === null || to === null) return undefined;
     const [low, high] = from <= to ? [from, to] : [to, from];
     const unit = column.dateOnly ? DAY_MS : MINUTE_MS;
-    const drawn = integerIn(random, Math.ceil(low / unit), Math.floor(high / unit)) * unit;
-    const iso = new Date(drawn).toISOString();
+    const first = Math.ceil(low / unit);
+    const last = Math.floor(high / unit);
+    // Spread: record 1 at the start, the last record at the end, the others evenly between, without any chance.
+    const step = setting.spread ? spreadStep(place, last - first) : integerIn(random, 0, last - first);
+    const drawn = (first + step) * unit;
+    const iso = new Date(setting.weekdays ? toWorkingDay(drawn, low, high) : drawn).toISOString();
     return column.dateOnly ? iso.slice(0, 10) : iso.slice(0, 16);
 }
 
@@ -106,7 +135,8 @@ export function settingValue(column: ColumnInfo, setting: Exclude<FieldSetting, 
             return tidy(setting.start + setting.step * (ctx.number - 1));
         case "range":
             if (typeof setting.min === "number" && typeof setting.max === "number") return numberIn(column, setting.min, setting.max, ctx.random);
-            if (typeof setting.min === "string" && typeof setting.max === "string") return dateIn(column, setting.min, setting.max, ctx.now, ctx.random);
+            if (typeof setting.min === "string" && typeof setting.max === "string")
+                return dateIn(column, { ...setting, min: setting.min, max: setting.max }, ctx.now, ctx.random, ctx);
             return undefined;
         case "faker":
             return fakerValue(column, setting.category, ctx.faker, ctx.locale, ctx.room);

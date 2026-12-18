@@ -104,7 +104,7 @@ function cardRecords(
             // A column the user set stays as set; the others take the edge value when the plan asks for it.
             const edge = chosen || !edgeCases ? null : edgeValue(column, number, room, isRequired(column) || name === prefix);
             const value = chosen
-                ? settingValue(column, setting, { random, faker, now: options.now, locale, number, room, reference })
+                ? settingValue(column, setting, { random, faker, now: options.now, locale, number, total, room, reference })
                 : edge === null
                   ? generateValue(column, random, faker, options.now, room, locale)
                   : edge;

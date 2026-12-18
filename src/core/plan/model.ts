@@ -106,7 +106,11 @@ export type FieldSetting =
     | { kind: "pattern"; pattern: string }
     | { kind: "list"; items: ListItem[] }
     | { kind: "sequence"; start: number; step: number }
-    | { kind: "range"; min: string | number; max: string | number }
+    /**
+     * A draw between two numbers or two dates. For dates, `spread` hands the moments out evenly from `min` to `max` in the order of
+     * the card's records (instead of by chance) and `weekdays` moves a Saturday or Sunday to the nearest working day inside the range.
+     */
+    | { kind: "range"; min: string | number; max: string | number; spread?: true; weekdays?: true }
     | { kind: "faker"; category: FakerCategory }
     | { kind: "file"; format: FileFormat }
     | { kind: "generated" };
