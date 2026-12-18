@@ -71,7 +71,7 @@ describe("reading back calculated values", () => {
 
         await user.click(screen.getByRole("button", { name: "Werte lesen" }));
         const table = await screen.findByRole("table", { name: "Berechnete Werte von Anfrage" });
-        expect(within(table).getByText("Anfrage: die ersten 2 von 2 Datensätzen")).toBeTruthy();
+        expect(within(table).getByText("Anfrage: 2 von 2 Datensätzen gelesen")).toBeTruthy();
         const rows = within(table).getAllByRole("row").slice(1);
         expect(
             rows.map((r) =>

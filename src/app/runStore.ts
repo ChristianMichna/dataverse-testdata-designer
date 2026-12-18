@@ -14,7 +14,7 @@ import {
     executeRun,
     findAutomation,
     impersonationHeaders,
-    readBack,
+    readBack as readComputedColumns,
     recordKey,
     type AutomationReport,
     type CreatedEvent,
@@ -227,7 +227,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 const mine = ++reads;
                 set({ readBack: { status: "reading", recalculate } });
                 try {
-                    const result = await readBack(client, ran.scenario, ran.tables, records, { recalculate });
+                    const result = await readComputedColumns(client, ran.scenario, ran.tables, records, { recalculate });
                     // A run that started or went on, or records that were deleted, in the meantime make this answer stale.
                     if (mine === reads) set({ readBack: { status: "done", recalculate, result } });
                 } catch (error) {

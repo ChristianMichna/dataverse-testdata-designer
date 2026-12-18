@@ -530,7 +530,7 @@ export const en = {
                     ? `${card}, record ${String(number)}: recalculating ${column} failed: ${reason}`
                     : `${card}, record ${String(number)}: reading failed: ${reason}`,
             cardLabel: (card: string) => `Calculated values of ${card}`,
-            caption: (card: string, shown: number, created: number) => `${card}: the first ${shown} of ${created} records`,
+            caption: (card: string, shown: number, created: number) => `${card}: ${shown} of ${created} records read`,
             record: "Record",
             none: "–",
             kinds: { calculated: "calculated", rollup: "rollup" },

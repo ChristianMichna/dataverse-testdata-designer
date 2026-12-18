@@ -507,7 +507,7 @@ export const de: Messages = {
                     ? `${card}, Datensatz ${String(number)}: Neuberechnung von ${column} fehlgeschlagen: ${reason}`
                     : `${card}, Datensatz ${String(number)}: Lesen fehlgeschlagen: ${reason}`,
             cardLabel: (card) => `Berechnete Werte von ${card}`,
-            caption: (card, shown, created) => `${card}: die ersten ${shown} von ${created} Datensätzen`,
+            caption: (card, shown, created) => `${card}: ${shown} von ${created} Datensätzen gelesen`,
             record: "Datensatz",
             none: "–",
             kinds: { calculated: "berechnet", rollup: "Rollup" },
