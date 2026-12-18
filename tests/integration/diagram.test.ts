@@ -171,6 +171,43 @@ describe("the plan as a diagram", () => {
             expect(Math.max(...xs)).toBeLessThanOrEqual(widthOf(svg));
         });
 
+        it("joins cards above each other at their facing edges", () => {
+            const base = buildDiagram(plan(), names);
+            const stacked = { ...base, cards: base.cards.map((c) => ({ ...c, x: 0, y: c.id === "n1" ? 400 : 0 })) };
+            const svg = toSvg(stacked, words, palette);
+            const { xs, start, end } = pathOf(svg);
+            const ys = [...svg.matchAll(/<rect x="[^"]+" y="([^"]+)" width="[^"]+" height="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+            const [parent, child] = ys;
+            // The child (n2) is above its parent (n1): it leaves by its bottom edge and enters the parent's top edge.
+            expect(start[1]).toBe((child?.[0] ?? 0) + (child?.[1] ?? 0));
+            expect(end[1]).toBe(parent?.[0]);
+            expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+        });
+
+        it("keeps the offset of many joins between two cards on the cards", () => {
+            const base = buildDiagram(plan(), names);
+            const many = {
+                ...base,
+                links: Array.from({ length: 6 }, (_, i) => ({ from: "n2", to: "n1", column: `Spalte ${String(i)}`, mode: "assign" as const })),
+            };
+            const svg = toSvg(many, words, palette);
+            const [first, second] = [...svg.matchAll(/<rect x="[^"]+" y="([^"]+)" width="[^"]+" height="([^"]+)"/g)].map(
+                (m) => [Number(m[1]), Number(m[2])] as const,
+            );
+            for (const m of svg.matchAll(/<path d="M[\d.]+ ([\d.]+) C[^"]*? ([\d.]+)" fill="none"/g)) {
+                const [y1, y2] = [Number(m[1]), Number(m[2])];
+                expect(y1).toBeGreaterThan(second?.[0] ?? 0);
+                expect(y1).toBeLessThan((second?.[0] ?? 0) + (second?.[1] ?? 0));
+                expect(y2).toBeGreaterThan(first?.[0] ?? 0);
+                expect(y2).toBeLessThan((first?.[0] ?? 0) + (first?.[1] ?? 0));
+            }
+        });
+
+        it("draws labels after the cards, so a card never hides one", () => {
+            const svg = toSvg(buildDiagram(plan(), names), words, palette);
+            expect(svg.lastIndexOf("<rect ")).toBeLessThan(svg.indexOf("Firma (parentcustomerid), je"));
+        });
+
         it("starts the picture at the cards, not at the origin of the canvas", () => {
             const svg = toSvg(
                 withCards((x) => x + 5000),

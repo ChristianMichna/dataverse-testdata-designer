@@ -182,21 +182,41 @@ export function toSvg(diagram: Diagram, words: DiagramWords, palette: DiagramPal
     ];
     const pairKey = (j: { from: string; to: string }) => [j.from, j.to].sort().join("|");
     const sameCards = (j: { from: string; to: string }) => joins.filter((o) => pairKey(o) === pairKey(j));
+    const labels: string[] = [];
     for (const join of joins) {
         const a = place.get(join.from);
         const b = place.get(join.to);
         if (!a || !b) continue;
         const group = sameCards(join);
-        const shift = (group.indexOf(join) - (group.length - 1) / 2) * PARALLEL_GAP;
-        // Leave the first card on the side that faces the second one.
-        const toTheRight = a.x + a.width / 2 <= b.x + b.width / 2;
-        const [x1, x2] = toTheRight ? [a.x + a.width, b.x] : [a.x, b.x + b.width];
-        const [y1, y2] = [a.y + a.height / 2 + shift, b.y + b.height / 2 + shift];
-        const bend = (toTheRight ? 1 : -1) * Math.max(40, Math.abs(x1 - x2) / 2);
+        // Keep the offset on the cards' edges, however many links join the same two cards.
+        const room = Math.min(a.height, b.height) / 2 - PADDING / 2;
+        const shift = Math.max(-room, Math.min(room, (group.indexOf(join) - (group.length - 1) / 2) * PARALLEL_GAP));
+        const overlap = a.x < b.x + b.width && b.x < a.x + a.width;
+        let path: string;
+        let middle: [number, number];
+        if (overlap) {
+            // Cards above each other: from the bottom edge of the upper card to the top edge of the lower one.
+            const down = a.y + a.height / 2 <= b.y + b.height / 2;
+            const [x1, x2] = [a.x + a.width / 2 + shift, b.x + b.width / 2 + shift];
+            const [y1, y2] = down ? [a.y + a.height, b.y] : [a.y, b.y + b.height];
+            const bend = (down ? 1 : -1) * Math.max(40, Math.abs(y1 - y2) / 2);
+            path = `M${String(x1)} ${String(y1)} C${String(x1)} ${String(y1 + bend)} ${String(x2)} ${String(y2 - bend)} ${String(x2)} ${String(y2)}`;
+            middle = [(x1 + x2) / 2, (y1 + y2) / 2];
+        } else {
+            // Leave the first card on the side that faces the second one.
+            const toTheRight = a.x < b.x;
+            const [x1, x2] = toTheRight ? [a.x + a.width, b.x] : [a.x, b.x + b.width];
+            const [y1, y2] = [a.y + a.height / 2 + shift, b.y + b.height / 2 + shift];
+            const bend = (toTheRight ? 1 : -1) * Math.max(40, Math.abs(x1 - x2) / 2);
+            path = `M${String(x1)} ${String(y1)} C${String(x1 + bend)} ${String(y1)} ${String(x2 - bend)} ${String(y2)} ${String(x2)} ${String(y2)}`;
+            middle = [(x1 + x2) / 2, (y1 + y2) / 2];
+        }
         const markers = `${join.dashed ? ' marker-start="url(#diagram-arrow)"' : ""} marker-end="url(#diagram-arrow)"`;
         parts.push(
-            `<path d="M${String(x1)} ${String(y1)} C${String(x1 + bend)} ${String(y1)} ${String(x2 - bend)} ${String(y2)} ${String(x2)} ${String(y2)}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="1.5"${join.dashed ? ' stroke-dasharray="6 4"' : ""}${markers}/>`,
-            `<text x="${String((x1 + x2) / 2)}" y="${String((y1 + y2) / 2 - 6)}" text-anchor="middle" fill="${escapeXml(palette.muted)}" font-size="11" stroke="${escapeXml(palette.background)}" stroke-width="4" paint-order="stroke">${escapeXml(join.label)}</text>`,
+            `<path d="${path}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="1.5"${join.dashed ? ' stroke-dasharray="6 4"' : ""}${markers}/>`,
+        );
+        labels.push(
+            `<text x="${String(middle[0])}" y="${String(middle[1] - 6)}" text-anchor="middle" fill="${escapeXml(palette.muted)}" font-size="11" stroke="${escapeXml(palette.background)}" stroke-width="4" paint-order="stroke">${escapeXml(join.label)}</text>`,
         );
     }
     for (const { card, lines } of boxes) {
@@ -211,6 +231,7 @@ export function toSvg(diagram: Diagram, words: DiagramWords, palette: DiagramPal
             ),
         );
     }
-    parts.push("</svg>");
+    // Labels last, so a card never hides one.
+    parts.push(...labels, "</svg>");
     return `${parts.join("\n")}\n`;
 }
