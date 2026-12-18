@@ -84,6 +84,8 @@ interface AttrOpts {
     custom?: boolean;
     attributeOf?: string | null;
     schemaName?: string;
+    /** SourceType: 1 a calculated column, 2 a rollup column; left out for an ordinary one. */
+    source?: 1 | 2;
 }
 
 function schemaOf(logical: string, custom: boolean): string {
@@ -109,6 +111,7 @@ function base(odataType: string, attributeType: string, typeName: string, logica
         IsPrimaryName: o.primaryName ?? false,
         IsCustomAttribute: custom,
         AttributeOf: o.attributeOf ?? null,
+        SourceType: o.source ?? 0,
         IsLogical: false,
     };
 }

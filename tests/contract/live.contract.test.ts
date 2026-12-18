@@ -17,7 +17,7 @@ const url = process.env.DATAVERSE_URL;
 
 if (url) {
     describeDataverseContract(`live (${url})`, () => Promise.resolve(createLiveDataverseClient(url)));
-    describeWriteContract(`live (${url})`, () => Promise.resolve(createLiveDataverseWriter(url)));
+    describeWriteContract(`live (${url})`, () => Promise.resolve({ ...createLiveDataverseWriter(url), client: createLiveDataverseClient(url) }));
 } else {
     describe("Dataverse contract: live", () => {
         it.skip("set DATAVERSE_URL to run the contract against a real environment", () => {});

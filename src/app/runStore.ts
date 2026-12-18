@@ -14,10 +14,12 @@ import {
     executeRun,
     findAutomation,
     impersonationHeaders,
+    readBack,
     recordKey,
     type AutomationReport,
     type CreatedEvent,
     type FailureEvent,
+    type ReadBackResult,
     type ResumeState,
     type RunEstimate,
     type RunEvent,
@@ -54,6 +56,13 @@ interface Session {
     deleted: boolean;
     environmentUrl: string | null;
 }
+
+/** What the read-back after a run found: the calculated and rollup columns of the first records of each card. */
+type ReadBackState =
+    | { status: "idle" }
+    | { status: "reading"; recalculate: boolean }
+    | { status: "done"; recalculate: boolean; result: ReadBackResult }
+    | { status: "failed"; error: string };
 
 export interface RunState {
     status: "idle" | "running" | "finished";
@@ -97,6 +106,13 @@ export interface RunState {
      * Does nothing in another environment than the run started in (`environmentUrl` is where the tool is connected now).
      */
     resume(environmentUrl: string | undefined): Promise<void>;
+    /** The read-back of the last run (see `readComputed`). */
+    readBack: ReadBackState;
+    /**
+     * Reads the calculated and rollup columns of the records the last run created (the first ones of each card), after the run
+     * has ended; with `recalculate` the rollups are worked out first. Does nothing without a client or while a run is under way.
+     */
+    readComputed(recalculate: boolean): Promise<void>;
     abort(): void;
 }
 
@@ -203,6 +219,18 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             environmentUrl: null,
             resumable: false,
             automation: null,
+            readBack: { status: "idle" },
+            async readComputed(recalculate) {
+                const { status, ran, records, readBack: reading } = get();
+                if (!client || status !== "finished" || !ran || reading.status === "reading") return;
+                set({ readBack: { status: "reading", recalculate } });
+                try {
+                    const result = await readBack(client, ran.scenario, ran.tables, records, { recalculate });
+                    set({ readBack: { status: "done", recalculate, result } });
+                } catch (error) {
+                    set({ readBack: { status: "failed", error: error instanceof Error ? error.message : String(error) } });
+                }
+            },
             estimate() {
                 const { scenario, tables } = plan.getState();
                 return estimateRun(scenario, tables, { batches: writer.createMany !== undefined });
@@ -234,6 +262,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                     error: null,
                     environmentUrl: options?.environmentUrl ?? null,
                     resumable: false,
+                    readBack: { status: "idle" },
                 });
                 session = {
                     seed,

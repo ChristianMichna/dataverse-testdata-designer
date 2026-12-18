@@ -37,6 +37,7 @@ const BASE_ATTRIBUTE_PROPERTIES = new Set([
     "IsPrimaryName",
     "IsCustomAttribute",
     "AttributeOf",
+    "SourceType",
     "IsLogical",
     "MetadataId",
 ]);
@@ -139,7 +140,8 @@ function parseQuery(query: string): ParsedQuery {
         else if (key === "$top") {
             parsed.top = Number(value);
             if (!Number.isInteger(parsed.top) || parsed.top < 1) throw new FakeDataverseError(400, `Fake does not support $top=${value}`);
-        } else throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
+        } else if (!key.startsWith("@")) throw new FakeDataverseError(400, `Fake does not support the query option ${key}`);
+        // A parameter alias (@p1) only carries a value for a function; the fake reads it from the URL itself.
     }
     return parsed;
 }
@@ -229,7 +231,13 @@ export interface FakeDataverseClient extends DataverseClient {
     readonly requests: string[];
 }
 
-export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment): FakeDataverseClient {
+/** The records a writer created, so the client can read them back like Dataverse would. */
+interface CreatedRows {
+    /** The columns of a created record by table and id, or null when there is none. */
+    row(table: string, id: string): Json | null;
+}
+
+export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment, created?: CreatedRows): FakeDataverseClient {
     const requests: string[] = [];
     const tables = env.entityDefinitions;
     const findTable = (name: string): Json => {
@@ -272,11 +280,37 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment)
         return ordinaryTable(env.records?.[table] ?? [], columns, query);
     }
 
+    /** One record by its id, as a retrieve with $select answers: the selected columns and the id. */
+    function recordById(entitySet: string, id: string, query: ParsedQuery): unknown {
+        const table = tables.find((t) => t.EntitySetName === entitySet);
+        if (!table) throw new FakeDataverseError(404, `Resource not found for the segment '${entitySet}'.`);
+        const name = String(table.LogicalName);
+        const row = created?.row(name, id);
+        if (!row) throw new FakeDataverseError(404, `${name} With Id = ${id} Does Not Exist`);
+        const known = new Set((env.attributes[name] ?? []).map((a) => String(a.LogicalName)));
+        const unknown = query.select?.find((k) => !known.has(k));
+        if (unknown) throw new FakeDataverseError(400, `Could not find a property named '${unknown}' on type 'Microsoft.Dynamics.CRM.${name}'.`);
+        const idColumn = String(table.PrimaryIdAttribute);
+        return { [idColumn]: id, ...Object.fromEntries((query.select ?? [...known]).filter((k) => k in row).map((k) => [k, row[k]])) };
+    }
+
+    /** The unbound function CalculateRollupField: the record with the one rollup column, as it is now (the fake works nothing out). */
+    function calculateRollup(relativeUrl: string): unknown {
+        const decoded = decodeURIComponent(relativeUrl);
+        const target = /@odata\.id"\s*:\s*"(\w+)\(([0-9a-f-]{36})\)"/.exec(decoded);
+        const column = /@p2='(\w+)'/.exec(decoded)?.[1];
+        if (!target || !column) throw new FakeDataverseError(400, `Fake does not support the URL ${relativeUrl}`);
+        return recordById(target[1] ?? "", target[2] ?? "", { select: [column], expand: new Map(), filter: null, top: null });
+    }
+
     function respond(relativeUrl: string): unknown {
         requests.push(relativeUrl);
         const [path = "", queryString = ""] = relativeUrl.split("?");
         const query = parseQuery(queryString);
 
+        const byId = /^(\w+)\(([0-9a-f-]{36})\)$/.exec(path);
+        if (byId) return recordById(byId[1] ?? "", byId[2] ?? "", query);
+        if (path.startsWith("CalculateRollupField(")) return calculateRollup(relativeUrl);
         if (path === "solutions") return ordinaryTable(env.solutions ?? [], SOLUTION_PROPERTIES, query);
         if (path === "sdkmessageprocessingsteps") return ordinaryTable(env.pluginSteps ?? [], PLUGIN_STEP_PROPERTIES, query, new Set(["sdkmessageid"]));
         if (path === "workflows") return ordinaryTable(env.workflows ?? [], WORKFLOW_PROPERTIES, query);

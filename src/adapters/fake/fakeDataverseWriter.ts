@@ -46,6 +46,10 @@ export interface FakeDataverseWriter extends DataverseWriter {
      * once for the first record of it when that is sent alone. "createMany" and "updateMany" reject only the batch.
      */
     failNext(table: string, message: string, method?: FakeRequest["method"]): void;
+    /** The columns of a created record as a read would answer them (written values, state and reason, and what `compute` planted); null when there is none. */
+    row(table: string, id: string): Json | null;
+    /** Plants what Dataverse would work out itself (a calculated or rollup column) on a created record; the fake computes nothing. */
+    compute(id: string, values: Json): void;
     /** Keeps every create waiting until the returned release function is called, like a slow environment. */
     hold(): () => void;
 }
@@ -280,10 +284,20 @@ export function createFakeDataverseWriter(env: RawEnvironment = demoEnvironment)
     /** The table a record belongs to, whether the run created it or the environment already had it. */
     const tableOf = (id: string) => records.get(id)?.table ?? seeded.get(id);
 
+    const computed = new Map<string, Json>();
+
     return {
         records,
         requests,
         associations,
+        row(table, id) {
+            const record = records.get(id);
+            if (record?.table !== table) return null;
+            return { ...record.values, statecode: record.state, statuscode: record.reason, ...computed.get(id) };
+        },
+        compute(id, values) {
+            computed.set(id, { ...computed.get(id), ...values });
+        },
         bulkDeleteJobs,
         failNext(table, message, method = "create") {
             failures.push({ table, message, method });

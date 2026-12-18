@@ -516,6 +516,22 @@ export const en = {
         interrupted: (reason: string) => `The run was interrupted: ${reason}`,
         failuresLabel: "Errors",
         recentLabel: "Created last",
+        readBack: {
+            label: "Calculated values",
+            intro: "Calculated and rollup columns that Dataverse works out itself:",
+            read: "Read values",
+            recalculate: "Recalculate rollups, then read",
+            recalculateTitle:
+                "Dataverse updates rollup columns in the background, often an hour later. This asks for the rollups of the first records now (needs the right to run the calculation).",
+            reading: "Reading …",
+            failed: (reason: string) => `Reading failed: ${reason}`,
+            problemsLabel: "Records that could not be read",
+            cardLabel: (card: string) => `Calculated values of ${card}`,
+            caption: (card: string, shown: number, created: number) => `${card}: the first ${shown} of ${created} records`,
+            record: "Record",
+            none: "–",
+            kinds: { calculated: "calculated", rollup: "rollup" },
+        },
         skipped: "skipped because a linked record is missing.",
         statusNotSet: (reason: string) => `created, but status not set: ${reason}`,
         hints: {

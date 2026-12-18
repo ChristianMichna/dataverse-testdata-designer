@@ -493,6 +493,22 @@ export const de: Messages = {
         interrupted: (reason) => `Der Lauf wurde unterbrochen: ${reason}`,
         failuresLabel: "Fehler",
         recentLabel: "Zuletzt angelegt",
+        readBack: {
+            label: "Berechnete Werte",
+            intro: "Berechnete Spalten und Rollup-Spalten, die Dataverse selbst ausrechnet:",
+            read: "Werte lesen",
+            recalculate: "Rollups neu berechnen, dann lesen",
+            recalculateTitle:
+                "Dataverse aktualisiert Rollup-Spalten im Hintergrund, oft erst nach einer Stunde. Das fragt die Rollups der ersten Datensätze jetzt ab (braucht das Recht, die Berechnung auszuführen).",
+            reading: "Lese …",
+            failed: (reason) => `Lesen fehlgeschlagen: ${reason}`,
+            problemsLabel: "Datensätze, die nicht gelesen werden konnten",
+            cardLabel: (card) => `Berechnete Werte von ${card}`,
+            caption: (card, shown, created) => `${card}: die ersten ${shown} von ${created} Datensätzen`,
+            record: "Datensatz",
+            none: "–",
+            kinds: { calculated: "berechnet", rollup: "Rollup" },
+        },
         skipped: "übersprungen, weil ein verknüpfter Datensatz fehlt.",
         statusNotSet: (reason) => `angelegt, aber Status nicht gesetzt: ${reason}`,
         hints: {

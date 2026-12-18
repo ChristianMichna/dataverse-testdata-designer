@@ -9,10 +9,12 @@
  * app installed) are skipped with a note and show as skipped, not as passed.
  */
 import { afterEach, describe, expect, it, type TestContext } from "vitest";
-import type { DataverseWriter } from "../../src/core/ports";
+import type { DataverseClient, DataverseWriter } from "../../src/core/ports";
 
 export interface WriteTarget {
     writer: DataverseWriter;
+    /** The tool's read side, which can read what the writer created (the read-back after a run). */
+    client: DataverseClient;
     /** Deletes a record the test created. Test support only, the tool itself never deletes. */
     remove(table: string, id: string): Promise<void>;
     /** One column of a record the test created. Test support only. */
@@ -51,6 +53,18 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
         afterEach(async () => {
             // Children first, so no lookup blocks a delete.
             for (const { table, id, target } of created.splice(0)) await target.remove(table, id);
+        });
+
+        it("reads a created record back by its id with only the columns asked for (the read-back after a run)", async () => {
+            const target = await createTarget();
+            const id = await create(target, "account", { name: "TDG-CONTR-Lesen" });
+            const row = (await target.client.getJson(`accounts(${id})?$select=name`)) as Record<string, unknown>;
+            expect(row).toMatchObject({ accountid: id, name: "TDG-CONTR-Lesen" });
+            expect(
+                Object.keys(row)
+                    .filter((k) => !k.startsWith("@"))
+                    .sort(),
+            ).toEqual(["accountid", "name"]);
         });
 
         it("creates a record and returns its id", async () => {

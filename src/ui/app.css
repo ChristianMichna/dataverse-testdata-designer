@@ -1870,6 +1870,26 @@
         margin-left: auto;
     }
 
+    .read-back {
+        padding-bottom: 12px;
+
+        & table {
+            margin: 4px 12px 8px;
+            width: auto;
+        }
+
+        & caption {
+            text-align: left;
+            padding-bottom: 4px;
+        }
+
+        & th,
+        & td {
+            padding: 2px 16px 2px 0;
+            text-align: left;
+        }
+    }
+
     .run-start {
         position: relative;
         display: inline-flex;

@@ -1,0 +1,125 @@
+/**
+ * Reading back what Dataverse worked out itself: the calculated and rollup columns of the records a run created. A run
+ * only sends what the plan says, so these values show whether the business logic on the tables did what was expected.
+ * Only the first records of each card are read (the others are alike), and a rollup can be recalculated first, because
+ * Dataverse recalculates rollups in the background and a run that just ended has usually not been counted yet.
+ */
+import type { ColumnInfo, TableDetail } from "../metadata";
+import type { Scenario } from "../plan";
+import type { DataverseClient } from "../ports";
+import type { CreatedEvent } from "./executeRun";
+
+/** Records read per card; the number of requests stays small however large the run was. */
+export const READ_BACK_RECORDS = 5;
+/** Requests in flight at once, like the run. */
+const PARALLEL_READS = 4;
+
+export interface ReadBackColumn {
+    logicalName: string;
+    displayName: string;
+    computed: "calculated" | "rollup";
+}
+
+interface ReadBackRecord {
+    /** 1-based number of the record within its card. */
+    number: number;
+    id: string;
+    /** The value of each column, null when Dataverse has none (yet). */
+    values: Record<string, unknown>;
+}
+
+interface ReadBackCard {
+    nodeId: string;
+    table: string;
+    columns: ReadBackColumn[];
+    records: ReadBackRecord[];
+    /** What the run created for the card; `records` holds only the first ones. */
+    created: number;
+}
+
+export interface ReadBackResult {
+    cards: ReadBackCard[];
+    /** Reads that were refused, with the reason; the other values are still there. */
+    problems: string[];
+}
+
+/** The calculated and rollup columns a table has (their helper columns, such as a rollup's base value, are left out). */
+export function computedColumnsOf(detail: TableDetail): ReadBackColumn[] {
+    return detail.columns.flatMap((c: ColumnInfo) =>
+        c.computed && !c.attributeOf ? [{ logicalName: c.logicalName, displayName: c.displayName, computed: c.computed }] : [],
+    );
+}
+
+/** The retrieve of one record with some of its columns. */
+function readBackUrl(entitySet: string, id: string, columns: readonly string[]): string {
+    return `${entitySet}(${id})?$select=${columns.join(",")}`;
+}
+
+/** The function that works out one rollup column of one record now, and answers the record with that column. */
+function rollupUrl(entitySet: string, id: string, column: string): string {
+    const target = encodeURIComponent(JSON.stringify({ "@odata.id": `${entitySet}(${id})` }));
+    return `CalculateRollupField(Target=@p1,FieldName=@p2)?@p1=${target}&@p2='${column}'`;
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export interface ReadBackOptions {
+    /** Work out the rollup columns first (one request per record and rollup column). */
+    recalculate: boolean;
+    signal?: AbortSignal;
+}
+
+export async function readBack(
+    client: DataverseClient,
+    scenario: Scenario,
+    tables: Readonly<Record<string, TableDetail>>,
+    created: readonly CreatedEvent[],
+    options: ReadBackOptions,
+): Promise<ReadBackResult> {
+    const problems: string[] = [];
+    const jobs: Array<() => Promise<void>> = [];
+    const cards: ReadBackCard[] = [];
+    for (const node of scenario.nodes) {
+        const detail = tables[node.table];
+        const columns = detail ? computedColumnsOf(detail) : [];
+        const own = created.filter((e) => e.nodeId === node.id).sort((a, b) => a.number - b.number);
+        if (!detail || columns.length === 0 || own.length === 0) continue;
+        const card: ReadBackCard = { nodeId: node.id, table: node.table, columns, records: [], created: own.length };
+        cards.push(card);
+        const set = detail.table.entitySetName;
+        for (const event of own.slice(0, READ_BACK_RECORDS)) {
+            const record: ReadBackRecord = { number: event.number, id: event.id, values: {} };
+            card.records.push(record);
+            jobs.push(async () => {
+                if (options.recalculate) {
+                    for (const column of columns.filter((c) => c.computed === "rollup")) {
+                        try {
+                            await client.getJson(rollupUrl(set, event.id, column.logicalName));
+                        } catch (error) {
+                            problems.push(`${node.table} ${String(event.number)}: recalculating ${column.logicalName} failed: ${message(error)}`);
+                        }
+                    }
+                }
+                try {
+                    record.values = (await client.getJson(
+                        readBackUrl(
+                            set,
+                            event.id,
+                            columns.map((c) => c.logicalName),
+                        ),
+                    )) as Record<string, unknown>;
+                } catch (error) {
+                    problems.push(`${node.table} ${String(event.number)}: reading failed: ${message(error)}`);
+                }
+            });
+        }
+    }
+    const worker = async () => {
+        for (let job = jobs.shift(); job; job = jobs.shift()) {
+            if (options.signal?.aborted) return;
+            await job();
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL_READS, jobs.length) }, worker));
+    return { cards, problems };
+}

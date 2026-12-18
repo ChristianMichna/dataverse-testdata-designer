@@ -217,6 +217,9 @@ const attributes: Record<string, Raw[]> = {
         A.double("new_entfernung", "Entfernung (km)", 0, 20000, 1),
         A.money("new_volumen", "Volumen"),
         A.memo("new_beschreibung", "Beschreibung", 2000),
+        // Worked out by Dataverse, never written: a rollup (number of positions) and a calculated column (title from name and channel).
+        A.integer("new_positionen", "Positionen", 0, 1000, { create: false, update: false, source: 2 }),
+        A.text("new_titel", "Titel", 300, { create: false, update: false, source: 1 }),
         ...ownerColumns(),
         A.state([
             [0, "Aktiv", 1],
