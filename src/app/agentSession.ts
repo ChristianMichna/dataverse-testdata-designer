@@ -1,7 +1,7 @@
 /**
  * An AI agent launches the tool and waits for an answer. A plan to run lands on the canvas; the user
- * confirms the run as always, and the result goes back to the agent. Everything else the agent can
- * ask for is answered right away. The window closes when the answer is returned.
+ * confirms the run as always, and the result goes back to the agent. A cleanup of one run waits for the
+ * user's confirmation the same way. Everything else the agent can ask for is answered right away. The window closes when the answer is returned.
  */
 import { createStore } from "zustand/vanilla";
 import { errorAnswer, readAgentPlan, readCleanupRequest, runAgentTool, runAnswer, type AgentToolResult } from "../core/agent";
@@ -23,7 +23,7 @@ export interface AgentSessionState {
     /**
      * none: the user opened the tool. proposed: an AI plan waits for the user's decision. running: the user
      * confirmed and the run is under way. cleanup: the AI asked to delete the records of one run and waits for the
-     * user's decision (see `cleanupRunId`). invalid: the plan could not be read and the AI was told.
+     * user's decision (see `cleanupAsk`). invalid: the plan could not be read and the AI was told.
      * answered: the AI has its answer. failed: the tool could not talk to the AI (see `error`).
      */
     status: "none" | "proposed" | "running" | "cleanup" | "invalid" | "answered" | "failed";
@@ -107,7 +107,7 @@ export function createAgentSession({ host, plan, run, cleanup, log, logWaitMs = 
             await plan.getState().loadPlan(read.name, read.scenario);
             const { tables } = plan.getState();
             const jobTables = cleanupQueries(read.scenario, tables, read.runId).map((q) => q.table);
-            const environment = await client.getEnvironment();
+            const environment = await client.getEnvironment().catch(() => null);
             if (!environment) {
                 const error = "No connection is selected in Power Platform ToolBox. Select one for this tool and call again.";
                 set({ error });
@@ -178,7 +178,7 @@ export function createAgentSession({ host, plan, run, cleanup, log, logWaitMs = 
                 // The status leaves "cleanup" before anything is sent, so a second click cannot create a second job.
                 set({ status: "running" });
                 // The user agreed to a job in the environment that was named; the connection may have changed since.
-                const current = await client.getEnvironment();
+                const current = await client.getEnvironment().catch(() => null);
                 if (current?.url !== request.ask.environment.url) {
                     await answer(errorAnswer(new Error("The connection changed while the user was deciding, so no job was created. Ask again.")));
                     return;

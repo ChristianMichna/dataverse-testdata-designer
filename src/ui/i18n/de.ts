@@ -575,7 +575,7 @@ export const de: Messages = {
         cleaning: (runId) => `Der Aufräum-Job für den Lauf ${runId} wird angelegt. Die KI bekommt die Antwort, sobald er da ist.`,
         createJob: "Aufräum-Job anlegen",
         running: "Der Lauf für die KI läuft. Das Ergebnis geht an sie zurück, sobald er endet.",
-        invalid: (reason) => `Fehler: Der Plan der KI konnte nicht gelesen werden: ${reason}`,
+        invalid: (reason) => `Fehler: Die Anfrage der KI konnte nicht ausgeführt werden: ${reason}`,
         failed: (reason) => `Fehler: Die KI konnte nicht beantwortet werden: ${reason}`,
         answered: "Die Antwort ging an die KI.",
     },

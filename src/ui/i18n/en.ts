@@ -598,7 +598,7 @@ export const en = {
         cleaning: (runId: string) => `The cleanup job for run ${runId} is being created. The AI gets the answer when it is done.`,
         createJob: "Create cleanup job",
         running: "The run for the AI is under way. Its result goes back when it ends.",
-        invalid: (reason: string) => `Error: the AI's plan could not be read: ${reason}`,
+        invalid: (reason: string) => `Error: the AI's request could not be carried out: ${reason}`,
         failed: (reason: string) => `Error: the AI could not be answered: ${reason}`,
         answered: "The answer went back to the AI.",
     },

@@ -330,6 +330,18 @@ describe("an AI asks for a cleanup", () => {
         expect(answers).toEqual([{ status: "error", error: expect.stringContaining("connection changed") as string }]);
     });
 
+    it("answers the AI when the connection cannot be read on confirm", async () => {
+        const client = createFakeDataverseClient();
+        let broken = false;
+        const flaky: DataverseClient = { ...client, getEnvironment: () => (broken ? Promise.reject(new Error("host gone")) : client.getEnvironment()) };
+        const { session, writer, answers } = setup(cleanup, createFakeDataverseWriter(), false, null, undefined, flaky);
+        await session.getState().open();
+        broken = true;
+        await session.getState().confirmCleanup();
+        expect(writer.bulkDeleteJobs).toEqual([]);
+        expect(answers).toEqual([{ status: "error", error: expect.stringContaining("connection changed") as string }]);
+    });
+
     it("refuses a plan whose tables cannot carry the run prefix, and a launch without a connection", async () => {
         const noPrefix = setup({ action: "cleanup", plan: { nodes: [{ table: "systemuser" }] }, runId: "AB234" });
         await noPrefix.session.getState().open();
