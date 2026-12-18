@@ -16,6 +16,7 @@ const BASE_PROPERTIES = [
     "IsPrimaryName",
     "IsCustomAttribute",
     "AttributeOf",
+    "SourceType",
 ];
 
 const REL_PROPERTIES = [
@@ -48,6 +49,9 @@ const TYPED_QUERIES = {
 } as const;
 
 type TypedName = keyof typeof TYPED_QUERIES;
+
+/** SourceType of an attribute: 0 a column that holds what was written to it, 1 calculated, 2 rollup, 3 a formula column (Power Fx; counted as calculated, not checked live). */
+const COMPUTED: Record<number, "calculated" | "rollup"> = { 1: "calculated", 2: "rollup", 3: "calculated" };
 
 const TYPE_BY_NAME: Record<string, ColumnInfo["type"]> = {
     StringType: "text",
@@ -125,6 +129,7 @@ function toColumn(read: LabelReader, base: Raw, typed: Raw | undefined): ColumnI
         isPrimaryName: bool(base, "IsPrimaryName"),
         isCustom: bool(base, "IsCustomAttribute"),
         attributeOf: strOrNull(base, "AttributeOf"),
+        computed: COMPUTED[numOrNull(base, "SourceType") ?? 0] ?? null,
     };
     const t = typed ?? {};
     const type = TYPE_BY_NAME[rawType] ?? "other";

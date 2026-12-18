@@ -42,6 +42,8 @@ interface ColumnBase {
     isCustom: boolean;
     /** Set for helper columns such as "parentcustomeridname" that belong to another column. */
     attributeOf: string | null;
+    /** A column Dataverse works out itself (SourceType 1 calculated, 2 rollup); null for an ordinary column. */
+    computed: "calculated" | "rollup" | null;
 }
 
 export interface ChoiceOption {

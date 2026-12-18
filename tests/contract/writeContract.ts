@@ -9,10 +9,13 @@
  * app installed) are skipped with a note and show as skipped, not as passed.
  */
 import { afterEach, describe, expect, it, type TestContext } from "vitest";
-import type { DataverseWriter } from "../../src/core/ports";
+import type { DataverseClient, DataverseWriter } from "../../src/core/ports";
+import { readBackUrl, rollupUrl } from "../../src/core/run/readBack";
 
 export interface WriteTarget {
     writer: DataverseWriter;
+    /** The tool's read side, which can read what the writer created (the read-back after a run). */
+    client: DataverseClient;
     /** Deletes a record the test created. Test support only, the tool itself never deletes. */
     remove(table: string, id: string): Promise<void>;
     /** One column of a record the test created. Test support only. */
@@ -51,6 +54,35 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
         afterEach(async () => {
             // Children first, so no lookup blocks a delete.
             for (const { table, id, target } of created.splice(0)) await target.remove(table, id);
+        });
+
+        it("reads a created record back by its id with only the columns asked for (the read-back after a run)", async () => {
+            const target = await createTarget();
+            const id = await create(target, "account", { name: "TDG-CONTR-Lesen" });
+            const row = (await target.client.getJson(`accounts(${id})?$select=name`)) as Record<string, unknown>;
+            expect(row).toMatchObject({ accountid: id, name: "TDG-CONTR-Lesen" });
+            expect(
+                Object.keys(row)
+                    .filter((k) => !k.startsWith("@"))
+                    .sort(),
+            ).toEqual(["accountid", "name"]);
+        });
+
+        it("tells which columns are calculated or rollup (SourceType) and recalculates a rollup column of a created record", async (context) => {
+            const target = await createTarget();
+            const attributes = (await target.client.getJson("EntityDefinitions(LogicalName='account')/Attributes?$select=LogicalName,SourceType")) as {
+                value: Array<{ LogicalName: string; SourceType: number | null }>;
+            };
+            // Every column answers SourceType: a number, or null for an ordinary column.
+            for (const a of attributes.value) expect(a.SourceType === null || typeof a.SourceType === "number", a.LogicalName).toBe(true);
+            const rollup = attributes.value.find((a) => a.SourceType === 2);
+            if (!rollup) return context.skip("the account table has no rollup column in this environment (opendeals comes with the Sales app)");
+            const id = await create(target, "account", { name: "TDG-CONTR-Rollup" });
+            // The values are only read: null before the first calculation, a number after it.
+            const plain = (await target.client.getJson(readBackUrl("accounts", id, [rollup.LogicalName]))) as Record<string, unknown>;
+            expect(plain).toHaveProperty(rollup.LogicalName);
+            const recalculated = (await target.client.getJson(rollupUrl("accounts", id, rollup.LogicalName))) as Record<string, unknown>;
+            expect(recalculated).toHaveProperty(rollup.LogicalName);
         });
 
         it("creates a record and returns its id", async () => {

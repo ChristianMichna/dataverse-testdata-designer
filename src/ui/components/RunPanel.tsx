@@ -7,6 +7,7 @@ import { useMessages } from "../i18n/useMessages";
 import { failureHint } from "../failureHint";
 import { ContinueRun } from "./ContinueRun";
 import { Icon } from "./Icon";
+import { ReadBack } from "./ReadBack";
 
 interface RunPanelProps {
     run: RunStore;
@@ -111,6 +112,7 @@ export function RunPanel({ run, labels, onOpenCleanup, onSelect, environment }: 
                         })}
                     </ul>
                 )}
+                <ReadBack run={run} labels={labels} />
                 <ul className="run-log" aria-label={m.recentLabel}>
                     {state.recent.map((event) => (
                         <li key={event.id}>

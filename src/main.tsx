@@ -41,8 +41,12 @@ async function start() {
     document.documentElement.lang = locale;
     // One governor for reads and writes: a throttle on either makes both wait.
     const governor = createGovernor(systemClock);
-    const client = governor.client(inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient());
-    const writer = governor.writer(inPptb ? createPptbDataverseWriter(window.dataverseAPI) : createFakeDataverseWriter());
+    // In a plain browser the demo client reads back what the demo writer created.
+    const demoWriter = createFakeDataverseWriter();
+    const client = governor.client(
+        inPptb ? createPptbDataverseClient(window.dataverseAPI, window.toolboxAPI) : createFakeDataverseClient(undefined, demoWriter),
+    );
+    const writer = governor.writer(inPptb ? createPptbDataverseWriter(window.dataverseAPI) : demoWriter);
     const files = inPptb ? createPptbFileStore(window.toolboxAPI.fileSystem, CATALOGS[locale].fileDialogs) : createBrowserFileStore();
     const clipboard = inPptb ? createPptbClipboard(window.toolboxAPI.utils) : createBrowserClipboard();
     const invocation = inPptb ? createPptbInvocation(window.toolboxAPI.invocation) : createNoInvocation();

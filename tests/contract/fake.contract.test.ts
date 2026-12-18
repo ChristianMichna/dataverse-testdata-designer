@@ -9,6 +9,7 @@ describeWriteContract("fake (demo environment)", () => {
     const writer = createFakeDataverseWriter();
     return Promise.resolve({
         writer,
+        client: createFakeDataverseClient(undefined, writer),
         remove: (_table, id) => Promise.resolve(void writer.records.delete(id)),
         read: (_table, id, column) => {
             const record = writer.records.get(id);

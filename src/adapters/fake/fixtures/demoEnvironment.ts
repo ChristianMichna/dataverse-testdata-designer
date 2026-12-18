@@ -130,6 +130,7 @@ const attributes: Record<string, Raw[]> = {
         A.text("websiteurl", "Website", 200, { format: "Url" }),
         A.integer("numberofemployees", "Mitarbeiter", 0, 1000000000),
         A.money("revenue", "Jahresumsatz"),
+        A.integer("opendeals", "Offene Verkaufschancen", 0, 1000000000, { create: false, update: false, source: 2 }),
         A.lookup("transactioncurrencyid", "Währung", ["transactioncurrency"]),
         A.globalChoice("industrycode", "Branche", [
             [1, "Buchhaltung"],
@@ -217,6 +218,9 @@ const attributes: Record<string, Raw[]> = {
         A.double("new_entfernung", "Entfernung (km)", 0, 20000, 1),
         A.money("new_volumen", "Volumen"),
         A.memo("new_beschreibung", "Beschreibung", 2000),
+        // Worked out by Dataverse, never written: a rollup (number of positions) and a calculated column (title from name and channel).
+        A.integer("new_positionen", "Positionen", 0, 1000, { create: false, update: false, source: 2 }),
+        A.text("new_titel", "Titel", 300, { create: false, update: false, source: 1 }),
         ...ownerColumns(),
         A.state([
             [0, "Aktiv", 1],
