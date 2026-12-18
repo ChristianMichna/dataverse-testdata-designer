@@ -83,9 +83,9 @@ describe("many-to-many links in the inspector", () => {
         const { user } = await setup(collection);
         await user.click(screen.getByRole("button", { name: "Importieren" }));
         await screen.findByRole("group", { name: "Karte Anfrage" });
-        const legend = screen.getByText("Verweislinien").closest("div") as HTMLElement;
-        expect(legend.textContent).toContain("Mehrfach-Verknüpfung");
-        expect(legend.textContent).not.toContain("Verteilt");
+        const terms = screen.getAllByRole("term").map((t) => t.textContent);
+        expect(terms).toContain("Mehrfach-Verknüpfung");
+        expect(terms).not.toContain("Verteilt");
     });
 
     it("reports a refused link in the run tab as a link that failed, not as a status that was not set", async () => {

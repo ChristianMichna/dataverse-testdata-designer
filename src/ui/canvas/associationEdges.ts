@@ -1,8 +1,7 @@
 import type { Edge } from "@xyflow/react";
 import type { PlanAssociation, Scenario } from "../../core/plan";
 
-/** How far the labels of several links between the same two cards sit apart. */
-const LABEL_STEP = 18;
+import { LABEL_STEP, LANES } from "./linkLayout";
 
 /**
  * The many-to-many links of a plan as canvas edges. A link has no direction of its own, so it is drawn like a lookup: out
@@ -28,7 +27,7 @@ export function associationEdges(scenario: Scenario, label: (link: PlanAssociati
                 sourceHandle: "out",
                 targetHandle: "in",
                 type: "link",
-                data: { lane: index, labelShift: (group.indexOf(link) - (group.length - 1) / 2) * LABEL_STEP },
+                data: { lane: (scenario.edges.length + index) % LANES, labelShift: (group.indexOf(link) - (group.length - 1) / 2) * LABEL_STEP },
                 interactionWidth: 24,
                 label: label(link),
                 className: "edge-association",

@@ -52,6 +52,15 @@ describe("copy and paste of cards that have many-to-many links", () => {
         expect(pasteCards(withoutProduct, clip, { x: 40, y: 40 }).scenario.associations).toBeUndefined();
     });
 
+    it("does not link the copy to a card of another table that took over the id of the card that was gone", () => {
+        const s = plan();
+        const clip = copyCards(s, ["n1"]);
+        // n2 (a product) is removed; the next card added gets n2 again, but is an inquiry.
+        const swapped = addNode(removeNode(s, "n2"), "new_anfrage", { x: 300, y: 0 }).scenario;
+        expect(swapped.nodes.map((n) => `${n.id}:${n.table}`)).toEqual(["n1:new_anfrage", "n2:new_anfrage"]);
+        expect(pasteCards(swapped, clip, { x: 40, y: 40 }).scenario.associations).toBeUndefined();
+    });
+
     it("can be pasted again and again without clashing ids", () => {
         const s = plan();
         const clip = copyCards(s, ["n1"]);

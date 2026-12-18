@@ -482,9 +482,9 @@ export function pasteCards(scenario: Scenario, clip: CardClip, offset: Position)
     const allNodes = [...scenario.nodes, ...nodes];
     // A link between copies joins the copies; a link to a card that was not copied stays if that card is still there.
     const associations = [...(scenario.associations ?? [])];
+    const survives = (id: string, table: string) => renamed.has(id) || scenario.nodes.some((n) => n.id === id && n.table === table);
     for (const { fromTable, toTable, ...link } of clip.associations ?? []) {
-        const stays = (id: string, table: string) => renamed.has(id) || scenario.nodes.some((n) => n.id === id && n.table === table);
-        if (!stays(link.from, fromTable) || !stays(link.to, toTable)) continue;
+        if (!survives(link.from, fromTable) || !survives(link.to, toTable)) continue;
         associations.push({ ...link, id: nextId("a", associations), from: renamed.get(link.from) ?? link.from, to: renamed.get(link.to) ?? link.to });
     }
     const pasted: Scenario = { ...scenario, nodes: allNodes, edges: keepPerParent(wished, edges, allNodes) };

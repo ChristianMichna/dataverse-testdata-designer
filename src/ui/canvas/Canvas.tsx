@@ -15,6 +15,7 @@ import { focusArea } from "../focusAreas";
 import { motionDuration } from "../motion";
 import { useCanvasMenuKey, useCardShortcuts, useDeleteShortcut, useTidyShortcut, useUndoShortcuts } from "./cardShortcuts";
 import { associationEdges } from "./associationEdges";
+import { LABEL_STEP, LANES } from "./linkLayout";
 import { LinkEdge } from "./LinkEdge";
 import { orderedSelection } from "./orderedSelection";
 import { createStableNodes, sameCardState } from "./stableNodes";
@@ -24,11 +25,6 @@ import { useViewFollowsPlan } from "./useViewFollowsPlan";
 
 const nodeTypes = { table: TableCard };
 const edgeTypes = { link: LinkEdge };
-
-/** Links that need a lane above the cards take one of this many, so a few of them do not run on top of each other. */
-const LANES = 3;
-/** How far apart (in pixels) the labels of the links into one card sit. */
-const LABEL_STEP = 16;
 
 /** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
 const lookupColumnOf = (c: { sourceHandle?: string | null }) => (c.sourceHandle && c.sourceHandle !== "out" ? c.sourceHandle : null);
@@ -189,6 +185,8 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
         return [...lookups, ...associationEdges(scenario, (link) => `${link.relationship}, ${associationModes[link.mode]}`)];
     }, [scenario, tables, card, associationModes]);
 
+    const hasLookups = scenario.edges.length > 0;
+    const hasAssociations = (scenario.associations?.length ?? 0) > 0;
     const state = store.getState();
     const menuId = useId();
     const closeMenu = useCallback((restoreFocus: boolean) => {
@@ -320,9 +318,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
                     </button>
                 )}
             </Panel>
-            {(scenario.edges.length > 0 || (scenario.associations?.length ?? 0) > 0) && (
-                <LinkLegend lookups={scenario.edges.length > 0} associations={(scenario.associations?.length ?? 0) > 0} />
-            )}
+            {(hasLookups || hasAssociations) && <LinkLegend lookups={hasLookups} associations={hasAssociations} />}
             <UndoNotice store={store} />
             {menu && <MenuList id={menuId} label={m.menuLabel} items={menuItems} anchor={menu.anchor} host={menu.host} onClose={closeMenu} />}
         </ReactFlow>
