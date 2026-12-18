@@ -61,6 +61,11 @@ export const FAKER_CATEGORIES = [
 export type FakerCategory = (typeof FAKER_CATEGORIES)[number];
 export const isFakerCategory = (value: unknown): value is FakerCategory => FAKER_CATEGORIES.includes(value as FakerCategory);
 
+/** The kinds of sample file a "file" setting can write: a small, valid file of the format. */
+export const FILE_FORMATS = ["png", "txt", "csv", "pdf"] as const;
+export type FileFormat = (typeof FILE_FORMATS)[number];
+export const isFileFormat = (value: unknown): value is FileFormat => FILE_FORMATS.includes(value as FileFormat);
+
 /** A value a column can be given directly. */
 export type FixedValue = string | number | boolean;
 
@@ -80,6 +85,7 @@ export interface ListItem {
  *  - sequence: start, start + step, start + 2 * step, … (number columns).
  *  - range: a random number or date between two ends, both included (number and date columns).
  *  - faker: a kind of fake text (text columns).
+ *  - file: a small sample file as base64 (image columns, and text columns that hold a file such as a note's attachment).
  *  - generated: the column is on the card and the generator picks the value.
  */
 export type FieldSetting =
@@ -89,6 +95,7 @@ export type FieldSetting =
     | { kind: "sequence"; start: number; step: number }
     | { kind: "range"; min: string | number; max: string | number }
     | { kind: "faker"; category: FakerCategory }
+    | { kind: "file"; format: FileFormat }
     | { kind: "generated" };
 
 /** statecode and statuscode; the reason must belong to the state. */

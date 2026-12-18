@@ -72,6 +72,13 @@ const tables = [
         objectTypeCode: 4212,
     }),
     entityDefinition({
+        logicalName: "annotation",
+        displayName: "Notiz",
+        entitySetName: "annotations",
+        primaryName: "subject",
+        objectTypeCode: 5,
+    }),
+    entityDefinition({
         logicalName: "new_anfrage",
         displayName: "Anfrage",
         entitySetName: "new_anfrages",
@@ -160,6 +167,7 @@ const attributes: Record<string, Raw[]> = {
             [1, "Männlich"],
             [2, "Weiblich"],
         ]),
+        A.image("entityimage", "Bild"),
         A.customer("parentcustomerid", "Firmenname"),
         A.entityName("parentcustomeridtype", "parentcustomerid"),
         A.helperName("parentcustomeridname", "parentcustomerid"),
@@ -345,6 +353,22 @@ const attributes: Record<string, Raw[]> = {
         A.id("activityid", "Aufgabe"),
         A.text("subject", "Betreff", 200, { primaryName: true, required: "ApplicationRequired" }),
         A.date("scheduledend", "Fälligkeitsdatum", false),
+        A.memo("description", "Beschreibung", 2000),
+        A.lookup("regardingobjectid", "Betrifft", ["account", "contact"]),
+        A.entityName("regardingobjecttypecode", "regardingobjectid"),
+        A.helperName("regardingobjectidname", "regardingobjectid"),
+    ],
+    annotation: [
+        A.id("annotationid", "Notiz"),
+        A.text("subject", "Titel", 500, { primaryName: true }),
+        A.memo("notetext", "Beschreibung", 100000),
+        A.text("filename", "Dateiname", 255),
+        A.text("mimetype", "MIME-Typ", 256),
+        A.text("documentbody", "Dokument", 1073741823),
+        A.boolean("isdocument", "Ist Dokument", "Ja", "Nein", { create: false }),
+        A.lookup("objectid", "Betrifft", ["account", "contact"]),
+        A.entityName("objecttypecode", "objectid"),
+        A.helperName("objectidname", "objectid"),
     ],
     new_kampagnenkanal: minimal("new_kampagnenkanalid", "new_name", "Kampagnenkanal"),
     new_anfrage_product: [A.id("new_anfrage_productid", "Anfrage-Produkt"), A.guid("new_anfrageid", "Anfrage"), A.guid("productid", "Produkt")],
@@ -352,7 +376,8 @@ const attributes: Record<string, Raw[]> = {
 };
 
 const rel = (r: RelSpec) => relationship(r);
-const customerRels = (table: string, set: string, column: string): Raw[] =>
+/** `suffix` is what follows the target in the navigation property: a task is `regardingobjectid_contact_task`, a note `objectid_contact`. */
+const customerRels = (table: string, set: string, column: string, suffix = ""): Raw[] =>
     ["account", "contact"].map((target) =>
         rel({
             schemaName: `${table}_${column}_${target}`,
@@ -360,7 +385,7 @@ const customerRels = (table: string, set: string, column: string): Raw[] =>
             referencingAttribute: column,
             referencedEntity: target,
             referencedAttribute: `${target}id`,
-            referencingNav: `${column}_${target}`,
+            referencingNav: `${column}_${target}${suffix}`,
             referencedNav: `${set}_${column}_${target}`,
         }),
     );
@@ -406,6 +431,8 @@ const relationships: Raw[] = [
     }),
     ...customerRels("contact", "contacts", "parentcustomerid"),
     ownerRel("contact", "contacts"),
+    ...customerRels("annotation", "annotations", "objectid"),
+    ...customerRels("task", "tasks", "regardingobjectid", "_task"),
     // Custom lookups: the navigation property follows the lookup's SchemaName, not its logical name.
     rel({
         schemaName: "new_contact_new_anfrage_kundeid",

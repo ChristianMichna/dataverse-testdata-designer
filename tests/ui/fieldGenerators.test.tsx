@@ -118,4 +118,12 @@ describe("a multi-select column", () => {
         expect(fields).toEqual({ new_interessen: { kind: "fixed", value: "100000000,100000002" } });
         expect(within(screen.getByRole("main", { name: "Plan" })).getByText("Beratung; Schulung")).toBeTruthy();
     });
+
+    it("fills an image column with a sample picture, typed as file(png), and shows it as typed", async () => {
+        const { user, exported, valueOf, card } = await setup("Kontakt");
+        const value = await valueOf("Bild (entityimage)", "Bild");
+        await user.type(value, "file(png){Enter}");
+        expect(await exported()).toEqual({ entityimage: { kind: "file", format: "png" } });
+        expect(within(card()).getByText("file(png)")).toBeTruthy();
+    });
 });

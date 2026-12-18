@@ -9,7 +9,9 @@ import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
     FAKER_CATEGORIES,
+    FILE_FORMATS,
     isFakerCategory,
+    isFileFormat,
     type Collection,
     type ExistingRecord,
     type FieldSetting,
@@ -123,11 +125,16 @@ function readField(value: unknown, path: string): FieldSetting {
             if (!isFakerCategory(category)) throw new ShapeError(`${path}.category must be one of ${FAKER_CATEGORIES.join(", ")}`);
             return { kind: "faker", category };
         }
+        case "file": {
+            const format = text(field, "format", path);
+            if (!isFileFormat(format)) throw new ShapeError(`${path}.format must be one of ${FILE_FORMATS.join(", ")}`);
+            return { kind: "file", format };
+        }
         case "fixed":
             if (!isFixed(field.value)) throw new ShapeError(`${path}.value must be a text, number or true/false`);
             return { kind: "fixed", value: field.value };
         default:
-            throw new ShapeError(`${path}.kind must be "fixed", "pattern", "list", "sequence", "range", "faker" or "generated"`);
+            throw new ShapeError(`${path}.kind must be "fixed", "pattern", "list", "sequence", "range", "faker", "file" or "generated"`);
     }
 }
 

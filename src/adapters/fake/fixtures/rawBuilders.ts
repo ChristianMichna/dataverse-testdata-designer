@@ -147,6 +147,9 @@ export const A = {
             FormatName: { Value: "Text" },
         };
     },
+    image(logical: string, display: string, o: AttrOpts = {}): Raw {
+        return base("ImageAttributeMetadata", "Virtual", "ImageType", logical, display, o);
+    },
     memo(logical: string, display: string, maxLength: number, o: AttrOpts = {}): Raw {
         return { ...base("MemoAttributeMetadata", "Memo", "MemoType", logical, display, o), MaxLength: maxLength, Format: "TextArea" };
     },

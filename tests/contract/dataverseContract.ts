@@ -177,6 +177,24 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(contact.referencedBy.length).toBeGreaterThan(0);
             });
 
+            it("loads the columns of pictures, notes and activities: an image column, an attachment and lookups that can point to many tables", async () => {
+                const client = await createClient();
+                const contact = await loadTableDetail(client, "contact");
+                expect(contact.columns.find((c) => c.logicalName === "entityimage")?.type).toBe("image");
+                const note = await loadTableDetail(client, "annotation");
+                for (const name of ["subject", "notetext", "filename", "mimetype", "documentbody"]) {
+                    expect(
+                        note.columns.find((c) => c.logicalName === name),
+                        `annotation.${name}`,
+                    ).toBeDefined();
+                }
+                expect(note.lookups.find((l) => l.column === "objectid")?.targets.map((t) => t.table)).toEqual(expect.arrayContaining(["account", "contact"]));
+                const task = await loadTableDetail(client, "task");
+                expect(task.lookups.find((l) => l.column === "regardingobjectid")?.targets.map((t) => t.table)).toEqual(
+                    expect.arrayContaining(["account", "contact"]),
+                );
+            });
+
             it("loads number and money constraints", async () => {
                 const account = await loadTableDetail(await createClient(), "account");
                 const employees = column(account, "numberofemployees", "integer");

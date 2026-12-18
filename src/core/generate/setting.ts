@@ -10,6 +10,7 @@ import {
     maxLengthOf,
     PATTERN_NUMBER,
     resolveRelativeDate,
+    sampleFile,
     type DataLocale,
     type FieldSetting,
     type FixedValue,
@@ -109,5 +110,7 @@ export function settingValue(column: ColumnInfo, setting: Exclude<FieldSetting, 
             return undefined;
         case "faker":
             return fakerValue(column, setting.category, ctx.faker, ctx.locale, ctx.room);
+        case "file":
+            return sampleFile(setting.format, ctx.number).content;
     }
 }
