@@ -48,6 +48,12 @@ describe("command palette", () => {
         expect(screen.queryByRole("dialog", { name: "Befehlspalette" })).toBeNull();
     });
 
+    it("opens with a button on the canvas, for those who do not know the shortcut", async () => {
+        const { user, canvas } = await setup();
+        await user.click(canvas().getByRole("button", { name: "Befehle" }));
+        expect(screen.getByRole("dialog", { name: "Befehlspalette" })).toBeTruthy();
+    });
+
     it("adds the table that was typed to the canvas", async () => {
         const { user, canvas, openPalette } = await setup();
         await openPalette();

@@ -430,13 +430,19 @@ export interface CardClip {
     nodes: PlanNode[];
     /** Every edge that starts at a copied card, also those pointing to cards that were not copied. */
     edges: PlanEdge[];
+    /** Every many-to-many link that has a copied card on one side, also those to cards that were not copied. */
+    associations?: Array<PlanAssociation & { fromTable: string; toTable: string }>;
 }
 
 /** Takes the cards with these ids and the edges that start at them. Ids that no card has are ignored. */
 export function copyCards(scenario: Scenario, nodeIds: readonly string[]): CardClip {
     const nodes = scenario.nodes.filter((n) => nodeIds.includes(n.id));
     const copied = new Set(nodes.map((n) => n.id));
-    return { nodes, edges: scenario.edges.filter((e) => copied.has(e.from)) };
+    const tableOf = (id: string) => scenario.nodes.find((n) => n.id === id)?.table ?? "";
+    const associations = (scenario.associations ?? [])
+        .filter((a) => copied.has(a.from) || copied.has(a.to))
+        .map((a) => ({ ...a, fromTable: tableOf(a.from), toTable: tableOf(a.to) }));
+    return { nodes, edges: scenario.edges.filter((e) => copied.has(e.from)), ...(associations.length > 0 ? { associations } : {}) };
 }
 
 /**
@@ -474,5 +480,13 @@ export function pasteCards(scenario: Scenario, clip: CardClip, offset: Position)
         if (stays) edges.push({ ...edge, id: nextId("e", edges), from, to });
     }
     const allNodes = [...scenario.nodes, ...nodes];
-    return { scenario: { ...scenario, nodes: allNodes, edges: keepPerParent(wished, edges, allNodes) }, copies };
+    // A link between copies joins the copies; a link to a card that was not copied stays if that card is still there.
+    const associations = [...(scenario.associations ?? [])];
+    const survives = (id: string, table: string) => renamed.has(id) || scenario.nodes.some((n) => n.id === id && n.table === table);
+    for (const { fromTable, toTable, ...link } of clip.associations ?? []) {
+        if (!survives(link.from, fromTable) || !survives(link.to, toTable)) continue;
+        associations.push({ ...link, id: nextId("a", associations), from: renamed.get(link.from) ?? link.from, to: renamed.get(link.to) ?? link.to });
+    }
+    const pasted: Scenario = { ...scenario, nodes: allNodes, edges: keepPerParent(wished, edges, allNodes) };
+    return { scenario: withAssociations(pasted, associations), copies };
 }
