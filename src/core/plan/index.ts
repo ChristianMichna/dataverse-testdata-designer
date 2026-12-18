@@ -10,6 +10,7 @@ export {
     clearField,
     connect,
     connectFirstFree,
+    freeLookupTo,
     copyCards,
     disconnect,
     emptyScenario,

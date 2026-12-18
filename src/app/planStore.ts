@@ -120,7 +120,8 @@ export interface PlanState {
      * saved collection) takes the new one, so the default name is a text of the language, not a stored English one.
      */
     setDefaults(next: PlanDefaults): void;
-    addTable(table: string, position?: Position): Promise<void>;
+    /** Puts a card of the table on the plan, selects it and loads the table's metadata; resolves to the new card's id. */
+    addTable(table: string, position?: Position): Promise<string>;
     select(nodeId: string | null): void;
     /** Selects several cards; the last one becomes `selected`. */
     setSelection(nodeIds: readonly string[]): void;
@@ -368,6 +369,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                 const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario), position !== undefined);
                 edit(() => ({ scenario, ...selectionOf([node.id]), problem: null }));
                 await loadTables([table]);
+                return node.id;
             },
             select(nodeId) {
                 set(selectionOf(nodeId === null ? [] : [nodeId]));

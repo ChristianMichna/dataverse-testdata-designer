@@ -17,6 +17,7 @@ import { validateScenario } from "../core/plan";
 import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
+import { CommandPalette, type PaletteAreas } from "./components/CommandPalette";
 import { cardLabels } from "./cardLabels";
 import { Dock, type DockTab } from "./components/Dock";
 import { Explorer } from "./components/Explorer";
@@ -102,6 +103,16 @@ export function App({
     const workspace = useRef<HTMLDivElement>(null);
     const workspaceSize = useElementSize(workspace);
     const [tab, setTab] = useState<DockTab>("columns");
+    const [paletteOpen, setPaletteOpen] = useState(false);
+    const paletteIsOpen = useRef(false);
+    useEffect(() => {
+        paletteIsOpen.current = paletteOpen;
+    }, [paletteOpen]);
+    // How the canvas tidies up (and fits the view); the command palette runs it.
+    const tidyCanvas = useRef<(() => void) | null>(null);
+    const onTidyReady = useCallback((tidy: (() => void) | null) => {
+        tidyCanvas.current = tidy;
+    }, []);
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
     const displayName = useCallback((table: string) => catalog.find((t) => t.logicalName === table)?.displayName ?? table, [catalog]);
@@ -156,6 +167,16 @@ export function App({
 
     const { showOverlay, toggleOverlay } = useOverlays(layout, overlay, flyout, drawer);
 
+    // What hides or shows an area: the panel, or in a narrow window the flyout and the drawer. Shortcuts and the command palette share it.
+    const toggles = useMemo(
+        () => ({
+            toggleExplorer: () => (flyout ? toggleOverlay("explorer") : layout.getState().setExplorerOpen(!layout.getState().explorerOpen)),
+            toggleInspector: () => (drawer ? toggleOverlay("inspector") : layout.getState().setInspectorOpen(!layout.getState().inspectorOpen)),
+            toggleDock: () => layout.getState().setDockOpen(!layout.getState().dockOpen),
+        }),
+        [layout, flyout, drawer, toggleOverlay],
+    );
+
     // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area, Ctrl+Alt+B the inspector (Cmd on a Mac), as in VS Code.
     // In a narrow window the first and the last open and close the flyout and the drawer instead.
     useEffect(() => {
@@ -169,18 +190,13 @@ export function App({
             // The browser's own shortcut stays away even when the key is held; only the first press toggles.
             event.preventDefault();
             if (event.repeat) return;
-            const state = layout.getState();
-            if (key === "b") {
-                if (flyout) toggleOverlay("explorer");
-                else state.setExplorerOpen(!state.explorerOpen);
-            } else if (key === "alt-b") {
-                if (drawer) toggleOverlay("inspector");
-                else state.setInspectorOpen(!state.inspectorOpen);
-            } else state.setDockOpen(!state.dockOpen);
+            if (key === "b") toggles.toggleExplorer();
+            else if (key === "alt-b") toggles.toggleInspector();
+            else toggles.toggleDock();
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [layout, flyout, drawer, toggleOverlay]);
+    }, [toggles]);
 
     // F6 moves the keyboard focus to the next area (tables, canvas, inspector, bottom area), Shift+F6 to the previous one.
     useEffect(() => {
@@ -188,6 +204,20 @@ export function App({
             if (event.key !== "F6" || event.ctrlKey || event.metaKey || event.altKey || dialogOpen()) return;
             event.preventDefault();
             cycleArea(event.shiftKey ? -1 : 1);
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+
+    // Ctrl+K (Cmd+K on a Mac) opens the command palette, and closes it again.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
+            // The browser would focus its address bar. A press while the palette is open closes it; behind another dialog it stays away.
+            event.preventDefault();
+            if (event.repeat) return;
+            if (paletteIsOpen.current) setPaletteOpen(false);
+            else if (!dialogOpen()) setPaletteOpen(true);
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
@@ -221,6 +251,17 @@ export function App({
     const loaded = scenario.nodes.every((n) => n.table in tables);
     const labels = cardLabels(scenario, displayName);
     const layoutLabels = CATALOGS[locale].layout;
+    const paletteAreas = useMemo<PaletteAreas>(
+        () => ({
+            ...toggles,
+            tidy: () => tidyCanvas.current?.(),
+            openTab: (next) => {
+                setTab(next);
+                layout.getState().setDockOpen(true);
+            },
+        }),
+        [layout, toggles],
+    );
 
     /** A host without settings (or an older PPTB) simply does not remember the choice. */
     const remember = (key: string, value: string) =>
@@ -310,6 +351,7 @@ export function App({
                         onCardOpen={() => drawer && inspectorOpen && showOverlay("inspector", false)}
                         onEmptyClick={() => layout.getState().closeOverlay()}
                         coveredRight={drawer && overlay === "inspector" ? inspectorPx : 0}
+                        onTidyReady={onTidyReady}
                     />
                     {inspectorOpen && !drawer && (
                         <Splitter
@@ -347,6 +389,15 @@ export function App({
                             onReset={() => layout.getState().resetDockHeight()}
                         />
                     )}
+                    <CommandPalette
+                        plan={plan}
+                        library={library}
+                        catalog={catalog}
+                        labels={labels}
+                        areas={paletteAreas}
+                        open={paletteOpen}
+                        onClose={() => setPaletteOpen(false)}
+                    />
                     <Dock
                         store={explorer}
                         plan={plan}

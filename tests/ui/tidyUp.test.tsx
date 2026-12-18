@@ -66,6 +66,30 @@ describe("tidy up", () => {
         await user.click(button);
     });
 
+    it("is a command of the palette (Ctrl+K) once there are two cards", async () => {
+        const { user, add } = await setup();
+        await add("Kontakt");
+        await user.keyboard("{Control>}k{/Control}anordnen");
+        expect(within(screen.getByRole("dialog", { name: "Befehlspalette" })).queryByRole("option")).toBeNull();
+        await user.keyboard("{Escape}");
+        await add("Anfrage");
+        await user.keyboard("{Control>}k{/Control}anordnen");
+        expect(within(screen.getByRole("dialog", { name: "Befehlspalette" })).getAllByRole("option")).toHaveLength(1);
+    });
+
+    it("arranges the cards from the palette like the button does", async () => {
+        const { user, positions } = await linkedPlan();
+        const before = await positions();
+        await user.keyboard("{Control>}k{/Control}anordnen{Enter}");
+        const arranged = await positions();
+        expect(arranged).not.toEqual(before);
+        await user.keyboard("{Control>}z{/Control}");
+        expect(await positions()).toEqual(before);
+        // The button gives the very same arrangement.
+        await user.click(screen.getByRole("button", { name: "Aufräumen" }));
+        expect(await positions()).toEqual(arranged);
+    });
+
     it("puts parents left of their children in one undo step", async () => {
         const { user, positions } = await linkedPlan();
         await user.click(screen.getByRole("button", { name: "Aufräumen" }));
