@@ -84,4 +84,5 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
 - Use the pptb-tool-dev skill for host APIs. `window.dataverseAPI.queryData(url)` runs a GET relative to
   `api/data/v9.x/` and works in the desktop app and the VS Code extension.
 - The VS Code extension has no `executeBatch`; the executor must fall back to single requests.
+- Live checks in the cloud: `scripts/cloud-pptb/cloud-pptb.mjs` runs PPTB itself (see README, "Live check without a desktop"). Sign-in is a device code the owner enters once; never ask for credentials in chat. While it runs, PPTB holds a short-lived access token in its own store under `/tmp` (no refresh token); `stop` deletes it.
 - Build output is an IIFE bundle without module scripts (see `fixHtmlForPPTB` in `vite.config.ts`).
