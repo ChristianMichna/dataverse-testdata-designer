@@ -130,7 +130,13 @@ export function fitsColumn(column: ColumnInfo, setting: FieldSetting): boolean {
         case "sequence":
             return kind === "number" && Number.isFinite(setting.step) && fitsFixed(column, kind, setting.start) && fitsWhole(column, setting.step);
         case "range":
-            return (kind === "number" || kind === "date") && fitsFixed(column, kind, setting.min) && fitsFixed(column, kind, setting.max);
+            // Spreading and working days only mean something for dates.
+            return (
+                (kind === "number" || kind === "date") &&
+                fitsFixed(column, kind, setting.min) &&
+                fitsFixed(column, kind, setting.max) &&
+                (kind === "date" || (!setting.spread && !setting.weekdays))
+            );
         case "faker":
             return kind === "text" && isFakerCategory(setting.category);
         case "file":
