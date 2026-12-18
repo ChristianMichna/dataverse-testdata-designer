@@ -32,11 +32,14 @@ const column = (table: string, name: string): ColumnInfo => {
 };
 
 describe("edge cases", () => {
-    it("is off by default: the same records as a plan that never heard of it", () => {
-        const off = records("contact", 6, false);
-        expect(off).toEqual(previewRun(planOf("contact", 6, false), tables, options).records);
+    it("is off by default: a plan that never heard of it gives the records it always gave", () => {
+        const never = setCount(addNode(emptyPlan(), "contact", { x: 0, y: 0 }).scenario, "n1", 6);
+        expect(never).not.toHaveProperty("edgeCases");
+        expect(previewRun(setEdgeCases(never, false), tables, options)).toEqual(previewRun(never, tables, options));
         // Only required columns and the prefix column are filled without edge cases.
-        expect(Object.keys(off[0]?.values ?? {}).length).toBeLessThan(Object.keys(records("contact", 6, true)[0]?.values ?? {}).length);
+        expect(Object.keys(previewRun(never, tables, options).records[0]?.values ?? {}).length).toBeLessThan(
+            Object.keys(records("contact", 6, true)[0]?.values ?? {}).length,
+        );
     });
 
     it("fills the text columns to their limits and with awkward characters, in turn", () => {

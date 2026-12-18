@@ -92,7 +92,8 @@ function candidates(column: ColumnInfo, room: number): Array<GeneratedValue | un
         case "choices": {
             if (column.type !== "choices" || column.options.length === 0) return null;
             const values = column.options.map((o) => o.value);
-            return [values.join(","), String(values[0]), String(values.at(-1))];
+            // All options at once, then the first and the last alone (one option is only one value).
+            return [...new Set([values.join(","), String(values[0]), String(values.at(-1))])];
         }
         default:
             return null;
