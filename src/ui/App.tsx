@@ -17,6 +17,7 @@ import { validateScenario } from "../core/plan";
 import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
+import { CommandPalette, type PaletteAreas } from "./components/CommandPalette";
 import { cardLabels } from "./cardLabels";
 import { Dock, type DockTab } from "./components/Dock";
 import { Explorer } from "./components/Explorer";
@@ -102,6 +103,7 @@ export function App({
     const workspace = useRef<HTMLDivElement>(null);
     const workspaceSize = useElementSize(workspace);
     const [tab, setTab] = useState<DockTab>("columns");
+    const [paletteOpen, setPaletteOpen] = useState(false);
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
     const displayName = useCallback((table: string) => catalog.find((t) => t.logicalName === table)?.displayName ?? table, [catalog]);
@@ -193,6 +195,19 @@ export function App({
         return () => document.removeEventListener("keydown", onKeyDown);
     }, []);
 
+    // Ctrl+K (Cmd+K on a Mac) opens the command palette, and closes it again.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
+            // The browser would focus its address bar; behind another dialog the palette stays away.
+            event.preventDefault();
+            if (event.repeat) return;
+            setPaletteOpen((open) => (open ? false : !dialogOpen()));
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+
     // Ctrl+S (Cmd+S on a Mac) saves the plan to the library.
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -221,6 +236,18 @@ export function App({
     const loaded = scenario.nodes.every((n) => n.table in tables);
     const labels = cardLabels(scenario, displayName);
     const layoutLabels = CATALOGS[locale].layout;
+    const paletteAreas = useMemo<PaletteAreas>(
+        () => ({
+            toggleExplorer: () => (flyout ? toggleOverlay("explorer") : layout.getState().setExplorerOpen(!layout.getState().explorerOpen)),
+            toggleInspector: () => (drawer ? toggleOverlay("inspector") : layout.getState().setInspectorOpen(!layout.getState().inspectorOpen)),
+            toggleDock: () => layout.getState().setDockOpen(!layout.getState().dockOpen),
+            openTab: (next) => {
+                setTab(next);
+                layout.getState().setDockOpen(true);
+            },
+        }),
+        [layout, flyout, drawer, toggleOverlay],
+    );
 
     /** A host without settings (or an older PPTB) simply does not remember the choice. */
     const remember = (key: string, value: string) =>
@@ -347,6 +374,15 @@ export function App({
                             onReset={() => layout.getState().resetDockHeight()}
                         />
                     )}
+                    <CommandPalette
+                        plan={plan}
+                        library={library}
+                        catalog={catalog}
+                        labels={labels}
+                        areas={paletteAreas}
+                        open={paletteOpen}
+                        onClose={() => setPaletteOpen(false)}
+                    />
                     <Dock
                         store={explorer}
                         plan={plan}
