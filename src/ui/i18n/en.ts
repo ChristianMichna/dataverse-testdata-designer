@@ -260,6 +260,7 @@ export const en = {
             explorer: "Show or hide the tables",
             inspector: "Show or hide the inspector",
             dock: "Show or hide the bottom area",
+            tidyUp: "Arrange the cards by their links",
             openTab: (tab: string) => `Open the ${tab} tab`,
         },
     },

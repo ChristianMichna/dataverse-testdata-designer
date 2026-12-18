@@ -14,6 +14,8 @@ export interface PaletteAreas {
     toggleExplorer(): void;
     toggleInspector(): void;
     toggleDock(): void;
+    /** Arranges the cards by their links and fits the view. */
+    tidy(): void;
     openTab(tab: DockTab): void;
 }
 
@@ -128,6 +130,7 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
                       command("delete", p.commands.deleteCards, () => now().removeNodes(now().selection), k.del),
                   ]
                 : []),
+            ...(scenario.nodes.length >= 2 ? [command("tidy", p.commands.tidyUp, () => areas.tidy(), chord(k.ctrl, k.shift, "L"))] : []),
             command("explorer", p.commands.explorer, () => areas.toggleExplorer(), chord(k.ctrl, "B")),
             command("inspector", p.commands.inspector, () => areas.toggleInspector(), chord(k.ctrl, k.alt, "B")),
             command("dock", p.commands.dock, () => areas.toggleDock(), chord(k.ctrl, "J")),

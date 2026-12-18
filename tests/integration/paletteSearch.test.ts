@@ -19,6 +19,8 @@ describe("palette search", () => {
     it("ranks the start of a word above the middle of one, and keeps the order of equal matches", () => {
         const items = ["Cust-order", "Order", "Sales order", "Border", "Anfrage"];
         expect(rankMatches(items, "ord", (t) => [t])).toEqual(["Cust-order", "Order", "Sales order", "Border"]);
+        // A word start later in the text counts, even when the word also appears in the middle of an earlier one.
+        expect(rankMatches(["Border", "Border order"], "order", (t) => [t])).toEqual(["Border order", "Border"]);
         expect(rankMatches(["b1", "a1", "c1"], "1", (t) => [t])).toEqual(["b1", "a1", "c1"]);
     });
 

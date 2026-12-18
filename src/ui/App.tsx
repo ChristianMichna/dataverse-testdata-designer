@@ -104,6 +104,15 @@ export function App({
     const workspaceSize = useElementSize(workspace);
     const [tab, setTab] = useState<DockTab>("columns");
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const paletteIsOpen = useRef(false);
+    useEffect(() => {
+        paletteIsOpen.current = paletteOpen;
+    }, [paletteOpen]);
+    // How the canvas tidies up (and fits the view); the command palette runs it.
+    const tidyCanvas = useRef<(() => void) | null>(null);
+    const onTidyReady = useCallback((tidy: (() => void) | null) => {
+        tidyCanvas.current = tidy;
+    }, []);
     const environment = useStore(explorer, (s) => s.environment);
     const catalog = useStore(explorer, (s) => s.catalog);
     const displayName = useCallback((table: string) => catalog.find((t) => t.logicalName === table)?.displayName ?? table, [catalog]);
@@ -207,7 +216,9 @@ export function App({
             // The browser would focus its address bar; behind another dialog the palette stays away.
             event.preventDefault();
             if (event.repeat) return;
-            setPaletteOpen((open) => (open ? false : !dialogOpen()));
+            // Behind another dialog the palette stays away; a press while it is open closes it.
+            if (paletteIsOpen.current) setPaletteOpen(false);
+            else if (!dialogOpen()) setPaletteOpen(true);
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
@@ -244,6 +255,7 @@ export function App({
     const paletteAreas = useMemo<PaletteAreas>(
         () => ({
             ...toggles,
+            tidy: () => tidyCanvas.current?.(),
             openTab: (next) => {
                 setTab(next);
                 layout.getState().setDockOpen(true);
@@ -340,6 +352,7 @@ export function App({
                         onCardOpen={() => drawer && inspectorOpen && showOverlay("inspector", false)}
                         onEmptyClick={() => layout.getState().closeOverlay()}
                         coveredRight={drawer && overlay === "inspector" ? inspectorPx : 0}
+                        onTidyReady={onTidyReady}
                     />
                     {inspectorOpen && !drawer && (
                         <Splitter

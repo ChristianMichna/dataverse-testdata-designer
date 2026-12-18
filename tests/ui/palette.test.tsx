@@ -123,6 +123,21 @@ describe("command palette", () => {
         expect(bound[0]?.closest("li")?.textContent).toContain("Vermittler");
     });
 
+    it("tidies the cards up from the palette once there are two", async () => {
+        const { user, addFromExplorer, openPalette } = await setup();
+        await addFromExplorer("Kontakt");
+        let dialog = await openPalette();
+        await user.keyboard("anordnen");
+        expect(within(dialog).queryByRole("option")).toBeNull();
+        await user.keyboard("{Escape}");
+        await addFromExplorer("Anfrage");
+        dialog = await openPalette();
+        await user.keyboard("anordnen");
+        expect(within(dialog).getByRole("option", { name: /Karten nach ihren Verknüpfungen anordnen/ })).toBeTruthy();
+        await user.keyboard("{Enter}");
+        expect(screen.queryByRole("dialog", { name: "Befehlspalette" })).toBeNull();
+    });
+
     it("says when nothing matches, and moves with the arrow keys", async () => {
         const { user, openPalette } = await setup();
         const dialog = await openPalette();

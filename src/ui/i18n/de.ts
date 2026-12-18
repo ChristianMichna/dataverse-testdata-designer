@@ -242,6 +242,7 @@ export const de: Messages = {
             explorer: "Tabellen ein- oder ausblenden",
             inspector: "Inspektor ein- oder ausblenden",
             dock: "Unteren Bereich ein- oder ausblenden",
+            tidyUp: "Karten nach ihren Verknüpfungen anordnen",
             openTab: (tab) => `Reiter ${tab} öffnen`,
         },
     },

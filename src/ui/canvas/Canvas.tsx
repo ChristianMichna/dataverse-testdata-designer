@@ -40,9 +40,11 @@ interface CanvasProps {
     onEmptyClick?: () => void;
     /** Pixels of the canvas's right edge that a drawer covers; the selected card is kept out of them. */
     coveredRight?: number;
+    /** Hands the window the way to tidy up with the view fitted afterwards (the command palette runs it); null when the canvas goes. */
+    onTidyReady?: (tidy: (() => void) | null) => void;
 }
 
-function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }: CanvasProps) {
+function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, onTidyReady }: CanvasProps) {
     const messages = useMessages();
     const m = messages.canvas;
     const undoText = messages.undo;
@@ -76,6 +78,10 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0 }
         if (store.getState().scenario.nodes.length >= 2) tidy();
     }, [store, tidy]);
     useTidyShortcut(tidyAll);
+    useEffect(() => {
+        onTidyReady?.(tidyAll);
+        return () => onTidyReady?.(null);
+    }, [onTidyReady, tidyAll]);
     // The canvas menu: where it opens and what had the focus, so that closing it with the keyboard gives the focus back.
     const [menu, setMenu] = useState<{ anchor: { kind: "point"; x: number; y: number }; host: Element; returnTo: HTMLElement | null } | null>(null);
     const openMenu = useCallback(

@@ -11,9 +11,12 @@ export function normalize(text: string): string {
 
 /** 0 for a match at the start of a word, 1 for one in the middle, null when `word` is not in `text` at all. */
 function wordScore(text: string, word: string): number | null {
-    const at = text.indexOf(word);
-    if (at < 0) return null;
-    return at === 0 || /[^a-z0-9]/.test(text.charAt(at - 1)) ? 0 : 1;
+    let score: number | null = null;
+    for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+        if (at === 0 || /[^a-z0-9]/.test(text.charAt(at - 1))) return 0;
+        score = 1;
+    }
+    return score;
 }
 
 /** How well the texts match the query: lower is better, null for no match; an empty query matches everything alike. */
