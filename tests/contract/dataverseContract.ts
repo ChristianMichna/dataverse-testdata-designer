@@ -255,6 +255,15 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(await find("No solution has this name")).toEqual([]);
             });
 
+            it("takes a limit: the first N matches, never more", async () => {
+                const client = await createClient();
+                const [exact] = await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "Default", 1));
+                const few = await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "Default", 5));
+                expect(few.length).toBeGreaterThanOrEqual(1);
+                expect(few.length).toBeLessThanOrEqual(5);
+                expect(few[0]).toEqual(exact);
+            });
+
             it("takes a quote and other special characters in the value as text", async () => {
                 const client = await createClient();
                 expect(await collection(client, existingRecordUrl("solutions", "solutionid", "uniquename", "O'Brien & Sons #1 100% +plus"))).toEqual([]);

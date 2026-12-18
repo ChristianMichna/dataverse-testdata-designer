@@ -28,26 +28,25 @@ export function recordsUrl(entitySet: string, select: readonly string[], column:
     return `${entitySet}?$select=${select.join(",")}&$filter=${column} eq ${literal(value)}&$top=${String(limit)}`;
 }
 
-async function find(client: DataverseClient, detail: TableDetail, existing: ExistingRecord): Promise<string | null> {
+/** The ids of the first records that match: one, or the pool's size. */
+async function find(client: DataverseClient, detail: TableDetail, existing: ExistingRecord): Promise<string[]> {
     if (existing.column === null || existing.value === null) throw new Error(`The card for ${detail.table.logicalName} does not say which record it means.`);
     const idColumn = detail.table.primaryIdColumn;
-    const answer = (await client.getJson(existingRecordUrl(detail.table.entitySetName, idColumn, existing.column, existing.value))) as {
-        value?: Array<Record<string, unknown>>;
-    };
-    const id = answer.value?.[0]?.[idColumn];
-    return typeof id === "string" ? id : null;
+    const url = existingRecordUrl(detail.table.entitySetName, idColumn, existing.column, existing.value, existing.pool?.size ?? 1);
+    const answer = (await client.getJson(url)) as { value?: Array<Record<string, unknown>> };
+    return (answer.value ?? []).flatMap((row) => (typeof row[idColumn] === "string" ? [row[idColumn]] : []));
 }
 
 /**
- * The id of the existing record each card in `scenario` stands for, by node id, for the cards that
+ * The ids of the existing records each card in `scenario` stands for, by node id (one, or the records of a pool), for the cards that
  * something points to or links to. A card whose record is missing, or whose lookup fails, is reported instead.
  */
 export async function resolveExistingRecords(
     scenario: Scenario,
     tables: Readonly<Record<string, TableDetail>>,
     client: DataverseClient | undefined,
-): Promise<{ ids: Map<string, string>; unresolved: UnresolvedRecord[] }> {
-    const ids = new Map<string, string>();
+): Promise<{ ids: Map<string, string[]>; unresolved: UnresolvedRecord[] }> {
+    const ids = new Map<string, string[]>();
     const unresolved: UnresolvedRecord[] = [];
     // A card that nothing points to, by a lookup or a many-to-many link, is not looked up.
     const used = new Set([...scenario.edges.map((e) => e.to), ...(scenario.associations ?? []).flatMap((a) => [a.from, a.to])]);
@@ -56,8 +55,8 @@ export async function resolveExistingRecords(
         if (!node.existing || !used.has(node.id) || !detail) continue;
         try {
             if (!client) throw new Error("There is no connection to look the record up.");
-            const id = await find(client, detail, node.existing);
-            if (id) ids.set(node.id, id);
+            const found = await find(client, detail, node.existing);
+            if (found.length > 0) ids.set(node.id, found);
             else
                 unresolved.push({
                     nodeId: node.id,

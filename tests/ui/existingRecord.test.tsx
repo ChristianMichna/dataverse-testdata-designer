@@ -80,6 +80,29 @@ describe("existing record on a card", () => {
         expect((await exported())[0]).toMatchObject({ count: 1, existing: { column: "name", value: "Standardpreisliste" } });
     });
 
+    it("can be a pool of several records, handed out in turn or by chance", async () => {
+        const { user, add, exported } = await setup();
+        await add("Price List");
+        const inspector = await editCard(user, "Price List");
+        await user.click(within(inspector).getByRole("checkbox", { name: "Vorhandenen Datensatz verwenden" }));
+        await pick(user, within(inspector).getByRole("combobox", { name: "Suchen nach" }), "Name (name)");
+        await user.type(within(inspector).getByLabelText("Wert für Name"), "Standardpreisliste{Enter}");
+        // One record until the pool size says more; the order is only asked for then.
+        const size = within(inspector).getByRole<HTMLInputElement>("spinbutton", { name: "Datensätze" });
+        expect(size.value).toBe("1");
+        expect(within(inspector).queryByRole("combobox", { name: "Vergabe" })).toBeNull();
+        await user.clear(size);
+        await user.type(size, "3{Enter}");
+        const card = within(screen.getByRole("main", { name: "Plan" })).getByRole("group", { name: "Karte Price List" });
+        expect(within(card).getByText("Pool aus 3")).toBeTruthy();
+        await pick(user, within(inspector).getByRole("combobox", { name: "Vergabe" }), "Zufällig");
+        expect((await exported())[0]).toMatchObject({ existing: { column: "name", value: "Standardpreisliste", pool: { size: 3, order: "random" } } });
+        // Back to one record: the pool goes away.
+        await user.clear(size);
+        await user.type(size, "1{Enter}");
+        expect(((await exported())[0] as { existing?: object }).existing).not.toHaveProperty("pool");
+    });
+
     it("searches for the text as typed, even when it looks like a list or a function", async () => {
         const { user, add, exported } = await setup();
         await add("Price List");

@@ -157,6 +157,13 @@ export const de: Messages = {
         existingValue: "Wert",
         existingNotChosen: "noch nicht gewählt",
         existingFirst: "Es wird der erste passende Datensatz verwendet.",
+        poolSize: "Datensätze",
+        poolTitle:
+            "Die ersten N passenden Datensätze bilden einen Pool: jeder Datensatz, der auf diese Karte zeigt, bekommt einen davon, der Reihe nach oder zufällig. 1 heißt nur der erste Treffer.",
+        poolOrder: "Vergabe",
+        poolTurn: "Der Reihe nach",
+        poolRandom: "Zufällig",
+        existingPoolBadge: (size: number) => `Pool aus ${size}`,
         statusOnCard: (status: string) => `Status: ${status}`,
     },
     planBar: {

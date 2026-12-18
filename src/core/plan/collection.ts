@@ -9,10 +9,12 @@ import {
     DATA_LOCALES,
     DEFAULT_LOCALE,
     FAKER_CATEGORIES,
+    MAX_POOL,
     FILE_FORMATS,
     isFakerCategory,
     isFileFormat,
     type Collection,
+    type ExistingPool,
     type ExistingRecord,
     type FieldSetting,
     type FixedValue,
@@ -160,7 +162,17 @@ function readExisting(value: unknown, path: string): ExistingRecord | undefined 
     if (found !== null && typeof found !== "string" && typeof found !== "boolean" && !(typeof found === "number" && Number.isFinite(found))) {
         throw new ShapeError(`${path}.value must be a text, number, true/false or null`);
     }
-    return { column, value: found };
+    const pool = readPool(existing.pool, `${path}.pool`);
+    return { column, value: found, ...(pool ? { pool } : {}) };
+}
+
+function readPool(value: unknown, path: string): ExistingPool | undefined {
+    if (value === undefined) return undefined;
+    const pool = object(value, path);
+    const size = whole(pool, "size", path);
+    if (size < 2 || size > MAX_POOL) throw new ShapeError(`${path}.size must be a whole number from 2 to ${MAX_POOL}`);
+    if (pool.order !== "turn" && pool.order !== "random") throw new ShapeError(`${path}.order must be "turn" or "random"`);
+    return { size, order: pool.order };
 }
 
 function readNode(value: unknown, path: string): PlanNode {

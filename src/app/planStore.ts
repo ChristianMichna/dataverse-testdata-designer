@@ -27,6 +27,7 @@ import {
     setAlias,
     setCount,
     setExistingFilter,
+    setPool,
     setField,
     setLocale,
     setMultipliers,
@@ -176,6 +177,8 @@ export interface PlanState {
     useExisting(nodeId: string, on: boolean): void;
     /** Names the column and value that find the existing record; a column alone clears the value. */
     setExisting(nodeId: string, column: string, value: string | number | boolean | null): void;
+    /** Makes a card for an existing record a pool of `size` matching records (2 or more), handed out in turn or by chance; 1 is one record. */
+    setPool(nodeId: string, size: number, order: "turn" | "random"): void;
     /** Links the records of two cards through a many-to-many relationship; false when the plan refuses it. */
     associate(from: string, to: string, relationship: string): boolean;
     setAssociationMode(associationId: string, mode: PlanAssociation["mode"]): void;
@@ -516,6 +519,11 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                     const info = table.columns.find((c) => c.logicalName === column);
                     return info ? setExistingFilter(scenario, nodeId, info, value) : { ok: false, error: "not-editable" };
                 });
+            },
+            setPool(nodeId, size, order) {
+                const result = setPool(get().scenario, nodeId, size, order);
+                if (result.ok) change(result.scenario);
+                else fail(result.error);
             },
             setStatus(nodeId, status) {
                 applyWithTable(nodeId, (scenario, table) => setStatus(scenario, nodeId, status, table.columns));

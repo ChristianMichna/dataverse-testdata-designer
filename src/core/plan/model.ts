@@ -39,7 +39,20 @@ export interface PlanNode {
 export interface ExistingRecord {
     column: string | null;
     value: string | number | boolean | null;
+    /**
+     * Absent: the card is the first record that matches. Present: the card is a pool of the first `size` records that match,
+     * and the records pointing to the card are handed one of them each, in turn or by chance (the same for the same seed).
+     */
+    pool?: ExistingPool;
 }
+
+export interface ExistingPool {
+    size: number;
+    order: "turn" | "random";
+}
+
+/** The most records a pool takes: one query answers it, and a pool of more is hardly a choice of people or products. */
+export const MAX_POOL = 50;
 
 /** What a "faker" setting can produce; the generator maps each to a kind of fake text. */
 export const FAKER_CATEGORIES = [
