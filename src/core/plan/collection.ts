@@ -30,9 +30,22 @@ export function createCollection(name: string, scenarios: Scenario[]): Collectio
     return { format: "tdg-collection", version: 1, name, scenarios };
 }
 
+/** A name as a file name (without extension): no characters that file systems refuse, no trailing dots or spaces, not a reserved Windows name, not empty, not endless. */
+export function safeFileName(name: string): string {
+    const cleaned = name
+        .replace(/[\\/:*?"<>|]+/g, "-")
+        // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name must not hold
+        .replace(/[\u0000-\u001f]+/g, "-")
+        .replace(/[. ]+$/, "")
+        .slice(0, 100)
+        .trim();
+    const base = cleaned === "" ? "plan" : cleaned;
+    return /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(base) ? `${base}-` : base;
+}
+
 /** The file name of an exported collection: its name without characters that file systems refuse. */
 export function collectionFileName(name: string): string {
-    return `${name.replace(/[\\/:*?"<>|]+/g, "-")}.tdg.json`;
+    return `${safeFileName(name)}.tdg.json`;
 }
 
 export function serializeCollection(collection: Collection): string {

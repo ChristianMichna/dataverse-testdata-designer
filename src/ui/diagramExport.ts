@@ -1,4 +1,14 @@
-import { buildDiagram, statusChoices, toDescription, toMermaid, toSvg, type DiagramPalette, type DiagramWords, type Scenario } from "../core/plan";
+import {
+    buildDiagram,
+    safeFileName,
+    statusChoices,
+    toDescription,
+    toMermaid,
+    toSvg,
+    type DiagramPalette,
+    type DiagramWords,
+    type Scenario,
+} from "../core/plan";
 import type { TableDetail } from "../core/metadata";
 import { cardLabels } from "./cardLabels";
 import type { Messages } from "./i18n";
@@ -7,11 +17,21 @@ export type DiagramKind = "svg" | "mermaid" | "text";
 
 const EXTENSION: Record<DiagramKind, string> = { svg: "svg", mermaid: "mmd", text: "txt" };
 
-/** The colours of the theme in use, for an SVG that is read outside the tool. */
+/** What an SVG uses for a colour the theme does not define: the colours of the page it is opened in. */
+const FALLBACK: DiagramPalette = { background: "Canvas", surface: "Canvas", line: "GrayText", ink: "CanvasText", muted: "GrayText", accent: "CanvasText" };
+
+/** The colours of the theme in use. The theme is set on the app's element, not on the page, so they are read there. */
 function themePalette(): DiagramPalette {
-    const style = getComputedStyle(document.documentElement);
-    const read = (name: string) => style.getPropertyValue(name).trim();
-    return { background: read("--bg"), surface: read("--surface"), line: read("--line"), ink: read("--ink"), muted: read("--muted"), accent: read("--accent") };
+    const style = getComputedStyle(document.querySelector("[data-theme]") ?? document.documentElement);
+    const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+    return {
+        background: read("--bg", FALLBACK.background),
+        surface: read("--surface", FALLBACK.surface),
+        line: read("--line", FALLBACK.line),
+        ink: read("--ink", FALLBACK.ink),
+        muted: read("--muted", FALLBACK.muted),
+        accent: read("--accent", FALLBACK.accent),
+    };
 }
 
 /** The file for a diagram of the plan: the suggested name and the text. */
@@ -51,5 +71,5 @@ export function diagramFile(
         associationSentence: m.associationSentence,
     };
     const text = kind === "svg" ? toSvg(diagram, words, themePalette()) : kind === "mermaid" ? toMermaid(diagram, words) : toDescription(diagram, words);
-    return { fileName: `${plan.name.replace(/[\\/:*?"<>|]+/g, "-")}.${EXTENSION[kind]}`, text };
+    return { fileName: `${safeFileName(plan.name)}.${EXTENSION[kind]}`, text };
 }

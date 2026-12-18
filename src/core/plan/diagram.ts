@@ -98,10 +98,12 @@ export function toMermaid(diagram: Diagram, words: DiagramWords): string {
     const key = new Map(diagram.cards.map((c, i) => [c.id, `c${String(i + 1)}`]));
     const lines = ["flowchart LR"];
     for (const card of diagram.cards) lines.push(`    ${key.get(card.id) ?? ""}["${cardLines(card, words).map(text).join("<br/>")}"]`);
-    for (const link of diagram.links)
-        lines.push(`    ${key.get(link.from) ?? ""} -->|"${text(`${link.column}, ${modeWord(link.mode, words)}`)}"| ${key.get(link.to) ?? ""}`);
-    for (const a of diagram.associations)
-        lines.push(`    ${key.get(a.from) ?? ""} <-.->|"${text(`${a.relationship}, ${associationWord(a.mode, words)}`)}"| ${key.get(a.to) ?? ""}`);
+    const arrow = (fromId: string, toId: string, label: string, how: string) => {
+        const [from, to] = [key.get(fromId), key.get(toId)];
+        if (from && to) lines.push(`    ${from} ${how}|"${text(label)}"| ${to}`);
+    };
+    for (const link of diagram.links) arrow(link.from, link.to, `${link.column}, ${modeWord(link.mode, words)}`, "-->");
+    for (const a of diagram.associations) arrow(a.from, a.to, `${a.relationship}, ${associationWord(a.mode, words)}`, "<-.->");
     return `${lines.join("\n")}\n`;
 }
 
@@ -132,10 +134,14 @@ export interface DiagramPalette {
     accent: string;
 }
 
-const CARD_WIDTH = 220;
+const MIN_CARD_WIDTH = 220;
+/** An average width of a character at the SVG's font size; cards grow to hold their longest line. */
+const CHAR_WIDTH = 7.4;
 const LINE_HEIGHT = 18;
 const PADDING = 12;
 const MARGIN = 40;
+/** Distance between links that join the same two cards. */
+const PARALLEL_GAP = 28;
 /** The canvas leaves less room between cards than the link labels need, so the picture spreads them out. */
 const SPREAD_X = 1.6;
 const SPREAD_Y = 1.25;
@@ -146,39 +152,47 @@ const escapeXml = (value: string) => value.replace(/[&<>"']/g, (c) => ({ "&": "&
 export function toSvg(diagram: Diagram, words: DiagramWords, palette: DiagramPalette): string {
     const boxes = diagram.cards.map((card) => {
         const lines = cardLines(card, words);
-        return { card, lines, height: PADDING * 2 + lines.length * LINE_HEIGHT };
+        const width = Math.max(MIN_CARD_WIDTH, Math.max(0, ...lines.map((l) => l.length)) * CHAR_WIDTH + PADDING * 2);
+        return { card, lines, width, height: PADDING * 2 + lines.length * LINE_HEIGHT };
     });
     const minX = Math.min(0, ...boxes.map((b) => b.card.x));
     const minY = Math.min(0, ...boxes.map((b) => b.card.y));
     const place = new Map(
-        boxes.map((b) => [b.card.id, { x: (b.card.x - minX) * SPREAD_X + MARGIN, y: (b.card.y - minY) * SPREAD_Y + MARGIN, height: b.height }]),
+        boxes.map((b) => [b.card.id, { x: (b.card.x - minX) * SPREAD_X + MARGIN, y: (b.card.y - minY) * SPREAD_Y + MARGIN, width: b.width, height: b.height }]),
     );
-    const width = Math.max(0, ...boxes.map((b) => (place.get(b.card.id)?.x ?? 0) + CARD_WIDTH)) + MARGIN;
-    const height = Math.max(0, ...boxes.map((b) => (place.get(b.card.id)?.y ?? 0) + b.height)) + MARGIN;
+    const width = Math.max(0, ...[...place.values()].map((p) => p.x + p.width)) + MARGIN;
+    const height = Math.max(0, ...[...place.values()].map((p) => p.y + p.height)) + MARGIN;
     const parts: string[] = [
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}" font-family="system-ui, sans-serif" font-size="13">`,
-        `<title>${escapeXml(diagram.name)}</title>`,
-        `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${escapeXml(palette.accent)}"/></marker></defs>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}" font-family="system-ui, sans-serif" font-size="13">`,
+        `<title id="diagram-title">${escapeXml(diagram.name)}</title>`,
+        `<defs><marker id="diagram-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${escapeXml(palette.accent)}"/></marker></defs>`,
         `<rect width="100%" height="100%" fill="${escapeXml(palette.background)}"/>`,
     ];
-    const curve = (fromId: string, toId: string, label: string, dashed: boolean) => {
-        const a = place.get(fromId);
-        const b = place.get(toId);
-        if (!a || !b) return;
-        const [x1, y1, x2, y2] = [a.x, a.y + a.height / 2, b.x + CARD_WIDTH, b.y + b.height / 2];
+    // Links between the same two cards (several lookups, a lookup and an N:N link) are drawn side by side, not on top of each other.
+    const joins = [
+        ...diagram.links.map((l) => ({ from: l.from, to: l.to, label: `${l.column}, ${modeWord(l.mode, words)}`, dashed: false })),
+        ...diagram.associations.map((a) => ({ from: a.from, to: a.to, label: `${a.relationship}, ${associationWord(a.mode, words)}`, dashed: true })),
+    ];
+    const pairKey = (j: { from: string; to: string }) => [j.from, j.to].sort().join("|");
+    const sameCards = (j: { from: string; to: string }) => joins.filter((o) => pairKey(o) === pairKey(j));
+    for (const join of joins) {
+        const a = place.get(join.from);
+        const b = place.get(join.to);
+        if (!a || !b) continue;
+        const group = sameCards(join);
+        const shift = (group.indexOf(join) - (group.length - 1) / 2) * PARALLEL_GAP;
+        const [x1, y1, x2, y2] = [a.x, a.y + a.height / 2 + shift, b.x + b.width, b.y + b.height / 2 + shift];
         const bend = Math.max(40, Math.abs(x1 - x2) / 2);
         parts.push(
-            `<path d="M${String(x1)} ${String(y1)} C${String(x1 - bend)} ${String(y1)} ${String(x2 + bend)} ${String(y2)} ${String(x2)} ${String(y2)}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="1.5"${dashed ? ' stroke-dasharray="6 4"' : ""} marker-end="url(#arrow)"/>`,
-            `<text x="${String((x1 + x2) / 2)}" y="${String((y1 + y2) / 2 - 6)}" text-anchor="middle" fill="${escapeXml(palette.muted)}" font-size="11" stroke="${escapeXml(palette.background)}" stroke-width="4" paint-order="stroke">${escapeXml(label)}</text>`,
+            `<path d="M${String(x1)} ${String(y1)} C${String(x1 - bend)} ${String(y1)} ${String(x2 + bend)} ${String(y2)} ${String(x2)} ${String(y2)}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="1.5"${join.dashed ? ' stroke-dasharray="6 4"' : ""} marker-end="url(#diagram-arrow)"/>`,
+            `<text x="${String((x1 + x2) / 2)}" y="${String((y1 + y2) / 2 - 6)}" text-anchor="middle" fill="${escapeXml(palette.muted)}" font-size="11" stroke="${escapeXml(palette.background)}" stroke-width="4" paint-order="stroke">${escapeXml(join.label)}</text>`,
         );
-    };
-    for (const link of diagram.links) curve(link.from, link.to, `${link.column}, ${modeWord(link.mode, words)}`, false);
-    for (const a of diagram.associations) curve(a.from, a.to, `${a.relationship}, ${associationWord(a.mode, words)}`, true);
-    for (const { card, lines, height: boxHeight } of boxes) {
+    }
+    for (const { card, lines } of boxes) {
         const at = place.get(card.id);
         if (!at) continue;
         parts.push(
-            `<rect x="${String(at.x)}" y="${String(at.y)}" width="${String(CARD_WIDTH)}" height="${String(boxHeight)}" fill="${escapeXml(palette.surface)}" stroke="${escapeXml(palette.line)}" stroke-width="1.5"/>`,
+            `<rect x="${String(at.x)}" y="${String(at.y)}" width="${String(at.width)}" height="${String(at.height)}" fill="${escapeXml(palette.surface)}" stroke="${escapeXml(palette.line)}" stroke-width="1.5"/>`,
         );
         lines.forEach((line, i) =>
             parts.push(

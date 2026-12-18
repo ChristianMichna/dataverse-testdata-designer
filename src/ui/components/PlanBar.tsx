@@ -64,6 +64,8 @@ export function PlanBar({
         label: m.planBar.diagram[kind],
         onSelect: () => saveDiagram(kind),
     }));
+    /** In the File menu the diagram entries follow the others after a line. */
+    const diagramFileItems = diagramItems.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
     const startImport = () => {
@@ -170,7 +172,7 @@ export function PlanBar({
                         <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
                             {m.planBar.export}
                         </button>
-                        <MenuButton label={m.planBar.diagram.menu} className="btn" align="end" items={diagramItems}>
+                        <MenuButton label={m.planBar.diagram.menu} className="btn planbar-file" align="end" items={diagramItems}>
                             {m.planBar.diagram.menu}
                             <span className="menu-chevron">
                                 <Icon name="chevron" size={12} />
@@ -186,7 +188,7 @@ export function PlanBar({
                             { id: "import", label: m.planBar.import, onSelect: startImport },
                             { id: "derive", label: m.derive.open, onSelect: () => showDerive.current?.() },
                             { id: "export", label: m.planBar.export, onSelect: () => void actions.exportCollection() },
-                            ...diagramItems.map((item, index) => ({ ...item, ...(index === 0 ? { separated: true } : {}) })),
+                            ...diagramFileItems,
                             { id: "size", label: sizeText, note: true, separated: true },
                         ]}
                     >

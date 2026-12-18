@@ -8,6 +8,7 @@ import {
     connect,
     emptyScenario,
     markExisting,
+    safeFileName,
     setCount,
     toDescription,
     toMermaid,
@@ -49,6 +50,8 @@ function plan(): Scenario {
     if (!linked.ok) throw new Error(linked.error);
     return { ...linked.scenario, name: "Firmen mit Kontakten" };
 }
+
+const emptyDiagram = () => buildDiagram({ ...emptyScenario(), name: "Leer" }, names);
 
 describe("the plan as a diagram", () => {
     it("is Mermaid text with a box per card and an arrow per lookup", () => {
@@ -104,5 +107,53 @@ describe("the plan as a diagram", () => {
         expect(svg).toContain('fill="#c30"');
         // One rectangle for the background and one for each card.
         expect(svg.match(/<rect /g)).toHaveLength(3);
+    });
+
+    it("draws links between the same two cards side by side, so their labels do not print on top of each other", () => {
+        const diagram = buildDiagram(plan(), names);
+        const twice = { ...diagram, links: [...diagram.links, { from: "n2", to: "n1", column: "Zweite Spalte", mode: "assign" as const }] };
+        const svg = toSvg(twice, words, palette);
+        const labelY = (text: string) => Number(new RegExp(`<text x="[^"]+" y="([^"]+)"[^>]*>${text}`).exec(svg)?.[1]);
+        expect(labelY("Firma \\(parentcustomerid\\), je")).not.toBe(labelY("Zweite Spalte, verteilt"));
+    });
+
+    it("widens a card for its longest line", () => {
+        const long = buildDiagram(plan(), { ...names, label: (id) => (id === "n1" ? "Eine sehr lange Bezeichnung einer Karte mit viel Text" : "Kontakt") });
+        const widths = (svg: string) => [...svg.matchAll(/<rect x="[^"]+" y="[^"]+" width="([^"]+)"/g)].map((m) => Number(m[1]));
+        expect(Math.max(...widths(toSvg(long, words, palette)))).toBeGreaterThan(Math.max(...widths(toSvg(buildDiagram(plan(), names), words, palette))));
+    });
+
+    it("shows a many-to-many link as a dotted arrow, a dotted curve and a sentence", () => {
+        const diagram = { ...buildDiagram(plan(), names), associations: [{ from: "n1", to: "n2", relationship: "new_a_b", mode: "turn" as const }] };
+        expect(toMermaid(diagram, words)).toContain('    c1 <-.->|"new_a_b, der Reihe nach"| c2');
+        expect(toSvg(diagram, words, palette)).toContain('stroke-dasharray="6 4"');
+        expect(toDescription(diagram, words)).toContain("- Firma und Kontakt sind über new_a_b verknüpft (der Reihe nach)");
+    });
+
+    it("is valid for a plan without cards", () => {
+        expect(toMermaid(emptyDiagram(), words)).toBe("flowchart LR\n");
+        expect(toDescription(emptyDiagram(), words)).toBe("Leer\n");
+        const svg = toSvg(emptyDiagram(), words, palette);
+        expect(svg).toContain('width="40" height="40"');
+        expect(svg).not.toContain("NaN");
+    });
+
+    it("keeps quotes and ampersands in colours and names out of the SVG's syntax", () => {
+        const svg = toSvg(buildDiagram(plan(), names), words, { ...palette, accent: 'red" onload="x&y' });
+        expect(svg).toContain('fill="red&quot; onload=&quot;x&amp;y"');
+    });
+});
+
+describe("a name as a file name", () => {
+    it.each([
+        ["Firmen: Kontakte?", "Firmen- Kontakte-"],
+        ["Plan.", "Plan"],
+        ["", "plan"],
+        ["  ", "plan"],
+        ["CON", "CON-"],
+        ["nul.txt", "nul.txt-"],
+        ["a".repeat(300), "a".repeat(100)],
+    ])("%j becomes %j", (name, expected) => {
+        expect(safeFileName(name)).toBe(expected);
     });
 });

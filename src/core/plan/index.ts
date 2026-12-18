@@ -1,4 +1,4 @@
-export { collectionFileName, createCollection, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
+export { collectionFileName, createCollection, safeFileName, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
 export { estimateCardSize, moveBesidePartner, tidyLayout, tidyUp, type CardSizes } from "./layout";
 export { associationChoices, associationCount, associationPairs, associationsOf, MAX_ASSOCIATIONS } from "./associations";
 export {

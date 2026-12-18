@@ -57,6 +57,16 @@ describe("export of a diagram", () => {
         expect(saved[0]?.name).toMatch(/\.svg$/);
     });
 
+    it("takes the colours of the theme in use, read where the theme is set", async () => {
+        const { choose, saved } = await setup();
+        const app = document.querySelector<HTMLElement>("[data-theme]");
+        app?.style.setProperty("--surface", "rgb(1, 2, 3)");
+        await choose("Als Bild speichern (SVG)");
+        expect(saved[0]?.content).toContain('fill="rgb(1, 2, 3)"');
+        // A role the theme does not define falls back to a colour of the page, never to an empty fill.
+        expect(saved[0]?.content).not.toContain('fill=""');
+    });
+
     it("saves a description as text", async () => {
         const { choose, saved } = await setup();
         await choose("Als Beschreibung speichern (Text)");
