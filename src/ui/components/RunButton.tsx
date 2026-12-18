@@ -96,7 +96,9 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
         setSkipPlugins(false);
         setRunAs("");
         if (!confirmed) return;
-        void run.getState().start({ skipPlugins: skip, ...(runAsName ? { runAs: runAsName } : {}) });
+        void run
+            .getState()
+            .start({ skipPlugins: skip, ...(runAsName ? { runAs: runAsName } : {}), ...(environment ? { environmentUrl: environment.url } : {}) });
         onStarted();
     };
 

@@ -428,6 +428,16 @@ export const en = {
         confirmBody: (total: number): [before: string, after: string] => [`${total} ${recordNoun(total)} will be created in `, "."],
         manyRecords: (records: number, limit: number) =>
             `This run creates ${records.toLocaleString("en-US")} records, more than ${limit.toLocaleString("en-US")}.`,
+        continueRun: "Continue run",
+        continueTitle: "Continue this run?",
+        continueBody: (missing: number): [before: string, after: string] => [
+            `${missing} ${missing === 1 ? "record is" : "records are"} not complete yet. Only what is missing is created, in `,
+            ".",
+        ],
+        continueHint:
+            "The run keeps its run id and values. Records that were created stay as they are, failed records and status steps are tried again, links that are made are not made twice.",
+        continueElsewhere: (url: string | null) => `This run was started in ${url ?? "another environment"}. Connect to that environment to continue it.`,
+        continueConfirm: "Continue",
         estimateLabel: "Estimate",
         estimateRequests: (total: number, reads: number, creates: number, steps: number, links: number) =>
             `About ${total.toLocaleString("en-US")} ${total === 1 ? "request" : "requests"}` +
