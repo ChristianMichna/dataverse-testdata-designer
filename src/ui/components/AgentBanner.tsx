@@ -7,11 +7,13 @@ export function AgentBanner({ session }: { session: AgentSession }) {
     const m = useMessages();
     const status = useStore(session, (s) => s.status);
     const error = useStore(session, (s) => s.error) ?? "";
+    const ask = useStore(session, (s) => s.cleanupAsk);
     if (status === "none") return null;
 
     const text = {
         proposed: m.agent.proposed,
-        running: m.agent.running,
+        running: ask ? m.agent.cleaning(ask.runId) : m.agent.running,
+        cleanup: ask ? m.agent.cleanup(ask.runId, ask.tables.join(", "), ask.environment.name, ask.environment.url) : "",
         answered: m.agent.answered,
         invalid: m.agent.invalid(error),
         failed: m.agent.failed(error),
@@ -21,7 +23,12 @@ export function AgentBanner({ session }: { session: AgentSession }) {
     return (
         <div className="agent-banner" data-state={isError ? "error" : status} aria-label={m.agent.label} role={isError ? "alert" : "status"}>
             <p>{text}</p>
-            {status === "proposed" && (
+            {status === "cleanup" && (
+                <button type="button" className="btn primary" onClick={() => void session.getState().confirmCleanup()}>
+                    {m.agent.createJob}
+                </button>
+            )}
+            {(status === "proposed" || status === "cleanup") && (
                 <button type="button" className="btn" onClick={() => void session.getState().decline()}>
                     {m.agent.discard}
                 </button>

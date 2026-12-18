@@ -77,6 +77,7 @@ export function App({
         const plan = createPlanStore(details, files, CATALOGS[initialLocale].defaults);
         const run = createRunStore(writer, plan, undefined, client);
         // The log follows the run store from here on, so it is created before the agent session that waits for it.
+        const cleanup = createCleanupStore(writer, run);
         const log = createRunLogStore({ preferences, client, run });
         const library = createLibraryStore({ preferences, plan, files, defaults: CATALOGS[initialLocale].defaults });
         return {
@@ -87,10 +88,10 @@ export function App({
             layout: createLayoutStore(preferences),
             plan,
             run,
-            cleanup: createCleanupStore(writer, run),
+            cleanup,
             derive: createDeriveStore(client, details, plan),
             log,
-            agent: createAgentSession({ host: invocation, plan, run, log, client, now: () => new Date() }),
+            agent: createAgentSession({ host: invocation, plan, run, cleanup, log, client, now: () => new Date() }),
         };
     }, [client, writer, files, invocation, initialLocale, preferences]);
     const explorerWidth = useStore(layout, (s) => s.explorerWidth);

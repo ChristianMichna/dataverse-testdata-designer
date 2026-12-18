@@ -104,7 +104,7 @@ describe("pptb.config.json", () => {
         installHost(true);
         const declared = config.invocation.prefill.properties.action?.enum ?? [];
         expect(config.invocation.prefill.properties.action?.required).toBe(true);
-        expect(declared).toEqual(["describe", "check", "run"]);
+        expect(declared).toEqual(["describe", "check", "run", "cleanup"]);
         const unknown = await invokeHeadless({ action: "delete" }, context);
         expect(unknown.status === "error" ? unknown.error : "").toContain(declared.join(", "));
     });

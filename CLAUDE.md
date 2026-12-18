@@ -24,7 +24,7 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
 ## Layers (enforced by eslint-plugin-boundaries)
 
 - `src/core/` pure TypeScript: metadata model, search, plan model, generators, executor, and `agent` (the use
-  cases an AI gets through MCP: read a plan, describe tables, check a plan). No DOM, no host
+  cases an AI gets through MCP: read a plan, describe tables, check a plan, read a cleanup request). No DOM, no host
   globals, no `fetch`. Talks to the outside only through the ports in `src/core/ports.ts`.
 - `src/adapters/` port implementations: `pptb/` (host APIs) and `fake/` (in-memory Dataverse for tests and the
   dev server). May import `core`.

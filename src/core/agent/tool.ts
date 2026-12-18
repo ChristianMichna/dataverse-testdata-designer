@@ -8,7 +8,7 @@ import { checkPlan } from "./check";
 import { describeTables, findTables } from "./describe";
 import { readAgentPlan } from "./planInput";
 
-const ACTIONS = ["describe", "check", "run"] as const;
+const ACTIONS = ["describe", "check", "run", "cleanup"] as const;
 type Action = (typeof ACTIONS)[number];
 
 /** Every table of a checked plan costs about 18 metadata requests; the tool is a fresh process per call and caches nothing. */
@@ -74,10 +74,10 @@ async function check(fields: Record<string, unknown>, deps: AgentToolDeps): Prom
 export async function runAgentTool(input: unknown, deps: AgentToolDeps): Promise<AgentToolResult> {
     try {
         const { action, fields } = actionOf(input);
-        if (action === "run") {
-            // The window asks the user before anything is created; an automated run has no window.
+        if (action === "run" || action === "cleanup") {
+            // The window asks the user before anything is created or deleted; an automated call has no window.
             throw new InputError(
-                "Creating records needs the user's confirmation in the tool window. Call the tool again with the plan and __pptb.executionMode set to windowed.",
+                `${action === "run" ? "Creating" : "Deleting"} records needs the user's confirmation in the tool window. Call the tool again with the plan${action === "cleanup" ? ", the runId" : ""} and __pptb.executionMode set to windowed.`,
             );
         }
         if (!(await deps.client.getEnvironment()))

@@ -46,8 +46,8 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 - "Tidy up" (button in the canvas tools, Ctrl+Shift+L, canvas menu on right click or Shift+F10) arranges the cards by their links, parents left of children, in one undo step; the same menu tidies just the selected cards. A card you did not place by hand follows its link partner when it gets linked; cards you dragged stay where you put them. Left to right only.
 - Designing is forgiving: undo and redo for every change of the plan (history ends when another plan is loaded), and Start run always says why it cannot start.
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
-- MCP access: an AI describes tables, checks plans and proposes a run through the PPTB MCP server; the plan appears
-  in the UI and the user confirms before anything is created. Built, not yet verified in the PPTB desktop app.
+- MCP access: an AI describes tables, checks plans, proposes a run and asks for the cleanup of one earlier run through the PPTB MCP server; the plan appears
+  in the UI and the user confirms before anything is created or deleted (a cleanup is one bulk-delete job for one run id, in the environment the window names, windowed only). Built, not yet verified in the PPTB desktop app.
 - The UI speaks German and English and starts in English for everyone (a language saved in the preferences wins). German terminology: Tabelle, Spalte, Verweis, Lauf, Aufräumen, Sammlung (the saved artefact) and Plan (what is on the canvas); English: table, column, lookup, run, cleanup, collection and plan. "Columns" are what a table has, "fields" the ones a card sets a value for.
 
 ## Brand Commitments
