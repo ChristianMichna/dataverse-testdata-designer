@@ -187,6 +187,8 @@ export interface PlanState {
     reseed(): void;
     /** Saves the collection file; a cancelled dialog changes nothing. */
     exportCollection(): Promise<void>;
+    /** Saves a text the user asked for (a diagram, a description) through the file dialog. */
+    exportText(suggestedName: string, text: string): Promise<void>;
     /** Loads the metadata of every card again, for example after the language of the names changed. */
     refreshTables(): Promise<void>;
     /** Replaces the plan with another scenario and loads the metadata of its tables. `source` names the library entry it comes from. */
@@ -532,6 +534,13 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                 const { name, scenario, otherScenarios } = get();
                 try {
                     await files.saveText(collectionFileName(name), serializeCollection(createCollection(name, [scenario, ...otherScenarios])));
+                } catch (error) {
+                    fail("save-failed", errorText(error));
+                }
+            },
+            async exportText(suggestedName, text) {
+                try {
+                    await files.saveText(suggestedName, text);
                 } catch (error) {
                     fail("save-failed", errorText(error));
                 }

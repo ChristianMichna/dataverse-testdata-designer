@@ -441,7 +441,15 @@ describe("the plan bar", () => {
             within(menu)
                 .getAllByRole("menuitem")
                 .map((i) => i.textContent),
-        ).toEqual(["Importieren", "Aus Datensatz", "Exportieren", "1 Karte · 0 Verweise · 1 Datensatz"]);
+        ).toEqual([
+            "Importieren",
+            "Aus Datensatz",
+            "Exportieren",
+            "Als Bild speichern (SVG)",
+            "Als Mermaid-Text speichern",
+            "Als Beschreibung speichern (Text)",
+            "1 Karte · 0 Verweise · 1 Datensatz",
+        ]);
         // The focus is on the first command.
         expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Importieren" }));
 
@@ -463,11 +471,11 @@ describe("the plan bar", () => {
     it("walks the File menu with the arrows, skips the summary and closes with Escape, returning the focus", async () => {
         const { user } = await setup({ width: 1280, planBar: 700 });
         await user.click(screen.getByRole("button", { name: "Datei" }));
-        await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+        await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
         // Wraps from the last command to the first: the summary is not a command.
         expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Importieren" }));
         await user.keyboard("{End}");
-        expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Exportieren" }));
+        expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Als Beschreibung speichern (Text)" }));
         await user.keyboard("{Escape}");
         expect(screen.queryByRole("menu")).toBeNull();
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Datei" }));

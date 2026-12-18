@@ -7,6 +7,7 @@ import type { LibraryStore } from "../../app/libraryStore";
 import type { TableDetails } from "../../app/tableDetails";
 import type { TableSummary } from "../../core/metadata";
 import type { PlanStore } from "../../app/planStore";
+import { diagramFile, type DiagramKind } from "../diagramExport";
 import { useMessages } from "../i18n/useMessages";
 import { planBarTier } from "../../app/responsive";
 import { useElementSize } from "../useElementSize";
@@ -27,12 +28,14 @@ export function PlanBar({
     derive,
     details,
     catalog,
+    displayName,
 }: {
     store: PlanStore;
     library: LibraryStore;
     derive: DeriveStore;
     details: TableDetails;
     catalog: readonly TableSummary[];
+    displayName: (table: string) => string;
 }) {
     const m = useMessages();
     const name = useStore(store, (s) => s.name);
@@ -51,6 +54,18 @@ export function PlanBar({
     const tier = planBarTier(useElementSize(bar)?.width ?? null);
     const sizeText = m.planBar.size(cards, links, records);
     const showDerive = useRef<(() => void) | null>(null);
+    const saveDiagram = (kind: DiagramKind) => {
+        const { name: planName, scenario: current, tables } = store.getState();
+        const file = diagramFile(kind, { name: planName, scenario: current, tables }, displayName, m.planBar.diagram);
+        void actions.exportText(file.fileName, file.text);
+    };
+    const diagramItems = (["svg", "mermaid", "text"] as const).map((kind) => ({
+        id: `diagram-${kind}`,
+        label: m.planBar.diagram[kind],
+        onSelect: () => saveDiagram(kind),
+    }));
+    /** In the File menu the diagram entries follow the others after a line. */
+    const diagramFileItems = diagramItems.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
     const startImport = () => {
@@ -157,6 +172,12 @@ export function PlanBar({
                         <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
                             {m.planBar.export}
                         </button>
+                        <MenuButton label={m.planBar.diagram.menu} className="btn planbar-file" align="end" items={diagramItems}>
+                            {m.planBar.diagram.menu}
+                            <span className="menu-chevron">
+                                <Icon name="chevron" size={12} />
+                            </span>
+                        </MenuButton>
                     </>
                 ) : (
                     <MenuButton
@@ -167,6 +188,7 @@ export function PlanBar({
                             { id: "import", label: m.planBar.import, onSelect: startImport },
                             { id: "derive", label: m.derive.open, onSelect: () => showDerive.current?.() },
                             { id: "export", label: m.planBar.export, onSelect: () => void actions.exportCollection() },
+                            ...diagramFileItems,
                             { id: "size", label: sizeText, note: true, separated: true },
                         ]}
                     >

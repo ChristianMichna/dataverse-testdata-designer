@@ -1,4 +1,4 @@
-export { collectionFileName, createCollection, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
+export { collectionFileName, createCollection, safeFileName, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
 export { estimateCardSize, moveBesidePartner, tidyLayout, tidyUp, type CardSizes } from "./layout";
 export { associationChoices, associationCount, associationPairs, associationsOf, MAX_ASSOCIATIONS } from "./associations";
 export {
@@ -61,3 +61,4 @@ export { MAX_RECORDS_PER_CARD, multiplierOptions, multipliersOf, planStructure, 
 export { bulkDeleteAction, cleanupQueries } from "./cleanup";
 export { validateScenario, type Issue, type IssueCode } from "./validation";
 export { MANY_RECORDS_WARNING_THRESHOLD, planWarnings, type PlanWarning } from "./warnings";
+export { buildDiagram, toDescription, toMermaid, toSvg, type DiagramNames, type DiagramPalette, type DiagramWords } from "./diagram";

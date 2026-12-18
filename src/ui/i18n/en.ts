@@ -207,6 +207,21 @@ export const en = {
         importTitle: "Replace the plan?",
         importBody: "The plan on the canvas has unsaved changes. Importing a file replaces it.",
         importDiscard: "Discard and import",
+        diagram: {
+            menu: "Diagram",
+            svg: "Save as picture (SVG)",
+            mermaid: "Save as Mermaid text",
+            text: "Save as description (text)",
+            records: (n: number) => `${n.toLocaleString("en-US")} ${recordNoun(n)}`,
+            existingRecord: "existing record",
+            forEach: "for each parent record",
+            spreadAcross: "spread across the parent records",
+            linkAll: "all with all",
+            linkTurn: "in turn",
+            linkSentence: (child: string, parent: string, column: string, mode: string) => `${child} points to ${parent} through ${column} (${mode})`,
+            associationSentence: (from: string, to: string, relationship: string, mode: string) =>
+                `${from} and ${to} are linked through ${relationship} (${mode})`,
+        },
     },
     layout: {
         explorerEdge: "Width of the table explorer",
