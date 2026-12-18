@@ -10,9 +10,10 @@
 //   load                     load this tool through Local Development and start the MCP server
 //   mcp [tool] [json-args]   list the MCP tools, or call one (e.g. the tool with {"action":"describe",...})
 //   shot [file]              screenshot of the PPTB main window
+//   forget                   delete the saved sign-in (PPTB_TOKEN_STORE)
 //   status | stop
 //
-// Environment: PPTB_CLOUD_DIR (state, default /tmp/pptb-cloud), PPTB_CONNECTION_URL (required for start, the Dataverse environment), PPTB_CONNECTION_NAME (default "Cloud test env"), PPTB_CDP_PORT (default 9222).
+// Environment: PPTB_TOKEN_STORE (optional folder that keeps the sign-in between sessions, see README), PPTB_CLOUD_DIR (state, default /tmp/pptb-cloud), PPTB_CONNECTION_URL (required for start, the Dataverse environment), PPTB_CONNECTION_NAME (default "Cloud test env"), PPTB_CDP_PORT (default 9222).
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -27,6 +28,7 @@ const userData = join(stateDir, "user-data");
 const deviceCodeFile = join(stateDir, "device-code.json");
 const logFile = join(stateDir, "pptb.log");
 const pidFile = join(stateDir, "pptb.pid");
+const tokenStore = process.env.PPTB_TOKEN_STORE ? resolve(process.env.PPTB_TOKEN_STORE) : undefined;
 const port = Number(process.env.PPTB_CDP_PORT ?? 9222);
 const PPTB_REF = "bcd3e9895accd6351d5f19bb9735b4b6f68f8860"; // PPTB 1.2.9, the version device-code.patch was made and checked against
 const connection = {
@@ -110,7 +112,12 @@ async function start() {
                 `--remote-debugging-port=${port}`,
                 `--user-data-dir=${userData}`,
             ],
-            { cwd: pptbDir, detached: true, stdio: ["ignore", log, log], env: { ...process.env, PPTB_DEVICE_CODE: deviceCodeFile } },
+            {
+                cwd: pptbDir,
+                detached: true,
+                stdio: ["ignore", log, log],
+                env: { ...process.env, PPTB_DEVICE_CODE: deviceCodeFile, ...(tokenStore && { PPTB_MSAL_CACHE_DIR: tokenStore }) },
+            },
         );
         await new Promise((resolveSpawn, rejectSpawn) => {
             child.once("error", rejectSpawn);
@@ -155,6 +162,10 @@ async function signin(/** @type {string | undefined} */ step) {
         for (let i = 0; i < 60 && !existsSync(deviceCodeFile); i++) {
             const auth = await page.evaluate(() => /** @type {any} */ (window).__auth);
             if (auth?.state === "error") throw new Error(auth.message);
+            if (auth?.state === "ok") {
+                console.log("signed in from the saved sign-in, no code needed");
+                return await browser.close();
+            }
             await sleep(500);
         }
         if (!existsSync(deviceCodeFile)) throw new Error(`no device code after 30 seconds, see ${logFile}`);
@@ -231,6 +242,12 @@ async function stop() {
     console.log(pid ? "PPTB stopped, its user data removed" : "PPTB was not running, leftovers removed");
 }
 
+function forget() {
+    if (!tokenStore) throw new Error("PPTB_TOKEN_STORE is not set, nothing to forget");
+    rmSync(tokenStore, { recursive: true, force: true });
+    console.log(`deleted ${tokenStore}`);
+}
+
 const [command, ...args] = process.argv.slice(2);
 switch (command) {
     case "setup":
@@ -254,10 +271,13 @@ switch (command) {
     case "stop":
         await stop();
         break;
+    case "forget":
+        forget();
+        break;
     case "status":
         console.log(runningPid() ? "running" : "not running");
         break;
     default:
-        console.error("usage: node scripts/cloud-pptb/cloud-pptb.mjs setup|start|signin start|signin wait|load|mcp [tool] [json]|shot|status|stop");
+        console.error("usage: node scripts/cloud-pptb/cloud-pptb.mjs setup|start|signin start|signin wait|load|mcp [tool] [json]|shot|forget|status|stop");
         process.exit(1);
 }

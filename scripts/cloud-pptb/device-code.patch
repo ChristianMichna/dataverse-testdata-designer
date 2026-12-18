@@ -1,20 +1,76 @@
 diff --git a/src/main/managers/authManager.ts b/src/main/managers/authManager.ts
-index 6a46c0b..b9d9fa5 100644
+index 6a46c0b..8d15844 100644
 --- a/src/main/managers/authManager.ts
 +++ b/src/main/managers/authManager.ts
-@@ -408,6 +408,26 @@ export class AuthManager {
+@@ -317,6 +317,28 @@ export class AuthManager {
+         return path.join(app.getPath("userData"), "msal-cache");
+     }
+ 
++    /**
++     * Cloud test sessions only (PPTB_MSAL_CACHE_DIR): keep the MSAL cache, refresh token included, as a plain
++     * owner-only file in that folder, because Linux has no keyring that safeStorage could use there.
++     */
++    private createPlainCachePlugin(dir: string, cacheKey: string): ICachePlugin {
++        const filePath = path.join(dir, `${cacheKey.replace(/[^a-zA-Z0-9_-]/g, "_")}.cache`);
++        return {
++            beforeCacheAccess: async (cacheContext: TokenCacheContext) => {
++                try {
++                    cacheContext.tokenCache.deserialize(await fs.promises.readFile(filePath, "utf8"));
++                } catch (error) {
++                    if ((error as NodeJS.ErrnoException).code !== "ENOENT") logWarn(`[AuthManager] Failed to read the token cache: ${(error as Error).message}`);
++                }
++            },
++            afterCacheAccess: async (cacheContext: TokenCacheContext) => {
++                if (!cacheContext.cacheHasChanged) return;
++                await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
++                await fs.promises.writeFile(filePath, cacheContext.tokenCache.serialize(), { mode: 0o600 });
++            },
++        };
++    }
++
+     /**
+      * Build a disk-backed, encrypted MSAL cache plugin for the given cache key.
+      *
+@@ -384,13 +406,14 @@ export class AuthManager {
+                         logLevel: LogLevel.Warning,
+                     },
+                 },
+-                cache:
+-                    persist && this.encryptionManager.isEncryptionAvailable()
+-                        ? { cachePlugin: this.createCachePlugin(key) }
+-                        : {
+-                              // MSAL will use in-memory cache by default
+-                              // This cache persists for the lifetime of the app process
+-                          },
++                cache: process.env.PPTB_MSAL_CACHE_DIR
++                    ? { cachePlugin: this.createPlainCachePlugin(process.env.PPTB_MSAL_CACHE_DIR, key) }
++                    : persist && this.encryptionManager.isEncryptionAvailable()
++                      ? { cachePlugin: this.createCachePlugin(key) }
++                      : {
++                            // MSAL will use in-memory cache by default
++                            // This cache persists for the lifetime of the app process
++                        },
+             };
+ 
+             this.msalApps.set(key, new PublicClientApplication(msalConfig));
+@@ -408,6 +431,31 @@ export class AuthManager {
          const msalApp = this.getMsalApp(connection.id, clientId, tenantId);
  
          try {
 +            if (process.env.PPTB_DEVICE_CODE) {
 +                // Cloud sessions have no browser that can reach a localhost redirect: sign in with a device code instead.
 +                const dcScopes = [`${connection.url}/.default`];
-+                const dcResponse = await msalApp.acquireTokenByDeviceCode({
-+                    scopes: dcScopes,
-+                    deviceCodeCallback: (info) => {
-+                        fs.writeFileSync(process.env.PPTB_DEVICE_CODE as string, JSON.stringify({ verificationUri: info.verificationUri, userCode: info.userCode, expiresIn: info.expiresIn }));
-+                    },
-+                });
++                // A cache kept from an earlier session may sign in without a new code.
++                const cachedAccount = (await msalApp.getTokenCache().getAllAccounts())[0];
++                const silent = cachedAccount ? await msalApp.acquireTokenSilent({ account: cachedAccount, scopes: dcScopes }).catch(() => null) : null;
++                const dcResponse =
++                    silent ??
++                    (await msalApp.acquireTokenByDeviceCode({
++                        scopes: dcScopes,
++                        deviceCodeCallback: (info) => {
++                            fs.writeFileSync(process.env.PPTB_DEVICE_CODE as string, JSON.stringify({ verificationUri: info.verificationUri, userCode: info.userCode, expiresIn: info.expiresIn }));
++                        },
++                    }));
 +                if (!dcResponse || !dcResponse.account) throw new Error("No account information returned from device code sign-in");
 +                await this.validateEnvironmentAccess(connection, dcResponse.accessToken);
 +                return {
