@@ -14,6 +14,7 @@ import {
     executeRun,
     findAutomation,
     impersonationHeaders,
+    resumeStateOf,
     type AutomationReport,
     type CreatedEvent,
     type FailureEvent,
@@ -34,6 +35,19 @@ const EVENT_INTERVAL_MS = 100;
 interface StartOptions {
     skipPlugins?: boolean;
     runAs?: string;
+    /** Where the run goes, so it can be continued only there. */
+    environmentUrl?: string;
+}
+
+/** What continuing a run needs from its start: the seed and time its records were generated with, the extra headers and the links made. */
+interface Session {
+    seed: number;
+    started: Date;
+    headers: RequestHeaders | undefined;
+    /** False when the headers could not be worked out (a user to act as was not found): a run that never began must not continue without them. */
+    headersReady: boolean;
+    linked: Set<string>;
+    environmentUrl: string | null;
 }
 
 export interface RunState {
@@ -55,6 +69,10 @@ export interface RunState {
     result: RunResult | null;
     /** Set when the run stopped on an unexpected error rather than a failed record. */
     error: string | null;
+    /** The environment the run was started for; null when the start did not say. */
+    environmentUrl: string | null;
+    /** True when the run finished but did not create everything (aborted, interrupted, or with failed records): `resume` can continue it. */
+    resumable: boolean;
     /** What reacts to the tables of the plan (plug-ins, workflows, flows); null until `checkAutomation` has answered. */
     automation: AutomationReport | null;
     /** Reads the automation on the tables the plan writes to, for the confirmation. */
@@ -66,6 +84,11 @@ export interface RunState {
      * of a user the run acts as (found before anything is written, the run stops with an error when nobody has that name).
      */
     start(options?: StartOptions): Promise<void>;
+    /**
+     * Continues the run that finished without everything created: the same run id, values and headers; only what is missing is
+     * created (records that failed or were never sent, status steps that failed, links not made). Failed records are tried again.
+     */
+    resume(): Promise<void>;
     abort(): void;
 }
 
@@ -86,6 +109,8 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
     let checks = 0;
     let waiting: RunEvent[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    /** What the last run started with, to continue it. */
+    let session: Session | null = null;
 
     return createStore<RunState>()((set, get) => {
         /** Applies the events that came in since the last time, in one update. */
@@ -104,6 +129,46 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 failures: failures.length > 0 ? [...s.failures, ...failures] : s.failures,
             }));
         };
+        /** Runs the plan of `ran` (a first run, or the rest of one) and records how it ended. */
+        async function runIt(
+            scenario: Scenario,
+            tables: Record<string, TableDetail>,
+            current: Session,
+            headers: Promise<RequestHeaders | undefined>,
+            again?: { resume: ReturnType<typeof resumeStateOf>; linkedBefore: number },
+        ) {
+            controller = new AbortController();
+            waiting = [];
+            const signal = controller.signal;
+            const running = headers.then((h) =>
+                executeRun(scenario, tables, writer, {
+                    client,
+                    ...(h ? { headers: h } : {}),
+                    seed: current.seed,
+                    now: current.started,
+                    signal,
+                    linked: current.linked,
+                    ...(again ? { resume: again.resume } : {}),
+                    onEvent: (event) => {
+                        waiting.push(event);
+                        flushTimer ??= setTimeout(applyEvents, EVENT_INTERVAL_MS);
+                    },
+                }),
+            );
+            try {
+                const result = await running;
+                applyEvents();
+                // A continued run reports the links of the part before it too, and everything created so far.
+                set((s) => ({ result: { ...result, created: s.created, associated: result.associated + (again?.linkedBefore ?? 0) } }));
+            } catch (error) {
+                applyEvents();
+                set({ error: error instanceof Error ? error.message : String(error) });
+            } finally {
+                controller = null;
+                const { result, error, failures } = get();
+                set({ status: "finished", resumable: current.headersReady && (Boolean(result?.aborted) || error !== null || failures.length > 0) });
+            }
+        }
         return {
             status: "idle",
             runId: null,
@@ -116,6 +181,8 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             records: [],
             result: null,
             error: null,
+            environmentUrl: null,
+            resumable: false,
             automation: null,
             estimate() {
                 const { scenario, tables } = plan.getState();
@@ -133,49 +200,42 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             async start(options) {
                 if (get().status === "running") return;
                 const { scenario, tables, seed } = plan.getState();
-                const total = totalRecords(scenario);
                 const started = now();
-                controller = new AbortController();
-                waiting = [];
                 set({
                     status: "running",
                     runId: createRunId(seed),
                     startedAt: started,
                     ran: { scenario, tables },
-                    total,
+                    total: totalRecords(scenario),
                     created: 0,
                     failures: [],
                     recent: [],
                     records: [],
                     result: null,
                     error: null,
+                    environmentUrl: options?.environmentUrl ?? null,
+                    resumable: false,
                 });
-                const signal = controller.signal;
-                const running = runHeaders(client, options).then((headers) =>
-                    executeRun(scenario, tables, writer, {
-                        client,
-                        ...(headers ? { headers } : {}),
-                        seed,
-                        now: started,
-                        signal,
-                        onEvent: (event) => {
-                            waiting.push(event);
-                            flushTimer ??= setTimeout(applyEvents, EVENT_INTERVAL_MS);
-                        },
-                    }),
-                );
+                session = { seed, started, headers: undefined, headersReady: false, linked: new Set(), environmentUrl: options?.environmentUrl ?? null };
+                const current = session;
+                const headers = runHeaders(client, options).then((h) => {
+                    current.headers = h;
+                    current.headersReady = true;
+                    return h;
+                });
                 plan.getState().reseed();
-                try {
-                    const result = await running;
-                    applyEvents();
-                    set({ result });
-                } catch (error) {
-                    applyEvents();
-                    set({ error: error instanceof Error ? error.message : String(error) });
-                } finally {
-                    controller = null;
-                    set({ status: "finished" });
-                }
+                await runIt(scenario, tables, current, headers);
+            },
+            async resume() {
+                const { status, resumable, ran, records, failures, result } = get();
+                if (status === "running" || !resumable || !ran || !session) return;
+                const current = session;
+                // Everything that failed is tried again, so the list starts empty; what was created stays.
+                set({ status: "running", failures: [], result: null, error: null, resumable: false });
+                await runIt(ran.scenario, ran.tables, current, Promise.resolve(current.headers), {
+                    resume: resumeStateOf(records, failures),
+                    linkedBefore: result?.associated ?? 0,
+                });
             },
             abort() {
                 controller?.abort();

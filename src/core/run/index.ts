@@ -3,5 +3,5 @@ export { BYPASS_PLUGINS_HEADERS, cloudFlowsUrl, findAutomation, pluginStepsUrl, 
 export { impersonationHeaders } from "./impersonation";
 export { estimateRun, REQUESTS_PER_WINDOW, type RunEstimate } from "./estimate";
 export { existingRecordUrl, recordsUrl, resolveExistingRecords } from "./existing";
-export { executeRun, type CreatedEvent, type FailureEvent, type RunEvent, type RunResult } from "./executeRun";
+export { executeRun, resumeStateOf, type CreatedEvent, type FailureEvent, type RunEvent, type RunResult } from "./executeRun";
 export { addRunLogEntry, buildRunLogEntry, parseRunLog, recordLink, RUN_LOG_LIMIT, type RunLogEntry } from "./log";
