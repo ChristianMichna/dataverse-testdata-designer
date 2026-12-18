@@ -17,6 +17,21 @@ describe("the agent skill", () => {
         expect(answer).toMatchObject({ status: "success", result: { problems: [] } });
     });
 
+    it("describes the counts of its example as the tool computes them: for each parent by default, a plain count with assign", async () => {
+        const example = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(skill)?.[1] ?? "") as { edges: Array<Record<string, unknown>> };
+        const total = async (plan: unknown) => {
+            const answer = await runAgentTool(
+                { action: "check", plan },
+                { client: createFakeDataverseClient(), now: () => new Date("2026-12-18T09:00:00Z"), seed: () => 1 },
+            );
+            return answer.status === "success" ? (answer.result as { totalRecords: number }).totalRecords : -1;
+        };
+        expect(await total(example)).toBe(9);
+        expect(await total({ ...example, edges: example.edges.map((e) => ({ ...e, mode: "assign" })) })).toBe(5);
+        expect(skill).toContain("3 + 6 = 9");
+        expect(skill).toContain("3 + 2 = 5");
+    });
+
     it("has the front matter a skill needs", () => {
         expect(skill).toMatch(/^---\nname: testdata-designer\ndescription: .+\n---\n/);
     });

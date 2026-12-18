@@ -342,7 +342,7 @@ export function App({
                     )}
                     {/* The order here is the tab order: tables, canvas, inspector, then the bottom area. CSS places the areas (see .workspace). */}
                     <div className="main-head">
-                        <AgentBanner session={agent} environment={environment} />
+                        <AgentBanner session={agent} />
                         <PlanBar store={plan} library={library} derive={derive} details={details} catalog={catalog} displayName={displayName} />
                     </div>
                     <Canvas

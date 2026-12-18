@@ -27,5 +27,5 @@ describe, check, run on its own; without it, say so in the prompt.
 
 ## When something fails
 
-- The run reported failures. Explain each failure in plain words, say whether records exist now and what I can do in the
-  tool window (continue the run or clean up).
+- The run reported failures. Explain each failure in plain words, say whether records exist now, and what I can do next
+  (run what is missing, or clean up run AB234).

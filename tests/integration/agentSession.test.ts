@@ -11,7 +11,7 @@ import { createPlanStore } from "../../src/app/planStore";
 import { createRunLogStore } from "../../src/app/runLogStore";
 import { createRunStore } from "../../src/app/runStore";
 import { createTableDetails } from "../../src/app/tableDetails";
-import type { DataverseWriter, InvocationHost, Preferences } from "../../src/core/ports";
+import type { DataverseClient, DataverseWriter, InvocationHost, Preferences } from "../../src/core/ports";
 import { singlesOnly } from "../support/singlesOnly";
 import { memoryFiles } from "../support/memoryFiles";
 import { memoryPreferences } from "../support/memoryPreferences";
@@ -34,8 +34,9 @@ function setup(
     returnFails = false,
     saving: Preferences | null = null,
     runsOn?: DataverseWriter,
+    clientOverride?: DataverseClient,
 ) {
-    const client = createFakeDataverseClient();
+    const client = clientOverride ?? createFakeDataverseClient();
     const planStore = createPlanStore(createTableDetails(client), memoryFiles().files, { collection: "New", scenario: "Scenario" });
     const runStore = createRunStore(runsOn ?? writer, planStore, () => now);
     const answers: Array<Record<string, unknown>> = [];
@@ -271,5 +272,84 @@ describe("an AI launches the tool", () => {
         });
         await session.getState().open();
         expect(session.getState()).toMatchObject({ status: "failed", error: "No launch context." });
+    });
+});
+
+describe("an AI asks for a cleanup", () => {
+    const cleanup = { action: "cleanup", plan, runId: "AB234" };
+
+    it("names the run, its tables and the environment, and creates nothing before the user agrees", async () => {
+        const { session, writer, answers } = setup(cleanup);
+        await session.getState().open();
+        expect(session.getState()).toMatchObject({
+            status: "cleanup",
+            cleanupAsk: {
+                runId: "AB234",
+                tables: ["new_anfrage", "contact"],
+                environment: { name: "Contoso DEV (Demo)", url: "https://contoso-dev.crm4.dynamics.com" },
+            },
+        });
+        expect(writer.bulkDeleteJobs).toEqual([]);
+        expect(answers).toEqual([]);
+    });
+
+    it("creates one job for the run, however often the user clicks", async () => {
+        const { session, writer, answers } = setup(cleanup);
+        await session.getState().open();
+        await Promise.all([session.getState().confirmCleanup(), session.getState().confirmCleanup()]);
+        expect(writer.bulkDeleteJobs).toHaveLength(1);
+        expect(answers).toEqual([{ status: "success", result: { runId: "AB234", jobName: "Testdata cleanup AB234", tables: ["new_anfrage", "contact"] } }]);
+    });
+
+    it("deletes what the AI asked for, even when the plan on the canvas is changed before the user agrees", async () => {
+        const { session, planStore, writer } = setup(cleanup);
+        await session.getState().open();
+        planStore.getState().remove("n2");
+        await session.getState().confirmCleanup();
+        expect(writer.bulkDeleteJobs[0]?.queries.map((q) => q.table)).toEqual(["new_anfrage", "contact"]);
+    });
+
+    it("tells the AI when Dataverse refuses the job", async () => {
+        const writer = createFakeDataverseWriter();
+        writer.failNext("bulkdelete", "Privilege missing", "execute");
+        const { session, answers } = setup(cleanup, writer);
+        await session.getState().open();
+        await session.getState().confirmCleanup();
+        expect(answers).toEqual([{ status: "error", error: expect.stringContaining("Privilege missing") as string }]);
+    });
+
+    it("creates no job when the connection changed while the user decided", async () => {
+        const client = createFakeDataverseClient();
+        let url = "https://contoso-dev.crm4.dynamics.com";
+        const switching: DataverseClient = { ...client, getEnvironment: () => Promise.resolve({ name: "Somewhere", url }) };
+        const { session, writer, answers } = setup(cleanup, createFakeDataverseWriter(), false, null, undefined, switching);
+        await session.getState().open();
+        url = "https://contoso-prod.crm4.dynamics.com";
+        await session.getState().confirmCleanup();
+        expect(writer.bulkDeleteJobs).toEqual([]);
+        expect(answers).toEqual([{ status: "error", error: expect.stringContaining("connection changed") as string }]);
+    });
+
+    it("refuses a plan whose tables cannot carry the run prefix, and a launch without a connection", async () => {
+        const noPrefix = setup({ action: "cleanup", plan: { nodes: [{ table: "systemuser" }] }, runId: "AB234" });
+        await noPrefix.session.getState().open();
+        expect(noPrefix.session.getState().status).toBe("invalid");
+        expect(noPrefix.answers).toEqual([{ status: "error", error: expect.stringContaining("run prefix") as string }]);
+
+        const client = createFakeDataverseClient();
+        const noConnection = setup(cleanup, createFakeDataverseWriter(), false, null, undefined, { ...client, getEnvironment: () => Promise.resolve(null) });
+        await noConnection.session.getState().open();
+        expect(noConnection.answers).toEqual([{ status: "error", error: expect.stringContaining("No connection") as string }]);
+    });
+
+    it.each([
+        ["a run id in lower case", { ...cleanup, runId: "ab234" }, "runId"],
+        ["a run id of the wrong length", { ...cleanup, runId: "AB2345" }, "runId"],
+        ["no plan", { action: "cleanup", runId: "AB234" }, "plan"],
+    ])("refuses %s", async (_what, launch, expected) => {
+        const { session, writer, answers } = setup(launch);
+        await session.getState().open();
+        expect(answers).toEqual([{ status: "error", error: expect.stringContaining(expected) as string }]);
+        expect(writer.bulkDeleteJobs).toEqual([]);
     });
 });

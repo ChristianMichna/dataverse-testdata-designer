@@ -35,8 +35,9 @@ and the run id in a check are only a sample; a run generates its own. A check co
 - treat the answer as the truth: `status` is `success`, `cancelled` (the user said no, so do not retry on your own) or
   `error`. The answer lists the `runId`, the counts, the ids of the first records per card, failures and the cleanup queries.
 
-Report failures to the user with their message. A failure never means "try again with the same plan": a run
-that failed halfway has created records, and the user can continue it in the tool window.
+Report failures to the user with their message. A failure never means "try again with the same plan": a run that
+failed halfway has created records, and the window closes with the answer, so the way on is a new `run` for what is
+missing, or a `cleanup` of that `runId` (only if the user wants that).
 
 ## 4. Cleanup: only on request, one run at a time
 
@@ -44,7 +45,8 @@ Never delete on your own initiative. When the user asks to remove the test data 
 `plan` as the run, the `runId` from its answer, `__pptb.executionMode: "windowed"` and `__pptb.connectionNames`.
 The window names the run and the environment; the user confirms; one Dataverse bulk-delete job is created for the
 records that start with `TDG-<runId>-`. The job runs inside Dataverse, so the records disappear a little later.
-There is no way to delete every run through this tool.
+The answer is `status: "success"` with `runId`, `jobName` and `tables`; `cancelled` means the user declined, so do not
+ask again on your own. There is no way to delete every run through this tool.
 
 ## The plan
 
@@ -62,8 +64,8 @@ There is no way to delete every run through this tool.
 - A **node** is one card: `count` records of `table`. Ids default to `n1`, `n2` … in list order.
 - An **edge** binds the lookup `column` of node `from` to node `to`: the records of `from` point to the records of `to`.
   Parents are created first, so edges must not form a cycle. The first edge to a node that creates records means
-  `count` records **for each** parent record (3 contacts and 2 requests each give 6 requests); `mode: "assign"` hands
-  the parents out in turn instead (6 requests spread over 3 contacts).
+  `count` records **for each** parent record (3 contacts and 2 requests each give 3 + 6 = 9 records). With
+  `mode: "assign"` on the edge `count` stays the total: 2 requests, handed out over the 3 contacts in turn (3 + 2 = 5 records).
 - **Fields** map a column to a fixed value, a `{ "pattern": "Name {n}" }`, a list to pick from (`["Open", "Won"]`),
   `{ "kind": "range", "min": 1, "max": 9 }`, `{ "kind": "sequence", "start": 100, "step": 5 }` or
   `{ "kind": "faker", "category": "city" }`. Dates are `2026-12-31` or relative (`today+14d`, `now+2h`). Name only the
@@ -81,4 +83,4 @@ There is no way to delete every run through this tool.
 - Production-like environments: the tool names the environment in its window. If the user did not say which
   environment to use, ask before a `run`.
 - Large counts (thousands of records) take minutes and touch API limits; say so before a `run`.
-- Plug-ins and flows on the tables run for the created records unless the user chose to bypass them in the window.
+- Plug-ins and flows on the tables run for the created records. In the window the user can bypass custom plug-ins (this needs the privilege "Bypass Custom Business Logic"); flows still run.

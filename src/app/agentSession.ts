@@ -7,11 +7,17 @@ import { createStore } from "zustand/vanilla";
 import { errorAnswer, readAgentPlan, readCleanupRequest, runAgentTool, runAnswer, type AgentToolResult } from "../core/agent";
 import type { TableDetail } from "../core/metadata";
 import { cleanupQueries, type Scenario } from "../core/plan";
-import type { DataverseClient, InvocationHost } from "../core/ports";
+import type { DataverseClient, EnvironmentInfo, InvocationHost } from "../core/ports";
 import type { CleanupStore } from "./cleanupStore";
 import type { PlanStore } from "./planStore";
 import type { RunLogStore } from "./runLogStore";
 import type { RunStore } from "./runStore";
+
+interface CleanupAsk {
+    runId: string;
+    tables: string[];
+    environment: EnvironmentInfo;
+}
 
 export interface AgentSessionState {
     /**
@@ -21,8 +27,8 @@ export interface AgentSessionState {
      * answered: the AI has its answer. failed: the tool could not talk to the AI (see `error`).
      */
     status: "none" | "proposed" | "running" | "cleanup" | "invalid" | "answered" | "failed";
-    /** The run an AI asked to clean up, while status is "cleanup". */
-    cleanupRunId: string | null;
+    /** What an AI asked to clean up: the run, the tables its job deletes from and the environment it is made in (kept while the job is made). */
+    cleanupAsk: CleanupAsk | null;
     /** Why a plan was refused or the answer failed, in words for the banner. */
     error: string | null;
     open(): Promise<void>;
@@ -61,13 +67,20 @@ async function atMost(work: Promise<void>, ms: number): Promise<void> {
     }
 }
 
+/** The plan and tables of a cleanup as they were when the AI asked; the user confirms exactly this. */
+interface CleanupRequest {
+    scenario: Scenario;
+    tables: Readonly<Record<string, TableDetail>>;
+    ask: CleanupAsk;
+}
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The props of App must stay the same for the life of the tool window: a second session would launch again. */
 export function createAgentSession({ host, plan, run, cleanup, log, logWaitMs = 5000, client, now }: AgentSessionDeps) {
     let opened = false;
     /** What the user is asked to confirm for a cleanup, kept as it was when the AI asked. */
-    let cleanupRequest: { scenario: Scenario; tables: Readonly<Record<string, TableDetail>>; runId: string; jobTables: string[] } | null = null;
+    let cleanupRequest: CleanupRequest | null = null;
 
     return createStore<AgentSessionState>()((set, get) => {
         /**
@@ -94,14 +107,22 @@ export function createAgentSession({ host, plan, run, cleanup, log, logWaitMs = 
             await plan.getState().loadPlan(read.name, read.scenario);
             const { tables } = plan.getState();
             const jobTables = cleanupQueries(read.scenario, tables, read.runId).map((q) => q.table);
+            const environment = await client.getEnvironment();
+            if (!environment) {
+                const error = "No connection is selected in Power Platform ToolBox. Select one for this tool and call again.";
+                set({ error });
+                await answer(errorAnswer(new Error(error)), "invalid");
+                return;
+            }
             if (jobTables.length === 0) {
                 const error = "None of the plan's tables has a column that carries the run prefix, so a cleanup job cannot find any record.";
                 set({ error });
                 await answer(errorAnswer(new Error(error)), "invalid");
                 return;
             }
-            cleanupRequest = { scenario: read.scenario, tables, runId: read.runId, jobTables };
-            set({ status: "cleanup", cleanupRunId: read.runId });
+            const ask = { runId: read.runId, tables: jobTables, environment };
+            cleanupRequest = { scenario: read.scenario, tables, ask };
+            set({ status: "cleanup", cleanupAsk: ask });
         }
 
         function followRun() {
@@ -122,7 +143,7 @@ export function createAgentSession({ host, plan, run, cleanup, log, logWaitMs = 
         return {
             status: "none",
             error: null,
-            cleanupRunId: null,
+            cleanupAsk: null,
             async open() {
                 if (opened) return;
                 opened = true;
@@ -156,10 +177,16 @@ export function createAgentSession({ host, plan, run, cleanup, log, logWaitMs = 
                 cleanupRequest = null;
                 // The status leaves "cleanup" before anything is sent, so a second click cannot create a second job.
                 set({ status: "running" });
-                await cleanup.getState().createBulkDeleteJob(request.scenario, request.tables, request.runId);
+                // The user agreed to a job in the environment that was named; the connection may have changed since.
+                const current = await client.getEnvironment();
+                if (current?.url !== request.ask.environment.url) {
+                    await answer(errorAnswer(new Error("The connection changed while the user was deciding, so no job was created. Ask again.")));
+                    return;
+                }
+                const { runId, tables } = request.ask;
+                await cleanup.getState().createBulkDeleteJob(request.scenario, request.tables, runId);
                 const { job } = cleanup.getState();
-                if (job.status === "created")
-                    await answer({ status: "success", result: { runId: request.runId, jobName: job.name, tables: request.jobTables } });
+                if (job.status === "created") await answer({ status: "success", result: { runId, jobName: job.name, tables } });
                 else await answer(errorAnswer(new Error(job.status === "failed" ? job.error : "The bulk-delete job was not created.")));
             },
             async decline() {

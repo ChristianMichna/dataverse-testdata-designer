@@ -593,8 +593,9 @@ export const en = {
         label: "Note from the AI",
         proposed: "An AI proposed this plan. Review it on the canvas; nothing is created until you confirm the run.",
         discard: "Discard",
-        cleanup: (runId: string, environment: string, url: string) =>
-            `An AI asks to delete the test data of run ${runId} with one bulk-delete job in ${environment} (${url}). Nothing is deleted until you confirm.`,
+        cleanup: (runId: string, tables: string, environment: string, url: string) =>
+            `An AI asks to delete the test data of run ${runId} (tables: ${tables}) with one bulk-delete job in ${environment} (${url}). Nothing is deleted until you confirm.`,
+        cleaning: (runId: string) => `The cleanup job for run ${runId} is being created. The AI gets the answer when it is done.`,
         createJob: "Create cleanup job",
         running: "The run for the AI is under way. Its result goes back when it ends.",
         invalid: (reason: string) => `Error: the AI's plan could not be read: ${reason}`,

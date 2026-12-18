@@ -97,6 +97,9 @@ describe("a plan from an AI", () => {
             const { writer, answers } = setup(cleanup);
             const banner = await screen.findByRole("status", { name: "Hinweis der KI" });
             expect(banner.textContent).toContain("AB234");
+            expect(banner.textContent).toContain("Contoso DEV (Demo)");
+            expect(banner.textContent).toContain("https://contoso-dev.crm4.dynamics.com");
+            expect(banner.textContent).toContain("contact");
             expect(banner.textContent).toContain("bestätigst");
             expect(writer.bulkDeleteJobs).toEqual([]);
             expect(answers).toEqual([]);

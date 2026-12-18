@@ -570,8 +570,9 @@ export const de: Messages = {
         label: "Hinweis der KI",
         proposed: "Eine KI hat diesen Plan vorgeschlagen. Prüfe ihn auf der Fläche; erst wenn du den Lauf bestätigst, wird etwas angelegt.",
         discard: "Verwerfen",
-        cleanup: (runId, environment, url) =>
-            `Eine KI möchte die Testdaten des Laufs ${runId} mit einem Bulk-Delete-Job in ${environment} (${url}) löschen. Es wird nichts gelöscht, bevor du bestätigst.`,
+        cleanup: (runId, tables, environment, url) =>
+            `Eine KI möchte die Testdaten des Laufs ${runId} (Tabellen: ${tables}) mit einem Bulk-Delete-Job in ${environment} (${url}) löschen. Es wird nichts gelöscht, bevor du bestätigst.`,
+        cleaning: (runId) => `Der Aufräum-Job für den Lauf ${runId} wird angelegt. Die KI bekommt die Antwort, sobald er da ist.`,
         createJob: "Aufräum-Job anlegen",
         running: "Der Lauf für die KI läuft. Das Ergebnis geht an sie zurück, sobald er endet.",
         invalid: (reason) => `Fehler: Der Plan der KI konnte nicht gelesen werden: ${reason}`,
