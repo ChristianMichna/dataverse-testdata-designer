@@ -58,11 +58,7 @@ interface Session {
 }
 
 /** What the read-back after a run found: the calculated and rollup columns of the first records of each card. */
-type ReadBackState =
-    | { status: "idle" }
-    | { status: "reading"; recalculate: boolean }
-    | { status: "done"; recalculate: boolean; result: ReadBackResult }
-    | { status: "failed"; error: string };
+type ReadBackState = { status: "idle" } | { status: "reading"; recalculate: boolean } | { status: "done"; recalculate: boolean; result: ReadBackResult };
 
 export interface RunState {
     status: "idle" | "running" | "finished";
@@ -106,8 +102,10 @@ export interface RunState {
      * Does nothing in another environment than the run started in (`environmentUrl` is where the tool is connected now).
      */
     resume(environmentUrl: string | undefined): Promise<void>;
-    /** The read-back of the last run (see `readComputed`). */
+    /** The read-back of the last run (see `readComputed`); starts again when the run is continued or a new one begins. */
     readBack: ReadBackState;
+    /** True once the records of the last run are being deleted: there is nothing left to read back. */
+    recordsGone: boolean;
     /**
      * Reads the calculated and rollup columns of the records the last run created (the first ones of each card), after the run
      * has ended; with `recalculate` the rollups are worked out first. Does nothing without a client or while a run is under way.
@@ -131,6 +129,8 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
     let controller: AbortController | null = null;
     /** Counts the automation checks, so the answer of an older one never replaces a newer one. */
     let checks = 0;
+    /** Counts what makes a read-back stale: a new or continued run, or the records being deleted. */
+    let reads = 0;
     let waiting: RunEvent[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     /** What the last run started with, to continue it. */
@@ -220,16 +220,15 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             resumable: false,
             automation: null,
             readBack: { status: "idle" },
+            recordsGone: false,
             async readComputed(recalculate) {
-                const { status, ran, records, readBack: reading } = get();
-                if (!client || status !== "finished" || !ran || reading.status === "reading") return;
+                const { status, ran, records, readBack: reading, recordsGone } = get();
+                if (!client || status !== "finished" || !ran || recordsGone || reading.status === "reading") return;
+                const mine = ++reads;
                 set({ readBack: { status: "reading", recalculate } });
-                try {
-                    const result = await readBack(client, ran.scenario, ran.tables, records, { recalculate });
-                    set({ readBack: { status: "done", recalculate, result } });
-                } catch (error) {
-                    set({ readBack: { status: "failed", error: error instanceof Error ? error.message : String(error) } });
-                }
+                const result = await readBack(client, ran.scenario, ran.tables, records, { recalculate });
+                // A run that started or went on, or records that were deleted, in the meantime make this answer stale.
+                if (mine === reads) set({ readBack: { status: "done", recalculate, result } });
             },
             estimate() {
                 const { scenario, tables } = plan.getState();
@@ -263,7 +262,9 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                     environmentUrl: options?.environmentUrl ?? null,
                     resumable: false,
                     readBack: { status: "idle" },
+                    recordsGone: false,
                 });
+                reads++;
                 session = {
                     seed,
                     started,
@@ -285,7 +286,8 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             },
             recordsDeleted() {
                 if (session) session.deleted = true;
-                set({ resumable: false });
+                reads++;
+                set({ resumable: false, recordsGone: true, readBack: { status: "idle" } });
             },
             async resume(environmentUrl) {
                 const { status, resumable, ran, records, failures } = get();
@@ -296,7 +298,8 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 // Everything that failed is tried again, so the list starts empty, except records that exist but are not in their status:
                 // only their failure knows their id (cleanup and the run log need it) until a part of the run takes them there.
                 const keep = failures.filter((f) => f.outcome === "failed" && f.id && !f.link);
-                set({ status: "running", failures: keep, result: null, error: null, resumable: false });
+                reads++;
+                set({ status: "running", failures: keep, result: null, error: null, resumable: false, readBack: { status: "idle" } });
                 await runIt(ran.scenario, ran.tables, current, current.headers, {
                     done: new Map(records.map((e) => [recordKey(e), e.id])),
                     statusOnly: current.statusOnly,

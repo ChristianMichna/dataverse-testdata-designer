@@ -50,8 +50,8 @@ const TYPED_QUERIES = {
 
 type TypedName = keyof typeof TYPED_QUERIES;
 
-/** SourceType of an attribute: 0 a column that holds what was written to it. */
-const COMPUTED: Record<number, "calculated" | "rollup"> = { 1: "calculated", 2: "rollup" };
+/** SourceType of an attribute: 0 a column that holds what was written to it, 1 calculated, 2 rollup, 3 a formula column (Power Fx; counted as calculated, not checked live). */
+const COMPUTED: Record<number, "calculated" | "rollup"> = { 1: "calculated", 2: "rollup", 3: "calculated" };
 
 const TYPE_BY_NAME: Record<string, ColumnInfo["type"]> = {
     StringType: "text",

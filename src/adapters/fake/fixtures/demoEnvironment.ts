@@ -130,6 +130,7 @@ const attributes: Record<string, Raw[]> = {
         A.text("websiteurl", "Website", 200, { format: "Url" }),
         A.integer("numberofemployees", "Mitarbeiter", 0, 1000000000),
         A.money("revenue", "Jahresumsatz"),
+        A.integer("opendeals", "Offene Verkaufschancen", 0, 1000000000, { create: false, update: false, source: 2 }),
         A.lookup("transactioncurrencyid", "Währung", ["transactioncurrency"]),
         A.globalChoice("industrycode", "Branche", [
             [1, "Buchhaltung"],

@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
+import type { DataverseClient } from "../../src/core/ports";
 import { addNode, connect, emptyScenario, setCount, type Scenario } from "../../src/core/plan";
 import { computedColumnsOf, executeRun, readBack, READ_BACK_RECORDS, type CreatedEvent, type RunEvent } from "../../src/core/run";
 import { singlesOnly } from "../support/singlesOnly";
@@ -95,7 +96,22 @@ describe("reading back after a run", () => {
         const result = await readBack(client, plan(2), tables, created, { recalculate: false });
         expect(result.problems).toHaveLength(1);
         expect(result.problems[0]).toContain("Does Not Exist");
-        expect(result.cards[0]?.records).toHaveLength(4);
+        // The record that could not be read is left out, not shown with empty values.
+        expect(result.cards[0]?.records).toHaveLength(3);
+    });
+
+    it("reports a rollup that cannot be worked out (it needs a privilege) and still reads the records", async () => {
+        const { client, created } = await ran(plan(1));
+        const refusing: DataverseClient = {
+            ...client,
+            getJson: (url) =>
+                url.startsWith("CalculateRollupField(") ? Promise.reject(new Error("Principal user is missing the privilege")) : client.getJson(url),
+        };
+        const result = await readBack(refusing, plan(1), tables, created, { recalculate: true });
+        expect(result.problems).toHaveLength(2);
+        expect(result.problems[0]).toContain("new_positionen");
+        expect(result.problems[0]).toContain("Principal user is missing the privilege");
+        expect(result.cards[0]?.records).toHaveLength(2);
     });
 
     it("reads nothing for a plan without computed columns", async () => {

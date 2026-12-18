@@ -113,6 +113,6 @@ describe("reading back calculated values", () => {
         const problems = await screen.findByRole("list", { name: "Datensätze, die nicht gelesen werden konnten" });
         expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
         const table = screen.getByRole("table", { name: "Berechnete Werte von Anfrage" });
-        expect(within(table).getAllByRole("row")).toHaveLength(3);
+        expect(within(table).getAllByRole("row")).toHaveLength(2);
     });
 });

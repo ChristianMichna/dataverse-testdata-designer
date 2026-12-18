@@ -524,7 +524,6 @@ export const en = {
             recalculateTitle:
                 "Dataverse updates rollup columns in the background, often an hour later. This asks for the rollups of the first records now (needs the right to run the calculation).",
             reading: "Reading …",
-            failed: (reason: string) => `Reading failed: ${reason}`,
             problemsLabel: "Records that could not be read",
             cardLabel: (card: string) => `Calculated values of ${card}`,
             caption: (card: string, shown: number, created: number) => `${card}: the first ${shown} of ${created} records`,

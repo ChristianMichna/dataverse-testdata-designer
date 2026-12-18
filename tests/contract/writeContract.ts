@@ -10,6 +10,7 @@
  */
 import { afterEach, describe, expect, it, type TestContext } from "vitest";
 import type { DataverseClient, DataverseWriter } from "../../src/core/ports";
+import { readBackUrl, rollupUrl } from "../../src/core/run/readBack";
 
 export interface WriteTarget {
     writer: DataverseWriter;
@@ -65,6 +66,23 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
                     .filter((k) => !k.startsWith("@"))
                     .sort(),
             ).toEqual(["accountid", "name"]);
+        });
+
+        it("tells which columns are calculated or rollup (SourceType) and recalculates a rollup column of a created record", async (context) => {
+            const target = await createTarget();
+            const attributes = (await target.client.getJson("EntityDefinitions(LogicalName='account')/Attributes?$select=LogicalName,SourceType")) as {
+                value: Array<{ LogicalName: string; SourceType: number | null }>;
+            };
+            // Every column answers SourceType: a number, or null for an ordinary column.
+            for (const a of attributes.value) expect(a.SourceType === null || typeof a.SourceType === "number", a.LogicalName).toBe(true);
+            const rollup = attributes.value.find((a) => a.SourceType === 2);
+            if (!rollup) return context.skip("the account table has no rollup column in this environment (opendeals comes with the Sales app)");
+            const id = await create(target, "account", { name: "TDG-CONTR-Rollup" });
+            // The values are only read: null before the first calculation, a number after it.
+            const plain = (await target.client.getJson(readBackUrl("accounts", id, [rollup.LogicalName]))) as Record<string, unknown>;
+            expect(plain).toHaveProperty(rollup.LogicalName);
+            const recalculated = (await target.client.getJson(rollupUrl("accounts", id, rollup.LogicalName))) as Record<string, unknown>;
+            expect(recalculated).toHaveProperty(rollup.LogicalName);
         });
 
         it("creates a record and returns its id", async () => {

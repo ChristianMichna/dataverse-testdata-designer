@@ -1872,6 +1872,7 @@
 
     .read-back {
         padding-bottom: 12px;
+        overflow-x: auto;
 
         & table {
             margin: 4px 12px 8px;

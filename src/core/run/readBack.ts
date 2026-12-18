@@ -51,22 +51,21 @@ export function computedColumnsOf(detail: TableDetail): ReadBackColumn[] {
 }
 
 /** The retrieve of one record with some of its columns. */
-function readBackUrl(entitySet: string, id: string, columns: readonly string[]): string {
+export function readBackUrl(entitySet: string, id: string, columns: readonly string[]): string {
     return `${entitySet}(${id})?$select=${columns.join(",")}`;
 }
 
 /** The function that works out one rollup column of one record now, and answers the record with that column. */
-function rollupUrl(entitySet: string, id: string, column: string): string {
+export function rollupUrl(entitySet: string, id: string, column: string): string {
     const target = encodeURIComponent(JSON.stringify({ "@odata.id": `${entitySet}(${id})` }));
     return `CalculateRollupField(Target=@p1,FieldName=@p2)?@p1=${target}&@p2='${column}'`;
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export interface ReadBackOptions {
+interface ReadBackOptions {
     /** Work out the rollup columns first (one request per record and rollup column). */
     recalculate: boolean;
-    signal?: AbortSignal;
 }
 
 export async function readBack(
@@ -88,8 +87,6 @@ export async function readBack(
         cards.push(card);
         const set = detail.table.entitySetName;
         for (const event of own.slice(0, READ_BACK_RECORDS)) {
-            const record: ReadBackRecord = { number: event.number, id: event.id, values: {} };
-            card.records.push(record);
             jobs.push(async () => {
                 if (options.recalculate) {
                     for (const column of columns.filter((c) => c.computed === "rollup")) {
@@ -101,13 +98,16 @@ export async function readBack(
                     }
                 }
                 try {
-                    record.values = (await client.getJson(
+                    const row = await client.getJson(
                         readBackUrl(
                             set,
                             event.id,
                             columns.map((c) => c.logicalName),
                         ),
-                    )) as Record<string, unknown>;
+                    );
+                    if (typeof row !== "object" || row === null || Array.isArray(row)) throw new Error("the answer is not a record");
+                    // A record that could not be read is left out, not shown as a row of empty values.
+                    card.records.push({ number: event.number, id: event.id, values: row as Record<string, unknown> });
                 } catch (error) {
                     problems.push(`${node.table} ${String(event.number)}: reading failed: ${message(error)}`);
                 }
@@ -116,10 +116,11 @@ export async function readBack(
     }
     const worker = async () => {
         for (let job = jobs.shift(); job; job = jobs.shift()) {
-            if (options.signal?.aborted) return;
             await job();
         }
     };
     await Promise.all(Array.from({ length: Math.min(PARALLEL_READS, jobs.length) }, worker));
+    // The reads ran side by side: the records are listed by their number again.
+    for (const card of cards) card.records.sort((a, b) => a.number - b.number);
     return { cards, problems };
 }

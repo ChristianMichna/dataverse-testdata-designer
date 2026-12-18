@@ -501,7 +501,6 @@ export const de: Messages = {
             recalculateTitle:
                 "Dataverse aktualisiert Rollup-Spalten im Hintergrund, oft erst nach einer Stunde. Das fragt die Rollups der ersten Datensätze jetzt ab (braucht das Recht, die Berechnung auszuführen).",
             reading: "Lese …",
-            failed: (reason) => `Lesen fehlgeschlagen: ${reason}`,
             problemsLabel: "Datensätze, die nicht gelesen werden konnten",
             cardLabel: (card) => `Berechnete Werte von ${card}`,
             caption: (card, shown, created) => `${card}: die ersten ${shown} von ${created} Datensätzen`,

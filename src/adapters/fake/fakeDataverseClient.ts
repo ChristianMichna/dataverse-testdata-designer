@@ -291,7 +291,9 @@ export function createFakeDataverseClient(env: RawEnvironment = demoEnvironment,
         const unknown = query.select?.find((k) => !known.has(k));
         if (unknown) throw new FakeDataverseError(400, `Could not find a property named '${unknown}' on type 'Microsoft.Dynamics.CRM.${name}'.`);
         const idColumn = String(table.PrimaryIdAttribute);
-        return { [idColumn]: id, ...Object.fromEntries((query.select ?? [...known]).filter((k) => k in row).map((k) => [k, row[k]])) };
+        // A column that was asked for by name and holds nothing comes back as null, as Dataverse answers.
+        const asked = query.select !== null;
+        return { [idColumn]: id, ...Object.fromEntries((query.select ?? [...known]).filter((k) => asked || k in row).map((k) => [k, row[k] ?? null])) };
     }
 
     /** The unbound function CalculateRollupField: the record with the one rollup column, as it is now (the fake works nothing out). */

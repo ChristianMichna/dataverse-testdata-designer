@@ -27,7 +27,8 @@ export function ReadBack({ run, labels }: ReadBackProps) {
     const status = useStore(run, (s) => s.status);
     const created = useStore(run, (s) => s.created);
     const reading = useStore(run, (s) => s.readBack);
-    if (status !== "finished" || !ran || created === 0) return null;
+    const gone = useStore(run, (s) => s.recordsGone);
+    if (status !== "finished" || !ran || created === 0 || gone) return null;
     const hasComputed = ran.scenario.nodes.some((n) => {
         const detail = ran.tables[n.table];
         return detail !== undefined && computedColumnsOf(detail).length > 0;
@@ -45,16 +46,13 @@ export function ReadBack({ run, labels }: ReadBackProps) {
                     {m.recalculate}
                 </button>
             </div>
-            <div role="status">
-                {reading.status === "reading" && <p>{m.reading}</p>}
-                {reading.status === "failed" && <p role="alert">{m.failed(reading.error)}</p>}
-            </div>
+            <p role="status">{reading.status === "reading" ? m.reading : ""}</p>
             {reading.status === "done" && (
                 <>
                     {reading.result.problems.length > 0 && (
                         <ul className="problems" aria-label={m.problemsLabel}>
-                            {reading.result.problems.map((p) => (
-                                <li key={p} className="problem static">
+                            {reading.result.problems.map((p, index) => (
+                                <li key={`${String(index)}${p}`} className="problem static">
                                     {p}
                                 </li>
                             ))}
