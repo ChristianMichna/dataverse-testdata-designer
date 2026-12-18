@@ -225,7 +225,8 @@ export const en = {
         title: "Command palette",
         search: "Search commands, tables and cards",
         placeholder: "Type a command, a table or a card …",
-        shortcut: "Command palette (Ctrl+K)",
+        results: "Results",
+        keyNames: { ctrl: "Ctrl", shift: "Shift", alt: "Alt", del: "Del", enter: "Enter", esc: "Esc" },
         none: "Nothing matches.",
         groups: {
             linked: (card: string) => `Add and link to ${card}`,

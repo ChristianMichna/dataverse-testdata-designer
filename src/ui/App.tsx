@@ -158,6 +158,16 @@ export function App({
 
     const { showOverlay, toggleOverlay } = useOverlays(layout, overlay, flyout, drawer);
 
+    // What hides or shows an area: the panel, or in a narrow window the flyout and the drawer. Shortcuts and the command palette share it.
+    const toggles = useMemo(
+        () => ({
+            toggleExplorer: () => (flyout ? toggleOverlay("explorer") : layout.getState().setExplorerOpen(!layout.getState().explorerOpen)),
+            toggleInspector: () => (drawer ? toggleOverlay("inspector") : layout.getState().setInspectorOpen(!layout.getState().inspectorOpen)),
+            toggleDock: () => layout.getState().setDockOpen(!layout.getState().dockOpen),
+        }),
+        [layout, flyout, drawer, toggleOverlay],
+    );
+
     // Ctrl+B hides or shows the table explorer, Ctrl+J the bottom area, Ctrl+Alt+B the inspector (Cmd on a Mac), as in VS Code.
     // In a narrow window the first and the last open and close the flyout and the drawer instead.
     useEffect(() => {
@@ -171,18 +181,13 @@ export function App({
             // The browser's own shortcut stays away even when the key is held; only the first press toggles.
             event.preventDefault();
             if (event.repeat) return;
-            const state = layout.getState();
-            if (key === "b") {
-                if (flyout) toggleOverlay("explorer");
-                else state.setExplorerOpen(!state.explorerOpen);
-            } else if (key === "alt-b") {
-                if (drawer) toggleOverlay("inspector");
-                else state.setInspectorOpen(!state.inspectorOpen);
-            } else state.setDockOpen(!state.dockOpen);
+            if (key === "b") toggles.toggleExplorer();
+            else if (key === "alt-b") toggles.toggleInspector();
+            else toggles.toggleDock();
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [layout, flyout, drawer, toggleOverlay]);
+    }, [toggles]);
 
     // F6 moves the keyboard focus to the next area (tables, canvas, inspector, bottom area), Shift+F6 to the previous one.
     useEffect(() => {
@@ -238,15 +243,13 @@ export function App({
     const layoutLabels = CATALOGS[locale].layout;
     const paletteAreas = useMemo<PaletteAreas>(
         () => ({
-            toggleExplorer: () => (flyout ? toggleOverlay("explorer") : layout.getState().setExplorerOpen(!layout.getState().explorerOpen)),
-            toggleInspector: () => (drawer ? toggleOverlay("inspector") : layout.getState().setInspectorOpen(!layout.getState().inspectorOpen)),
-            toggleDock: () => layout.getState().setDockOpen(!layout.getState().dockOpen),
+            ...toggles,
             openTab: (next) => {
                 setTab(next);
                 layout.getState().setDockOpen(true);
             },
         }),
-        [layout, flyout, drawer, toggleOverlay],
+        [layout, toggles],
     );
 
     /** A host without settings (or an older PPTB) simply does not remember the choice. */

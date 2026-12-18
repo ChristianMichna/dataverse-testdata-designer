@@ -92,18 +92,35 @@ describe("command palette", () => {
         expect(within(request).queryByText("nicht verknüpft")).toBeNull();
     });
 
-    it("runs a command, and goes to a card", async () => {
+    it("goes to a card, and runs a command on it", async () => {
         const { user, canvas, addFromExplorer, openPalette } = await setup();
         await addFromExplorer("Kontakt");
         await addFromExplorer("Firma");
         await openPalette();
-        await user.keyboard("springen kontakt");
-        await user.keyboard("{Enter}");
-        expect((await canvas().findByRole("group", { name: "Karte Kontakt" })).className).toContain("selected");
+        await user.keyboard("springen kontakt{Enter}");
+        // The card went to is the selected one: deleting the selection takes it, not the newer card.
+        await openPalette();
+        await user.keyboard("karten löschen{Enter}");
+        expect(canvas().queryByRole("group", { name: "Karte Kontakt" })).toBeNull();
+        expect(await canvas().findByRole("group", { name: "Karte Firma" })).toBeTruthy();
         await openPalette();
         await user.keyboard("rückgängig{Enter}");
         expect(await canvas().findByRole("group", { name: "Karte Kontakt" })).toBeTruthy();
-        expect(canvas().queryByRole("group", { name: "Karte Firma" })).toBeNull();
+    });
+
+    it("offers every lookup of a table to the selected card, and links the one picked", async () => {
+        const { user, canvas, addFromExplorer, openPalette, optionNames } = await setup();
+        await addFromExplorer("Kontakt");
+        const dialog = await openPalette();
+        await user.keyboard("anfrage");
+        const offered = optionNames(dialog).filter((o) => o.includes("zeigt auf Kontakt"));
+        expect(offered.map((o) => o.match(/\((\w+)\)/)?.[1]).sort()).toEqual(["new_ansprechpartnerid", "new_kundeid", "new_vermittlerid"]);
+        await user.click(within(dialog).getByRole("option", { name: /new_vermittlerid/ }));
+        const request = await canvas().findByRole("group", { name: "Karte Anfrage" });
+        // Only the lookup that was picked points to the contact.
+        const bound = within(request).getAllByText(/→ Kontakt/);
+        expect(bound).toHaveLength(1);
+        expect(bound[0]?.closest("li")?.textContent).toContain("Vermittler");
     });
 
     it("says when nothing matches, and moves with the arrow keys", async () => {

@@ -34,7 +34,8 @@ interface Entry {
     group: Group;
     label: string;
     detail?: string;
-    shortcut?: string;
+    /** The keys that do the same, as the words of the language. */
+    keys?: string;
     /** What the entry is found by, besides its label. */
     texts: string[];
     /** `plain` is Shift+Enter: a table is added without the link its row offers. */
@@ -54,6 +55,22 @@ const DOCK_TABS: Array<{ id: DockTab; label: "columns" | "problems" | "preview" 
     { id: "library", label: "library" },
 ];
 
+const chord = (...names: string[]) => names.join("+");
+
+/** The entries to show, by group in a fixed order. Nothing typed shows what can be linked and the commands; a query ranks every group. */
+function visibleEntries(entries: readonly Entry[], query: string): Entry[] {
+    const typed = query.trim() !== "";
+    return GROUP_ORDER.flatMap((group) => {
+        if (!typed && (group === "tables" || group === "cards")) return [];
+        const found = rankMatches(
+            entries.filter((e) => e.group === group),
+            query,
+            (e) => [e.label, e.detail ?? "", ...e.texts],
+        );
+        return typed || group === "linked" ? found.slice(0, GROUP_LIMIT) : found;
+    });
+}
+
 /**
  * Ctrl+K: one box for the commands, the tables to add and the cards to go to. With a card selected, the tables that
  * can be linked to it come first and are added already linked (Shift+Enter adds without the link): the way a chain of
@@ -67,6 +84,7 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
     const listId = useId();
     const [query, setQuery] = useState("");
     const [active, setActive] = useState(0);
+    const k = p.keyNames;
     const scenario = useStore(plan, (s) => s.scenario);
     const selected = useStore(plan, (s) => s.selected);
     const selectionSize = useStore(plan, (s) => s.selection.length);
@@ -87,20 +105,20 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
 
     const entries = useMemo<Entry[]>(() => {
         if (!open) return [];
-        const state = plan.getState();
+        const now = () => plan.getState();
         const commands = (
             [
-                canUndo && { id: "undo", label: p.commands.undo, shortcut: "Ctrl+Z", run: () => state.undo() },
-                canRedo && { id: "redo", label: p.commands.redo, shortcut: "Ctrl+Shift+Z", run: () => state.redo() },
-                { id: "save", label: p.commands.save, shortcut: "Ctrl+S", run: () => void library.getState().saveCurrent() },
-                { id: "export", label: p.commands.exportFile, run: () => void state.exportCollection() },
-                { id: "import", label: p.commands.importFile, run: () => void state.importCollection() },
-                { id: "values", label: p.commands.newValues, run: () => state.reseed() },
-                selectionSize > 0 && { id: "duplicate", label: p.commands.duplicate, shortcut: "Ctrl+D", run: () => void state.duplicateSelection() },
-                selectionSize > 0 && { id: "delete", label: p.commands.deleteCards, shortcut: "Del", run: () => state.removeNodes(state.selection) },
-                { id: "explorer", label: p.commands.explorer, shortcut: "Ctrl+B", run: () => areas.toggleExplorer() },
-                { id: "inspector", label: p.commands.inspector, shortcut: "Ctrl+Alt+B", run: () => areas.toggleInspector() },
-                { id: "dock", label: p.commands.dock, shortcut: "Ctrl+J", run: () => areas.toggleDock() },
+                canUndo && { id: "undo", label: p.commands.undo, keys: chord(k.ctrl, "Z"), run: () => now().undo() },
+                canRedo && { id: "redo", label: p.commands.redo, keys: chord(k.ctrl, k.shift, "Z"), run: () => now().redo() },
+                { id: "save", label: p.commands.save, keys: chord(k.ctrl, "S"), run: () => void library.getState().saveCurrent() },
+                { id: "export", label: p.commands.exportFile, run: () => void now().exportCollection() },
+                { id: "import", label: p.commands.importFile, run: () => void now().importCollection() },
+                { id: "values", label: p.commands.newValues, run: () => now().reseed() },
+                selectionSize > 0 && { id: "duplicate", label: p.commands.duplicate, keys: chord(k.ctrl, "D"), run: () => void now().duplicateSelection() },
+                selectionSize > 0 && { id: "delete", label: p.commands.deleteCards, keys: k.del, run: () => now().removeNodes(now().selection) },
+                { id: "explorer", label: p.commands.explorer, keys: chord(k.ctrl, "B"), run: () => areas.toggleExplorer() },
+                { id: "inspector", label: p.commands.inspector, keys: chord(k.ctrl, k.alt, "B"), run: () => areas.toggleInspector() },
+                { id: "dock", label: p.commands.dock, keys: chord(k.ctrl, "J"), run: () => areas.toggleDock() },
                 ...DOCK_TABS.map((tab) => ({ id: `tab-${tab.id}`, label: p.commands.openTab(m.dock.tabs[tab.label]), run: () => areas.openTab(tab.id) })),
             ] as const
         ).flatMap((c) => (c ? [c] : []));
@@ -108,7 +126,7 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
             key: `command:${c.id}`,
             group: "commands",
             label: c.label,
-            ...("shortcut" in c ? { shortcut: c.shortcut } : {}),
+            ...("keys" in c ? { keys: c.keys } : {}),
             texts: [],
             run: c.run,
         }));
@@ -118,13 +136,13 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
         const detail = node && tables[node.table];
         const cardName = node ? (labels[node.id] ?? node.table) : "";
         const bound = new Set(scenario.edges.filter((e) => e.from === node?.id).map((e) => e.column));
+        // The card that was selected stays the one linked to, whatever is clicked while the new table's metadata loads.
         const addAndLink = (table: string, link: { from: "new" | "selected"; column: string } | null) => async (plain: boolean) => {
-            const before = plan.getState().selected;
-            await plan.getState().addTable(table);
-            const created = plan.getState().selected;
-            if (plain || !link || !before || !created) return;
-            if (link.from === "new") plan.getState().connect(created, link.column, before);
-            else plan.getState().connect(before, link.column, created);
+            const created = await plan.getState().addTable(table);
+            if (plain || !link || !node) return;
+            // A link the metadata refuses is reported by the plan like any other (the card stays, unlinked).
+            if (link.from === "new") plan.getState().connect(created, link.column, node.id);
+            else plan.getState().connect(node.id, link.column, created);
         };
         const tableEntries: Entry[] = [];
         const linkedEntries: Entry[] = [];
@@ -140,11 +158,13 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
                 run: addAndLink(table.logicalName, null),
             });
             if (!node || !detail) continue;
-            // A card of this table that holds a lookup to the selected card.
-            const child = detail.referencedBy.find((r) => r.table === table.logicalName);
-            if (child) {
+            // A card of this table that holds a lookup to the selected card, one entry per such lookup. Once the table is known
+            // (it was on the plan before), only lookups a record can be created with are offered.
+            const own = tables[table.logicalName];
+            for (const child of detail.referencedBy.filter((r) => r.table === table.logicalName)) {
+                if (own && !own.columns.some((c) => c.logicalName === child.column && c.isValidForCreate)) continue;
                 linkedEntries.push({
-                    key: `child:${table.logicalName}`,
+                    key: `child:${table.logicalName}:${child.column}`,
                     group: "linked",
                     label: p.add(name),
                     detail: p.linksChild(cardName, child.column),
@@ -176,27 +196,17 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
             run: () => plan.getState().select(n.id),
         }));
         return [...linkedEntries, ...commandEntries, ...tableEntries, ...cardEntries];
-    }, [open, plan, library, catalog, labels, areas, scenario, selected, selectionSize, tables, canUndo, canRedo, p, m.dock.tabs]);
+    }, [open, plan, library, catalog, labels, areas, scenario, selected, selectionSize, tables, canUndo, canRedo, p, k, m.dock.tabs]);
 
-    /** The entries to show, by group in a fixed order; nothing typed shows what can be linked and the commands. */
-    const shown = useMemo(() => {
-        const typed = query.trim() !== "";
-        const groups = GROUP_ORDER.map((group) => {
-            const inGroup = entries.filter((e) => e.group === group);
-            const found = rankMatches(inGroup, query, (e) => [e.label, e.detail ?? "", ...e.texts]);
-            if (!typed && (group === "tables" || group === "cards")) return [];
-            return typed || group === "linked" ? found.slice(0, GROUP_LIMIT) : found;
-        });
-        return groups.flat();
-    }, [entries, query]);
-
-    const current = shown[Math.min(active, shown.length - 1)];
+    const shown = useMemo(() => visibleEntries(entries, query), [entries, query]);
+    const activeIndex = Math.min(active, Math.max(shown.length - 1, 0));
+    const current: Entry | undefined = shown[activeIndex];
     const node = scenario.nodes.find((n) => n.id === selected);
     const groupLabel = (group: Group) => (group === "linked" ? p.groups.linked(node ? (labels[node.id] ?? node.table) : "") : p.groups[group]);
 
     useEffect(() => {
-        document.getElementById(`${listId}-${String(Math.min(active, shown.length - 1))}`)?.scrollIntoView({ block: "nearest" });
-    }, [active, shown.length, listId]);
+        document.getElementById(`${listId}-${String(activeIndex)}`)?.scrollIntoView({ block: "nearest" });
+    }, [activeIndex, listId]);
 
     const run = (entry: Entry | undefined, plain: boolean) => {
         if (!entry) return;
@@ -208,7 +218,7 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             if (shown.length === 0) return;
-            setActive((index) => (Math.min(index, shown.length - 1) + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+            setActive((activeIndex + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
         } else if (event.key === "Escape") {
             // The dialog's own Escape does the same; this one also works where the browser does not send it.
             event.preventDefault();
@@ -237,7 +247,7 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
                             aria-label={p.search}
                             aria-expanded
                             aria-controls={listId}
-                            aria-activedescendant={current ? `${listId}-${String(shown.indexOf(current))}` : undefined}
+                            aria-activedescendant={current ? `${listId}-${String(activeIndex)}` : undefined}
                             placeholder={p.placeholder}
                             autoComplete="off"
                             spellCheck={false}
@@ -249,7 +259,7 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
                             }}
                         />
                     </div>
-                    <ul id={listId} role="listbox" aria-label={p.title} className="palette-list">
+                    <ul id={listId} role="listbox" aria-label={p.results} className="palette-list">
                         {shown.length === 0 && <li className="palette-none">{p.none}</li>}
                         {shown.map((entry, index) => {
                             const heading = index === 0 || entry.group !== shown[index - 1]?.group;
@@ -272,15 +282,15 @@ export function CommandPalette({ plan, library, catalog, labels, areas, open, on
                             <kbd>↓</kbd> {p.keys.move}
                         </span>
                         <span>
-                            <kbd>Enter</kbd> {p.keys.run}
+                            <kbd>{k.enter}</kbd> {p.keys.run}
                         </span>
                         {current?.group === "linked" && (
                             <span>
-                                <kbd>Shift+Enter</kbd> {p.keys.addOnly}
+                                <kbd>{chord(k.shift, k.enter)}</kbd> {p.keys.addOnly}
                             </span>
                         )}
                         <span>
-                            <kbd>Esc</kbd> {p.keys.close}
+                            <kbd>{k.esc}</kbd> {p.keys.close}
                         </span>
                     </div>
                 </div>
@@ -314,7 +324,7 @@ function PaletteRow({
             <li id={id} role="option" aria-selected={active} className={active ? "palette-row on" : "palette-row"} onMouseMove={onHover} onClick={onRun}>
                 <span className="palette-label">{entry.label}</span>
                 {entry.detail && <span className="palette-detail">{entry.detail}</span>}
-                {entry.shortcut && <kbd className="palette-key">{entry.shortcut}</kbd>}
+                {entry.keys && <kbd className="palette-key">{entry.keys}</kbd>}
             </li>
         </>
     );

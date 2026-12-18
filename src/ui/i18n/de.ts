@@ -208,7 +208,8 @@ export const de: Messages = {
         title: "Befehlspalette",
         search: "Befehle, Tabellen und Karten suchen",
         placeholder: "Befehl, Tabelle oder Karte eingeben …",
-        shortcut: "Befehlspalette (Strg+K)",
+        results: "Ergebnisse",
+        keyNames: { ctrl: "Strg", shift: "Umschalt", alt: "Alt", del: "Entf", enter: "Eingabe", esc: "Esc" },
         none: "Nichts passt.",
         groups: {
             linked: (card) => `Hinzufügen und mit ${card} verknüpfen`,
