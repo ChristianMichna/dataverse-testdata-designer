@@ -18,7 +18,7 @@ export interface PlanNode {
     count: number;
     position: Position;
     /**
-     * Set when the user dragged the card to where it stands. A card that was not placed by hand follows its link partner
+     * Set when the user put the card where it stands: dragged it, dropped it from the explorer at a spot, or pasted or duplicated it. A card that was not placed by hand follows its link partner
      * when it gets linked (see moveBesidePartner); "Tidy up" clears the mark. Absent means not placed by hand.
      */
     placedByHand?: true;

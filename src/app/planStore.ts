@@ -365,7 +365,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                 set((s) => (s.source === null && s.name === previous.collection ? { name: next.collection } : {}));
             },
             async addTable(table, position) {
-                const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario));
+                const { scenario, node } = addNode(get().scenario, table, position ?? freeSlot(get().scenario), position !== undefined);
                 edit(() => ({ scenario, ...selectionOf([node.id]), problem: null }));
                 await loadTables([table]);
             },
