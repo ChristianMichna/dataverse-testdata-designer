@@ -4,7 +4,7 @@
  */
 import { createRunId, previewRun } from "../generate";
 import { loadTableDetail, type TableDetail } from "../metadata";
-import { resolveExistingRecords } from "../run";
+import { estimateRun, resolveExistingRecords, type RunEstimate } from "../run";
 import {
     buildPlan,
     MAX_ASSOCIATIONS,
@@ -52,6 +52,8 @@ interface PlanCheck {
     problems: PlanProblem[];
     /** Empty while the plan has problems. */
     preview: PreviewLine[];
+    /** What the run costs, worked out for a host with batches; null while the plan has problems. */
+    estimate: RunEstimate | null;
 }
 
 const DEFAULT_PREVIEW_PER_CARD = 3;
@@ -125,5 +127,6 @@ export async function checkPlan(client: DataverseClient, scenario: Scenario, opt
                   values: r.values,
                   links: Object.fromEntries(Object.entries(r.links).map(([column, ref]) => [column, `${ref.nodeId}#${String(ref.number)}`])),
               }));
-    return { ok: problems.length === 0, runId: createRunId(options.seed), totalRecords, levels, problems, preview };
+    const estimate = problems.length > 0 ? null : estimateRun(scenario, tables, { batches: true });
+    return { ok: problems.length === 0, runId: createRunId(options.seed), totalRecords, levels, problems, preview, estimate };
 }

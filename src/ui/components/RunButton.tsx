@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { RunStore } from "../../app/runStore";
 import { runPrefixOf } from "../../core/generate";
+import { REQUESTS_PER_WINDOW } from "../../core/run";
 import { MANY_RECORDS_WARNING_THRESHOLD, planWarnings, recordTotals, totalRecords } from "../../core/plan";
 import type { Clipboard, EnvironmentInfo } from "../../core/ports";
 import { recordNames } from "../recordNames";
@@ -60,6 +61,9 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
             if (!next.delete(id)) next.add(id);
             return next;
         });
+    // Worked out when the dialog opens; the plan cannot change while it is open.
+    const estimate = useMemo(() => (open ? run.getState().estimate() : null), [open, run]);
+    const estimateLabel = useId();
     const reasonId = useId();
     const automation = useStore(run, (s) => s.automation);
     const [skipPlugins, setSkipPlugins] = useState(false);
@@ -133,6 +137,28 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                                 <Icon name="alert" size={14} />
                                 <span>{m.run.manyRecords(total, MANY_RECORDS_WARNING_THRESHOLD)}</span>
                             </p>
+                        )}
+                        {estimate && (
+                            <div className="confirm-estimate" role="group" aria-labelledby={estimateLabel}>
+                                <span id={estimateLabel} className="label">
+                                    {m.run.estimateLabel}
+                                </span>
+                                <ul>
+                                    <li>
+                                        {m.run.estimateRequests(
+                                            estimate.requests.total,
+                                            estimate.requests.reads,
+                                            estimate.requests.creates,
+                                            estimate.requests.statusSteps,
+                                            estimate.requests.links,
+                                        )}
+                                    </li>
+                                    <li>{m.run.estimateTime(estimate.seconds)}</li>
+                                    <li>{m.run.estimateAllowance(estimate.limitShare, REQUESTS_PER_WINDOW)}</li>
+                                    <li>{m.run.estimateStorage(estimate.storageBytes)}</li>
+                                </ul>
+                                <span className="confirm-hint">{m.run.estimateHint}</span>
+                            </div>
                         )}
                         {automation && automation.tables.length > 0 && (
                             <div className="confirm-warning confirm-automation">

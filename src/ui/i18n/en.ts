@@ -428,6 +428,30 @@ export const en = {
         confirmBody: (total: number): [before: string, after: string] => [`${total} ${recordNoun(total)} will be created in `, "."],
         manyRecords: (records: number, limit: number) =>
             `This run creates ${records.toLocaleString("en-US")} records, more than ${limit.toLocaleString("en-US")}.`,
+        estimateLabel: "Estimate",
+        estimateRequests: (total: number, reads: number, creates: number, steps: number, links: number) =>
+            `About ${total.toLocaleString("en-US")} ${total === 1 ? "request" : "requests"}` +
+            ` (${[
+                `${creates.toLocaleString("en-US")} to create`,
+                steps > 0 ? `${steps.toLocaleString("en-US")} for status` : "",
+                links > 0 ? `${links.toLocaleString("en-US")} for links` : "",
+                reads > 0 ? `${reads.toLocaleString("en-US")} to look up` : "",
+            ]
+                .filter(Boolean)
+                .join(", ")})`,
+        estimateTime: (seconds: number) => {
+            if (seconds < 1) return "under a second";
+            if (seconds < 59.5) return Math.round(seconds) === 1 ? "about a second" : `about ${String(Math.round(seconds))} seconds`;
+            if (seconds < 5400) return Math.round(seconds / 60) === 1 ? "about a minute" : `about ${String(Math.round(seconds / 60))} minutes`;
+            return `about ${(Math.round(seconds / 360) / 10).toLocaleString("en-US")} hours`;
+        },
+        estimateAllowance: (share: number, limit: number) =>
+            `${share < 0.01 ? "Under 1" : `About ${String(Math.round(share * 100))}`}% of the ${limit.toLocaleString("en-US")} requests per five minutes that Dataverse allows.`,
+        estimateStorage: (bytes: number) =>
+            bytes < 1024 * 1024
+                ? `about ${Math.max(1, Math.round(bytes / 1024)).toLocaleString("en-US")} KB of storage`
+                : `about ${(Math.round(bytes / 104857.6) / 10).toLocaleString("en-US")} MB of storage`,
+        estimateHint: "A rough guess from the plan alone, without plug-ins or flows. Files, notes and images need more storage.",
         automationWarning: "These tables have automation that reacts when records are created or changed. It may change, slow down or refuse them:",
         automationLine: (plugins: number, workflows: number, flows: number) =>
             [

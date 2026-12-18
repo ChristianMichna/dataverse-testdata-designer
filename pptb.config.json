@@ -40,7 +40,7 @@
                 "result": {
                     "type": "object",
                     "title": "Result",
-                    "description": "Present on success. describe: tables. check: ok, problems, levels, totalRecords, preview. run: runId, created, failed, skipped, aborted, cards, failures, cleanup. The user may also discard the plan: status cancelled."
+                    "description": "Present on success. describe: tables. check: ok, problems, levels, totalRecords, preview, estimate (requests, seconds, limitShare of the 6,000 requests per five minutes, storageBytes; null while there are problems). run: runId, created, failed, skipped, aborted, cards, failures, cleanup. The user may also discard the plan: status cancelled."
                 },
                 "error": { "type": "string", "title": "Error", "description": "Present on error: what to change before calling again." }
             }
