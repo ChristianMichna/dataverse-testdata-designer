@@ -83,6 +83,15 @@ export function PlanBar({
                     onCommit={(text) => actions.setScale(Number(text))}
                 />
             </label>
+            <button
+                type="button"
+                className="planbar-edge"
+                aria-pressed={scenario.edgeCases === true}
+                title={m.planBar.edgeCasesTitle}
+                onClick={() => actions.setEdgeCases(scenario.edgeCases !== true)}
+            >
+                {m.planBar.edgeCases}
+            </button>
             {/* More records than the warning limit: the numbers get a warning icon, a tooltip and a hidden "Warning" for screen readers, so colour is not the only sign. */}
             <span
                 className={tooMany ? "planbar-size warn" : "planbar-size"}

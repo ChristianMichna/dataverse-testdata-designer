@@ -172,6 +172,9 @@ export const de: Messages = {
         dataLocaleLabel: "Sprache der erzeugten Werte",
         dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
         scaleLabel: "Faktor für die Anzahl der Datensätze",
+        edgeCases: "Grenzfälle",
+        edgeCasesTitle:
+            "Jede Spalte, die einen Wert annimmt, mit ihren Grenzen füllen: längster Text, Sonderzeichen, kleinste und größte Zahl, leer. Ein Wert, den du gesetzt hast, bleibt.",
         save: "Speichern",
         unsaved: "Ungespeicherte Änderungen",
         warning: "Warnung",

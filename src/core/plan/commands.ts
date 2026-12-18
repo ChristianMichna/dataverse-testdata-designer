@@ -190,6 +190,13 @@ export function setScale(scenario: Scenario, scale: number): Scenario {
     return scale === 1 ? next : { ...next, scale };
 }
 
+/** Switches the edge-case values on or off; off is the default and is not written. */
+export function setEdgeCases(scenario: Scenario, on: boolean): Scenario {
+    const next = { ...scenario };
+    delete next.edgeCases;
+    return on ? { ...next, edgeCases: true } : next;
+}
+
 export function setAlias(scenario: Scenario, nodeId: string, alias: string): Scenario {
     return updateNode(scenario, nodeId, { alias: alias.trim() || null });
 }

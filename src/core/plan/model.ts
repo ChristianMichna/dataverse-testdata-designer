@@ -151,6 +151,8 @@ export interface Scenario {
     associations?: PlanAssociation[];
     /** Factor for the count of every card that is not created per parent; absent means 1. */
     scale?: number;
+    /** Columns without a setting get the values at their limits (longest text, smallest and largest number, empty); absent means off. */
+    edgeCases?: boolean;
 }
 
 export interface Collection {

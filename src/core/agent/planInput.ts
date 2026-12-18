@@ -138,6 +138,7 @@ export function readAgentPlan(input: unknown): AgentPlanResult {
                       // Checked by parseCollection: a language or factor the tool does not know is an error, not ignored.
                       locale: input.locale,
                       scale: input.scale,
+                      edgeCases: input.edgeCases,
                   },
               ],
           };

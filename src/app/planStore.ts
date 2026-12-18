@@ -31,6 +31,7 @@ import {
     setLocale,
     setMultipliers,
     setScale,
+    setEdgeCases,
     setStatus,
     tidyUp,
     type CardClip,
@@ -149,6 +150,7 @@ export interface PlanState {
     setLocale(locale: string): void;
     /** Factor for the number of records of the whole plan; anything but a whole number from 1 up changes nothing. */
     setScale(scale: number): void;
+    setEdgeCases(on: boolean): void;
     setAlias(nodeId: string, alias: string): void;
     remove(nodeId: string): void;
     /** Removes several cards as one step of the history. */
@@ -420,6 +422,9 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             },
             setScale(scale) {
                 change(setScale(get().scenario, scale));
+            },
+            setEdgeCases(on) {
+                change(setEdgeCases(get().scenario, on));
             },
             setAlias(nodeId, alias) {
                 change(setAlias(get().scenario, nodeId, alias));

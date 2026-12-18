@@ -219,9 +219,9 @@ function readAssociation(value: unknown, path: string, nodeIds: ReadonlySet<stri
     return result;
 }
 
-/** Language and scale are optional; files written before they existed have neither. */
-function readOptions(scenario: Json, path: string): Pick<Scenario, "locale" | "scale"> {
-    const options: Pick<Scenario, "locale" | "scale"> = {};
+/** Language, scale and edge cases are optional; files written before they existed have neither. */
+function readOptions(scenario: Json, path: string): Pick<Scenario, "locale" | "scale" | "edgeCases"> {
+    const options: Pick<Scenario, "locale" | "scale" | "edgeCases"> = {};
     if (scenario.locale !== undefined) {
         const locale = DATA_LOCALES.find((l) => l === scenario.locale);
         if (!locale) throw new ShapeError(`${path}.locale must be one of ${DATA_LOCALES.join(", ")}`);
@@ -231,6 +231,10 @@ function readOptions(scenario: Json, path: string): Pick<Scenario, "locale" | "s
         const scale = whole(scenario, "scale", path);
         if (scale < 1 || scale > MAX_SCALE) throw new ShapeError(`${path}.scale must be a whole number from 1 to ${MAX_SCALE}`);
         if (scale !== 1) options.scale = scale;
+    }
+    if (scenario.edgeCases !== undefined) {
+        if (typeof scenario.edgeCases !== "boolean") throw new ShapeError(`${path}.edgeCases must be true or false`);
+        if (scenario.edgeCases) options.edgeCases = true;
     }
     return options;
 }

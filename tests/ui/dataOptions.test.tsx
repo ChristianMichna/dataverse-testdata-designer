@@ -88,3 +88,17 @@ describe("language and factor of a plan", () => {
         }
     });
 });
+
+describe("edge cases of a plan", () => {
+    it("is a toggle that is off at first, saved with the collection", async () => {
+        const { user, exported } = await setup();
+        const toggle = screen.getByRole("button", { name: "Grenzfälle" });
+        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        expect(await exported()).not.toHaveProperty("edgeCases");
+        await user.click(toggle);
+        expect(toggle.getAttribute("aria-pressed")).toBe("true");
+        expect(await exported()).toMatchObject({ edgeCases: true });
+        await user.click(toggle);
+        expect(await exported()).not.toHaveProperty("edgeCases");
+    });
+});
