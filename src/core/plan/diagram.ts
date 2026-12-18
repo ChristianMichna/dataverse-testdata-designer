@@ -1,0 +1,191 @@
+/**
+ * The plan as a picture for people who do not have the tool: the cards and the lookups between them as Mermaid text,
+ * as a standalone SVG, and as a few sentences. A plain model is built first (names as the user sees them), the three
+ * outputs read it. Words that belong to a language (for each, records …) come in from the caller.
+ */
+import { recordTotals } from "./planner";
+import type { PlanNode, Scenario } from "./model";
+
+interface DiagramCard {
+    id: string;
+    label: string;
+    /** The table's display name. */
+    table: string;
+    /** Records the run creates for the card (1 for a card for an existing record). */
+    records: number;
+    /** "column = value" of a card for an existing record. */
+    existing: string | null;
+    status: string | null;
+    x: number;
+    y: number;
+}
+
+interface DiagramLink {
+    from: string;
+    to: string;
+    column: string;
+    mode: "perParent" | "assign";
+}
+
+interface DiagramAssociation {
+    from: string;
+    to: string;
+    relationship: string;
+    mode: "all" | "turn";
+}
+
+export interface Diagram {
+    name: string;
+    cards: DiagramCard[];
+    links: DiagramLink[];
+    associations: DiagramAssociation[];
+}
+
+/** How the user's words for things are looked up; the plan holds logical names and ids. */
+export interface DiagramNames {
+    label(nodeId: string): string;
+    table(table: string): string;
+    column(nodeId: string, column: string): string;
+    status(node: PlanNode): string | null;
+    existing(node: PlanNode): string | null;
+}
+
+/** The words of the outputs, in the language of the tool. */
+export interface DiagramWords {
+    records(count: number): string;
+    existingRecord: string;
+    forEach: string;
+    spreadAcross: string;
+    linkAll: string;
+    linkTurn: string;
+    /** "{child} points to {parent} through {column}" in a sentence. */
+    linkSentence(child: string, parent: string, column: string, mode: string): string;
+    associationSentence(from: string, to: string, relationship: string, mode: string): string;
+}
+
+export function buildDiagram(scenario: Scenario, names: DiagramNames): Diagram {
+    const totals = recordTotals(scenario);
+    return {
+        name: scenario.name,
+        cards: scenario.nodes.map((node) => ({
+            id: node.id,
+            label: names.label(node.id),
+            table: names.table(node.table),
+            records: node.existing ? 1 : (totals.get(node.id) ?? 0),
+            existing: node.existing ? names.existing(node) : null,
+            status: names.status(node),
+            x: node.position.x,
+            y: node.position.y,
+        })),
+        links: scenario.edges.map((e) => ({ from: e.from, to: e.to, column: names.column(e.from, e.column), mode: e.mode })),
+        associations: (scenario.associations ?? []).map((a) => ({ from: a.from, to: a.to, relationship: a.relationship, mode: a.mode })),
+    };
+}
+
+const modeWord = (mode: DiagramLink["mode"], words: DiagramWords) => (mode === "perParent" ? words.forEach : words.spreadAcross);
+const associationWord = (mode: DiagramAssociation["mode"], words: DiagramWords) => (mode === "all" ? words.linkAll : words.linkTurn);
+
+/** The text of a card: its label, the records, and what is special about it. */
+function cardLines(card: DiagramCard, words: DiagramWords): string[] {
+    const second = card.existing ? `${words.existingRecord}: ${card.existing}` : words.records(card.records);
+    return [card.label, card.label === card.table ? "" : card.table, second, card.status ?? ""].filter((line) => line !== "");
+}
+
+/** Mermaid flowchart text: a card is a box, a lookup an arrow from the child to its parent. */
+export function toMermaid(diagram: Diagram, words: DiagramWords): string {
+    // Mermaid treats quotes and angle brackets in labels as syntax.
+    const text = (value: string) => value.replace(/["<>]/g, (c) => `#${c === '"' ? "quot" : c === "<" ? "lt" : "gt"};`);
+    const key = new Map(diagram.cards.map((c, i) => [c.id, `c${String(i + 1)}`]));
+    const lines = ["flowchart LR"];
+    for (const card of diagram.cards) lines.push(`    ${key.get(card.id) ?? ""}["${cardLines(card, words).map(text).join("<br/>")}"]`);
+    for (const link of diagram.links)
+        lines.push(`    ${key.get(link.from) ?? ""} -->|"${text(`${link.column}, ${modeWord(link.mode, words)}`)}"| ${key.get(link.to) ?? ""}`);
+    for (const a of diagram.associations)
+        lines.push(`    ${key.get(a.from) ?? ""} <-.->|"${text(`${a.relationship}, ${associationWord(a.mode, words)}`)}"| ${key.get(a.to) ?? ""}`);
+    return `${lines.join("\n")}\n`;
+}
+
+/** A few sentences: the cards, then what points to what. */
+export function toDescription(diagram: Diagram, words: DiagramWords): string {
+    const label = new Map(diagram.cards.map((c) => [c.id, c.label]));
+    const name = (id: string) => label.get(id) ?? id;
+    return [
+        diagram.name,
+        "",
+        ...diagram.cards.map((c) => `- ${cardLines(c, words).join(", ")}`),
+        "",
+        ...diagram.links.map((l) => `- ${words.linkSentence(name(l.from), name(l.to), l.column, modeWord(l.mode, words))}`),
+        ...diagram.associations.map((a) => `- ${words.associationSentence(name(a.from), name(a.to), a.relationship, associationWord(a.mode, words))}`),
+    ]
+        .join("\n")
+        .trim()
+        .concat("\n");
+}
+
+/** The colours of an SVG, as the caller reads them from the theme (this module has no colours of its own). */
+export interface DiagramPalette {
+    background: string;
+    surface: string;
+    line: string;
+    ink: string;
+    muted: string;
+    accent: string;
+}
+
+const CARD_WIDTH = 220;
+const LINE_HEIGHT = 18;
+const PADDING = 12;
+const MARGIN = 40;
+/** The canvas leaves less room between cards than the link labels need, so the picture spreads them out. */
+const SPREAD_X = 1.6;
+const SPREAD_Y = 1.25;
+
+const escapeXml = (value: string) => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c] ?? c);
+
+/** A standalone SVG at the positions of the cards on the canvas: a lookup is a curve from the child's left edge to the parent's right edge. */
+export function toSvg(diagram: Diagram, words: DiagramWords, palette: DiagramPalette): string {
+    const boxes = diagram.cards.map((card) => {
+        const lines = cardLines(card, words);
+        return { card, lines, height: PADDING * 2 + lines.length * LINE_HEIGHT };
+    });
+    const minX = Math.min(0, ...boxes.map((b) => b.card.x));
+    const minY = Math.min(0, ...boxes.map((b) => b.card.y));
+    const place = new Map(
+        boxes.map((b) => [b.card.id, { x: (b.card.x - minX) * SPREAD_X + MARGIN, y: (b.card.y - minY) * SPREAD_Y + MARGIN, height: b.height }]),
+    );
+    const width = Math.max(0, ...boxes.map((b) => (place.get(b.card.id)?.x ?? 0) + CARD_WIDTH)) + MARGIN;
+    const height = Math.max(0, ...boxes.map((b) => (place.get(b.card.id)?.y ?? 0) + b.height)) + MARGIN;
+    const parts: string[] = [
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}" font-family="system-ui, sans-serif" font-size="13">`,
+        `<title>${escapeXml(diagram.name)}</title>`,
+        `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${escapeXml(palette.accent)}"/></marker></defs>`,
+        `<rect width="100%" height="100%" fill="${escapeXml(palette.background)}"/>`,
+    ];
+    const curve = (fromId: string, toId: string, label: string, dashed: boolean) => {
+        const a = place.get(fromId);
+        const b = place.get(toId);
+        if (!a || !b) return;
+        const [x1, y1, x2, y2] = [a.x, a.y + a.height / 2, b.x + CARD_WIDTH, b.y + b.height / 2];
+        const bend = Math.max(40, Math.abs(x1 - x2) / 2);
+        parts.push(
+            `<path d="M${String(x1)} ${String(y1)} C${String(x1 - bend)} ${String(y1)} ${String(x2 + bend)} ${String(y2)} ${String(x2)} ${String(y2)}" fill="none" stroke="${escapeXml(palette.accent)}" stroke-width="1.5"${dashed ? ' stroke-dasharray="6 4"' : ""} marker-end="url(#arrow)"/>`,
+            `<text x="${String((x1 + x2) / 2)}" y="${String((y1 + y2) / 2 - 6)}" text-anchor="middle" fill="${escapeXml(palette.muted)}" font-size="11" stroke="${escapeXml(palette.background)}" stroke-width="4" paint-order="stroke">${escapeXml(label)}</text>`,
+        );
+    };
+    for (const link of diagram.links) curve(link.from, link.to, `${link.column}, ${modeWord(link.mode, words)}`, false);
+    for (const a of diagram.associations) curve(a.from, a.to, `${a.relationship}, ${associationWord(a.mode, words)}`, true);
+    for (const { card, lines, height: boxHeight } of boxes) {
+        const at = place.get(card.id);
+        if (!at) continue;
+        parts.push(
+            `<rect x="${String(at.x)}" y="${String(at.y)}" width="${String(CARD_WIDTH)}" height="${String(boxHeight)}" fill="${escapeXml(palette.surface)}" stroke="${escapeXml(palette.line)}" stroke-width="1.5"/>`,
+        );
+        lines.forEach((line, i) =>
+            parts.push(
+                `<text x="${String(at.x + PADDING)}" y="${String(at.y + PADDING + LINE_HEIGHT * (i + 1) - 5)}" fill="${escapeXml(i === 0 ? palette.ink : palette.muted)}"${i === 0 ? ' font-weight="600"' : ""}>${escapeXml(line)}</text>`,
+            ),
+        );
+    }
+    parts.push("</svg>");
+    return `${parts.join("\n")}\n`;
+}
