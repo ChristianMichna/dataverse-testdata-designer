@@ -124,7 +124,7 @@ async function runHeaders(client: DataverseClient | undefined, options?: StartOp
 
 export type RunStore = ReturnType<typeof createRunStore>;
 
-/** `client` looks up the records that cards for existing records stand for. */
+/** `client` looks up the records that cards for existing records stand for, finds automation and reads back calculated values; without it those are left out. */
 export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: () => Date = () => new Date(), client?: DataverseClient) {
     let controller: AbortController | null = null;
     /** Counts the automation checks, so the answer of an older one never replaces a newer one. */
@@ -226,9 +226,15 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 if (!client || status !== "finished" || !ran || recordsGone || reading.status === "reading") return;
                 const mine = ++reads;
                 set({ readBack: { status: "reading", recalculate } });
-                const result = await readBack(client, ran.scenario, ran.tables, records, { recalculate });
-                // A run that started or went on, or records that were deleted, in the meantime make this answer stale.
-                if (mine === reads) set({ readBack: { status: "done", recalculate, result } });
+                try {
+                    const result = await readBack(client, ran.scenario, ran.tables, records, { recalculate });
+                    // A run that started or went on, or records that were deleted, in the meantime make this answer stale.
+                    if (mine === reads) set({ readBack: { status: "done", recalculate, result } });
+                } catch (error) {
+                    // Every read answers for itself, so this is a bug; the buttons must not stay locked because of it.
+                    if (mine === reads) set({ readBack: { status: "idle" } });
+                    throw error;
+                }
             },
             estimate() {
                 const { scenario, tables } = plan.getState();

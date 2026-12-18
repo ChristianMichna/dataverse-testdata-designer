@@ -39,7 +39,16 @@ async function setup(wrap: (client: DataverseClient) => DataverseClient = (c) =>
 }
 
 describe("reading back in the run store", () => {
-    it("holds the values after a finished run, and reads nothing before it has finished", async () => {
+    it("reads nothing while no run has finished", async () => {
+        const writer = createFakeDataverseWriter();
+        const client = createFakeDataverseClient(undefined, writer);
+        const plan = createPlanStore(createTableDetails(client), memoryFiles().files, en.defaults);
+        const run = createRunStore(singlesOnly(writer), plan, () => now, client);
+        await run.getState().readComputed(false);
+        expect(run.getState().readBack).toEqual({ status: "idle" });
+    });
+
+    it("holds the values after a finished run", async () => {
         const { run } = await setup();
         await run.getState().readComputed(false);
         expect(run.getState().readBack).toMatchObject({ status: "done", result: { cards: [{ table: "new_anfrage", created: 2 }] } });

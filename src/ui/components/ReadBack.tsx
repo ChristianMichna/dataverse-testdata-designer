@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import type { RunStore } from "../../app/runStore";
-import { computedColumnsOf } from "../../core/run";
+import { hasComputedColumns } from "../../core/run";
 import { useMessages } from "../i18n/useMessages";
 
 interface ReadBackProps {
@@ -9,11 +9,10 @@ interface ReadBackProps {
     labels: Record<string, string>;
 }
 
-/** A value as Dataverse answered it: nothing yet (null) is a dash, anything else as JSON. */
+/** A value as Dataverse answered it (raw: a choice is its number, a date its ISO text): nothing yet (null) is a dash. */
 function shown(value: unknown, none: string): string {
     if (value === null || value === undefined) return none;
     if (typeof value === "string") return value;
-    if (typeof value === "number" || typeof value === "boolean") return String(value);
     return JSON.stringify(value);
 }
 
@@ -29,11 +28,7 @@ export function ReadBack({ run, labels }: ReadBackProps) {
     const reading = useStore(run, (s) => s.readBack);
     const gone = useStore(run, (s) => s.recordsGone);
     if (status !== "finished" || !ran || created === 0 || gone) return null;
-    const hasComputed = ran.scenario.nodes.some((n) => {
-        const detail = ran.tables[n.table];
-        return detail !== undefined && computedColumnsOf(detail).length > 0;
-    });
-    if (!hasComputed) return null;
+    if (!hasComputedColumns(ran.scenario, ran.tables)) return null;
     const busy = reading.status === "reading";
     return (
         <section className="read-back" aria-label={m.label}>
@@ -42,18 +37,19 @@ export function ReadBack({ run, labels }: ReadBackProps) {
                 <button type="button" className="btn" disabled={busy} onClick={() => void run.getState().readComputed(false)}>
                     {m.read}
                 </button>
-                <button type="button" className="btn" disabled={busy} title={m.recalculateTitle} onClick={() => void run.getState().readComputed(true)}>
+                <button type="button" className="btn" disabled={busy} onClick={() => void run.getState().readComputed(true)}>
                     {m.recalculate}
                 </button>
+                <span className="muted">{m.recalculateTitle}</span>
             </div>
             <p role="status">{reading.status === "reading" ? m.reading : ""}</p>
             {reading.status === "done" && (
                 <>
                     {reading.result.problems.length > 0 && (
                         <ul className="problems" aria-label={m.problemsLabel}>
-                            {reading.result.problems.map((p, index) => (
-                                <li key={`${String(index)}${p}`} className="problem static">
-                                    {p}
+                            {reading.result.problems.map((p) => (
+                                <li key={`${p.nodeId}-${String(p.number)}-${p.step}-${p.column ?? ""}`} className="problem static">
+                                    {m.problem(labels[p.nodeId] ?? p.nodeId, p.number, p.step, p.column ?? "", p.reason)}
                                 </li>
                             ))}
                         </ul>

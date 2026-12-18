@@ -111,7 +111,9 @@ describe("reading back calculated values", () => {
         writer.records.delete(first?.[0] ?? "");
         await user.click(screen.getByRole("button", { name: "Werte lesen" }));
         const problems = await screen.findByRole("list", { name: "Datensätze, die nicht gelesen werden konnten" });
+        const [item] = within(problems).getAllByRole("listitem");
         expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
+        expect(item?.textContent).toMatch(/^Anfrage, Datensatz 1: Lesen fehlgeschlagen: /);
         const table = screen.getByRole("table", { name: "Berechnete Werte von Anfrage" });
         expect(within(table).getAllByRole("row")).toHaveLength(2);
     });

@@ -37,10 +37,21 @@ interface ReadBackCard {
     created: number;
 }
 
+/** A read that was refused. The reason is Dataverse's own wording; the sentence around it is the UI's. */
+interface ReadBackProblem {
+    nodeId: string;
+    /** 1-based number of the record within its card. */
+    number: number;
+    step: "read" | "recalculate";
+    /** The rollup column that could not be recalculated. */
+    column?: string;
+    reason: string;
+}
+
 export interface ReadBackResult {
     cards: ReadBackCard[];
-    /** Reads that were refused, with the reason; the other values are still there. */
-    problems: string[];
+    /** Reads that were refused; the other values are still there. */
+    problems: ReadBackProblem[];
 }
 
 /** The calculated and rollup columns a table has (their helper columns, such as a rollup's base value, are left out). */
@@ -48,6 +59,14 @@ export function computedColumnsOf(detail: TableDetail): ReadBackColumn[] {
     return detail.columns.flatMap((c: ColumnInfo) =>
         c.computed && !c.attributeOf ? [{ logicalName: c.logicalName, displayName: c.displayName, computed: c.computed }] : [],
     );
+}
+
+/** Whether any table of the plan has a calculated or rollup column, so reading back is worth offering. */
+export function hasComputedColumns(scenario: Scenario, tables: Readonly<Record<string, TableDetail>>): boolean {
+    return scenario.nodes.some((n) => {
+        const detail = tables[n.table];
+        return detail !== undefined && computedColumnsOf(detail).length > 0;
+    });
 }
 
 /** The retrieve of one record with some of its columns. */
@@ -75,7 +94,7 @@ export async function readBack(
     created: readonly CreatedEvent[],
     options: ReadBackOptions,
 ): Promise<ReadBackResult> {
-    const problems: string[] = [];
+    const problems: ReadBackProblem[] = [];
     const jobs: Array<() => Promise<void>> = [];
     const cards: ReadBackCard[] = [];
     for (const node of scenario.nodes) {
@@ -93,7 +112,7 @@ export async function readBack(
                         try {
                             await client.getJson(rollupUrl(set, event.id, column.logicalName));
                         } catch (error) {
-                            problems.push(`${node.table} ${String(event.number)}: recalculating ${column.logicalName} failed: ${message(error)}`);
+                            problems.push({ nodeId: node.id, number: event.number, step: "recalculate", column: column.logicalName, reason: message(error) });
                         }
                     }
                 }
@@ -109,7 +128,7 @@ export async function readBack(
                     // A record that could not be read is left out, not shown as a row of empty values.
                     card.records.push({ number: event.number, id: event.id, values: row as Record<string, unknown> });
                 } catch (error) {
-                    problems.push(`${node.table} ${String(event.number)}: reading failed: ${message(error)}`);
+                    problems.push({ nodeId: node.id, number: event.number, step: "read", reason: message(error) });
                 }
             });
         }
@@ -122,5 +141,7 @@ export async function readBack(
     await Promise.all(Array.from({ length: Math.min(PARALLEL_READS, jobs.length) }, worker));
     // The reads ran side by side: the records are listed by their number again.
     for (const card of cards) card.records.sort((a, b) => a.number - b.number);
+    const order = new Map(cards.map((c, index) => [c.nodeId, index]));
+    problems.sort((a, b) => (order.get(a.nodeId) ?? 0) - (order.get(b.nodeId) ?? 0) || a.number - b.number);
     return { cards, problems };
 }

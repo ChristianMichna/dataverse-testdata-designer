@@ -95,7 +95,8 @@ describe("reading back after a run", () => {
         writer.records.delete(victim?.id ?? "");
         const result = await readBack(client, plan(2), tables, created, { recalculate: false });
         expect(result.problems).toHaveLength(1);
-        expect(result.problems[0]).toContain("Does Not Exist");
+        expect(result.problems[0]).toMatchObject({ nodeId: "n2", number: victim?.number, step: "read" });
+        expect(result.problems[0]?.reason).toContain("Does Not Exist");
         // The record that could not be read is left out, not shown with empty values.
         expect(result.cards[0]?.records).toHaveLength(3);
     });
@@ -109,8 +110,10 @@ describe("reading back after a run", () => {
         };
         const result = await readBack(refusing, plan(1), tables, created, { recalculate: true });
         expect(result.problems).toHaveLength(2);
-        expect(result.problems[0]).toContain("new_positionen");
-        expect(result.problems[0]).toContain("Principal user is missing the privilege");
+        expect(result.problems[0]).toMatchObject({ step: "recalculate", column: "new_positionen" });
+        expect(result.problems[0]?.reason).toContain("Principal user is missing the privilege");
+        // Listed by card and record number, however the reads happened to finish.
+        expect(result.problems.map((p) => p.number)).toEqual([1, 2]);
         expect(result.cards[0]?.records).toHaveLength(2);
     });
 
