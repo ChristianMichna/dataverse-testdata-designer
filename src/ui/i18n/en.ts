@@ -63,6 +63,13 @@ export const en = {
         empty: "Drag a table from the list to here or use “+” next to its name.",
         fitView: "Fit view",
         fitViewTitle: "Show all cards",
+        tidyUp: "Tidy up",
+        tidyUpTitle: "Arrange the cards by their links, parents on the left (Ctrl+Shift+L)",
+        tidyUpSelection: (n: number) => `Tidy up selection (${n})`,
+        selectAll: "Select all",
+        menuLabel: "Canvas commands",
+        shortcutTidyUp: "Ctrl+Shift+L",
+        shortcutSelectAll: "Ctrl+A",
     },
     undo: {
         undo: "Undo",

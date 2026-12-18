@@ -43,6 +43,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 - No backend, no telemetry, no external endpoints, self-hosted fonts; tokens never touched by the tool.
 - Plans are never stored in the repository; they are exported and imported as files. Saved collections live in the tool's preferences on the user's machine (the library), nowhere else.
 - A card can be created for each record of one lookup's parent (the first bound lookup by default, visible and changeable in the inspector), of several (every combination, limited to combinations whose records share the same ancestor record), or of none (a fixed count); the other lookups spread their parents' records in turn. A plan that creates more than 1,000 records in total gets a non-blocking warning in the plan bar, the Problems tab and the run confirmation.
+- "Tidy up" (button in the canvas tools, Ctrl+Shift+L, canvas menu on right click or Shift+F10) arranges the cards by their links, parents left of children, in one undo step; the same menu tidies just the selected cards. A card you did not place by hand follows its link partner when it gets linked; cards you dragged stay where you put them. Left to right only.
 - Designing is forgiving: undo and redo for every change of the plan (history ends when another plan is loaded), and Start run always says why it cannot start.
 - No schema changes or solutions in the target environment; the identifier is the name prefix.
 - MCP access: an AI describes tables, checks plans and proposes a run through the PPTB MCP server; the plan appears
