@@ -49,6 +49,22 @@ describe("continuing a run in the store", () => {
         expect(run.getState()).toMatchObject({ created: 2, failures: [], resumable: false });
     });
 
+    it("still lists a created record whose status steps failed after a continuation that was aborted, so cleanup deletes it", async () => {
+        const { writer, run } = await setup(true);
+        writer.failNext("contact", "Ein Plug-in hat abgelehnt.", "update");
+        await run.getState().start({ environmentUrl: ENVIRONMENT });
+        const aborted = run.getState().resume(ENVIRONMENT);
+        run.getState().abort();
+        await aborted;
+        // A failure that holds the id of a record that exists: the list for cleanup and the log read it.
+        expect(run.getState().failures).toHaveLength(1);
+        expect(run.getState().failures[0]).toMatchObject({ outcome: "failed", id: expect.any(String) as string });
+        await createCleanupStore(writer, run, () => now)
+            .getState()
+            .deleteLastRun();
+        expect(writer.records.size).toBe(0);
+    });
+
     it("adds up what was created, keeps the run id, and leaves nothing to continue", async () => {
         const { writer, run } = await setup();
         writer.failNext("contact", "Ein Plug-in hat abgelehnt.");

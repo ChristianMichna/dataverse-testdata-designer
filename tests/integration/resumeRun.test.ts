@@ -101,6 +101,29 @@ describe("continuing a run", () => {
         expect([...writer.records.values()].map((r) => r.values.statecode)).toEqual([1, 1]);
     });
 
+    it("sends one batch for the missing records and the records that only need their status, on a host with batches", async () => {
+        const writer = createFakeDataverseWriter();
+        const plan = ok(setStatus(contacts(4), "n1", { state: 1, reason: 2 }, tables.contact?.columns ?? []));
+        // The first record is created but not moved to its status (the status request is refused as a whole and then
+        // as singles: the first single is refused, the rest go through); the second is refused when it is created.
+        const first: RunEvent[] = [];
+        writer.failNext("contact", "Der Dienst antwortet nicht.", "updateMany");
+        writer.failNext("contact", "Der Dienst antwortet nicht.", "update");
+        const run = { seed: 7, now, linked: new Set<string>() };
+        await executeRun(plan, tables, writer, { ...run, onEvent: (e) => first.push(e) });
+        const created = first.flatMap((e) => (e.outcome === "created" ? [e] : []));
+        const failures = first.flatMap((e) => (e.outcome === "created" ? [] : [e]));
+        expect(failures.filter((f) => f.outcome === "failed" && f.id)).toHaveLength(1);
+        const creates = writer.requests.filter((r) => r.method === "create" || r.method === "createMany").length;
+        const again: RunEvent[] = [];
+        const result = await executeRun(plan, tables, writer, { ...run, resume: resumeStateOf(created, failures), onEvent: (e) => again.push(e) });
+        expect(result).toMatchObject({ created: 1, failed: 0 });
+        // The record that exists is not sent again: nothing at all is created, its status steps are the only requests.
+        expect(writer.requests.filter((r) => r.method === "create" || r.method === "createMany")).toHaveLength(creates);
+        expect(writer.records.size).toBe(4);
+        expect([...writer.records.values()].map((r) => r.values.statecode)).toEqual([1, 1, 1, 1]);
+    });
+
     it("makes a link that failed, and none twice", async () => {
         const writer = createFakeDataverseWriter();
         let plan = setCount(addNode(emptyScenario(), "new_anfrage", { x: 0, y: 0 }).scenario, "n1", 2);

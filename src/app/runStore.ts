@@ -50,6 +50,8 @@ interface Session {
     linked: Set<string>;
     /** Records that exist in Dataverse but whose status steps failed, by record key: kept across parts, because only their failure event knows their id. */
     statusOnly: Map<string, string>;
+    /** Set when records of the run are being or were deleted from the tool: the run cannot be continued any more. */
+    deleted: boolean;
     environmentUrl: string | null;
 }
 
@@ -87,6 +89,8 @@ export interface RunState {
      * of a user the run acts as (found before anything is written, the run stops with an error when nobody has that name).
      */
     start(options?: StartOptions): Promise<void>;
+    /** Tells the store that records of the run are being deleted: it cannot be continued any more. */
+    recordsDeleted(): void;
     /**
      * Continues the run that finished without everything created: the same run id, values and headers; only what is missing is
      * created (records that failed or were never sent, status steps that failed, links not made). Failed records are tried again.
@@ -126,11 +130,16 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             if (events.length === 0) return;
             const created = events.filter((e): e is CreatedEvent => e.outcome === "created");
             const failures = events.filter((e): e is FailureEvent => e.outcome !== "created");
+            // A record kept from an earlier part because only its failure knows its id is replaced by what this part says about it.
+            const touched = new Set(events.map(recordKey));
             set((s) => ({
                 created: s.created + created.length,
                 recent: [...s.recent, ...created].slice(-RECENT_LIMIT),
                 records: created.length > 0 ? s.records.concat(created) : s.records,
-                failures: failures.length > 0 ? [...s.failures, ...failures] : s.failures,
+                failures:
+                    failures.length > 0 || created.length > 0
+                        ? [...s.failures.filter((f) => !(f.outcome === "failed" && f.id && touched.has(recordKey(f)))), ...failures]
+                        : s.failures,
             }));
         };
         /** Runs the plan of `ran` (a first run, or the rest of one) and records how it ended. */
@@ -154,6 +163,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                     linked: current.linked,
                     ...(again ? { resume: again } : {}),
                     onEvent: (event) => {
+                        // The core reads `statusOnly` when a group starts, before that group's events: changing it here is safe.
                         if (event.outcome === "created") current.statusOnly.delete(recordKey(event));
                         else if (event.outcome === "failed" && event.id && !event.link) current.statusOnly.set(recordKey(event), event.id);
                         waiting.push(event);
@@ -172,7 +182,10 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             } finally {
                 controller = null;
                 const { result, error, failures } = get();
-                set({ status: "finished", resumable: current.headersReady && (Boolean(result?.aborted) || error !== null || failures.length > 0) });
+                set({
+                    status: "finished",
+                    resumable: current.headersReady && !current.deleted && (Boolean(result?.aborted) || error !== null || failures.length > 0),
+                });
             }
         }
         return {
@@ -229,6 +242,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                     headersReady: false,
                     linked: new Set(),
                     statusOnly: new Map(),
+                    deleted: false,
                     environmentUrl: options?.environmentUrl ?? null,
                 };
                 const current = session;
@@ -240,14 +254,20 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 plan.getState().reseed();
                 await runIt(scenario, tables, current, headers);
             },
+            recordsDeleted() {
+                if (session) session.deleted = true;
+                set({ resumable: false });
+            },
             async resume(environmentUrl) {
-                const { status, resumable, ran, records } = get();
+                const { status, resumable, ran, records, failures } = get();
                 if (status === "running" || !resumable || !ran || !session) return;
                 // A run is continued only where it started: the records it built on are in that environment.
                 if (session.environmentUrl !== null && environmentUrl !== session.environmentUrl) return;
                 const current = session;
-                // Everything that failed is tried again, so the list starts empty; what was created stays.
-                set({ status: "running", failures: [], result: null, error: null, resumable: false });
+                // Everything that failed is tried again, so the list starts empty, except records that exist but are not in their status:
+                // only their failure knows their id (cleanup and the run log need it) until a part of the run takes them there.
+                const keep = failures.filter((f) => f.outcome === "failed" && f.id && !f.link);
+                set({ status: "running", failures: keep, result: null, error: null, resumable: false });
                 await runIt(ran.scenario, ran.tables, current, current.headers, {
                     done: new Map(records.map((e) => [recordKey(e), e.id])),
                     statusOnly: current.statusOnly,

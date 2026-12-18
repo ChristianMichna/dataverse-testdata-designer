@@ -88,7 +88,6 @@ const pairKey = (association: PlanAssociation, pair: { from: number; to: number 
 
 /** The key of a record of a plan: its card and number. */
 export const recordKey = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
-const keyOf = recordKey;
 
 /**
  * A value as the Web API expects it. Columns with the DateOnly behaviour are Edm.Date ("2026-12-16");
@@ -136,7 +135,7 @@ export async function executeRun(
         const size = scenario.nodes.find((n) => n.id === nodeId)?.existing?.pool?.size ?? 1;
         for (let number = 1; number <= size; number++) {
             const id = found[(number - 1) % found.length];
-            if (id !== undefined) ids.set(keyOf({ nodeId, number }), id);
+            if (id !== undefined) ids.set(recordKey({ nodeId, number }), id);
         }
     }
     // The records of an earlier part of this run: their ids are what the records still to create point to.
@@ -147,7 +146,7 @@ export async function executeRun(
     function bindings(node: PlanNode, record: PreviewRecord): Record<string, string> | null {
         const out: Record<string, string> = {};
         for (const [column, link] of Object.entries(record.links)) {
-            const parentId = ids.get(keyOf(link));
+            const parentId = ids.get(recordKey(link));
             if (!parentId) return null;
             const edge = scenario.edges.find((e) => e.from === node.id && e.column === column);
             const target = tables[node.table]?.lookups.find((l) => l.column === column)?.targets.find((t) => t.table === edge?.targetTable);
@@ -193,7 +192,7 @@ export async function executeRun(
         const prepared = records.map(prepare);
         const items = prepared.flatMap((p) => ("item" in p ? [p.item] : []));
         // A record that is created already (only its status steps failed) is not sent again.
-        const fresh = items.filter((item) => !resume.statusOnly.has(keyOf(item.ref)));
+        const fresh = items.filter((item) => !resume.statusOnly.has(recordKey(item.ref)));
         const freshOutcomes = await batchOrSingles(fresh, {
             key: `create:${table}`,
             givenUp,
@@ -212,11 +211,11 @@ export async function executeRun(
         const outcomeOf = new Map<Item, Outcome<string>>();
         fresh.forEach((item, i) => outcomeOf.set(item, freshOutcomes[i] as Outcome<string>));
         for (const item of items) {
-            const known = resume.statusOnly.get(keyOf(item.ref));
+            const known = resume.statusOnly.get(recordKey(item.ref));
             if (known !== undefined) outcomeOf.set(item, { ok: true, value: known });
             const outcome = outcomeOf.get(item) as Outcome<string>;
             if (!outcome.ok) continue;
-            ids.set(keyOf(item.ref), outcome.value);
+            ids.set(recordKey(item.ref), outcome.value);
             created.push({ item, id: outcome.value });
         }
         const statusTargets = created.flatMap(({ item, id }) => {
@@ -246,7 +245,7 @@ export async function executeRun(
         // Records of one table go together, at most BATCH_SIZE to a request (one to a request on a host without batches).
         const byTable = new Map<string, PreviewRecord[]>();
         for (const record of level) {
-            if (resume.done.has(keyOf(record))) continue;
+            if (resume.done.has(recordKey(record))) continue;
             const table = (nodes.get(record.nodeId) as PlanNode).table;
             const group = byTable.get(table) ?? [];
             group.push(record);
@@ -285,7 +284,7 @@ export async function executeRun(
             pairs,
             PARALLEL_REQUESTS,
             async (pair) => {
-                const [id, otherId] = [ids.get(keyOf({ nodeId: from.id, number: pair.from })), ids.get(keyOf({ nodeId: to.id, number: pair.to }))];
+                const [id, otherId] = [ids.get(recordKey({ nodeId: from.id, number: pair.from })), ids.get(recordKey({ nodeId: to.id, number: pair.to }))];
                 if (!id || !otherId) return;
                 if (options.linked?.has(pairKey(association, pair))) return;
                 if (failures >= MAX_LINK_FAILURES) {
