@@ -54,9 +54,6 @@ export function Dock({ store, plan, run, cleanup, environment, log, library, cli
     const detail = useStore(store, (s) => s.detail);
     const catalog = useStore(store, (s) => s.catalog);
     const scenario = useStore(plan, (s) => s.scenario);
-    const lastRunId = useStore(run, (s) => s.runId);
-    // Once records of the run were deleted from here, it cannot be continued: the ids it would build on are gone.
-    const runDeleted = useStore(cleanup, (s) => s.deleting.status !== "idle" && s.deleting.runId === lastRunId);
     const selected = useStore(plan, (s) => s.selected);
     const tables = useStore(plan, (s) => s.tables);
     const tableName = (logicalName: string) => catalog.find((t) => t.logicalName === logicalName)?.displayName ?? logicalName;
@@ -229,7 +226,6 @@ export function Dock({ store, plan, run, cleanup, environment, log, library, cli
                             onOpenCleanup={() => onTab("cleanup")}
                             onSelect={(nodeId) => plan.getState().select(nodeId)}
                             environment={environment}
-                            deleted={runDeleted}
                         />
                     )}
                     {tab === "runlog" && <RunLogPanel log={log} clipboard={clipboard} tableName={tableName} />}

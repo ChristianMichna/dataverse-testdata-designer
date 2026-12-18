@@ -63,12 +63,6 @@ export interface ResumeState {
     statusOnly: ReadonlyMap<string, string>;
 }
 
-/** What a continued run needs from the events of the part before it. */
-export function resumeStateOf(created: readonly CreatedEvent[], failures: readonly FailureEvent[]): ResumeState {
-    const failedWithId = failures.flatMap((f) => (f.outcome === "failed" && f.id && !f.link ? [[keyOf(f), f.id] as const] : []));
-    return { done: new Map(created.map((e) => [keyOf(e), e.id])), statusOnly: new Map(failedWithId) };
-}
-
 export interface RunOptions {
     /** Looks up the records that cards for existing records stand for; without it such a plan cannot run. */
     client?: DataverseClient;
@@ -92,7 +86,9 @@ const SUBJECT_LENGTH = 200;
 
 const pairKey = (association: PlanAssociation, pair: { from: number; to: number }) => `${association.id}|${String(pair.from)}|${String(pair.to)}`;
 
-const keyOf = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
+/** The key of a record of a plan: its card and number. */
+export const recordKey = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
+const keyOf = recordKey;
 
 /**
  * A value as the Web API expects it. Columns with the DateOnly behaviour are Edm.Date ("2026-12-16");

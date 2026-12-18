@@ -18,8 +18,6 @@ interface RunPanelProps {
     onSelect: (nodeId: string) => void;
     /** Where the tool is connected, for continuing a run. */
     environment: EnvironmentInfo | null;
-    /** True once records of this run were deleted from here: it cannot be continued then. */
-    deleted: boolean;
 }
 
 const recordName = (event: RunEvent, labels: Record<string, string>) => `${labels[event.nodeId] ?? event.nodeId} ${String(event.number)}`;
@@ -39,7 +37,7 @@ function failureText(event: FailureEvent, m: Messages["run"], labels: Record<str
 }
 
 /** The run tab: progress of the current run, every failed or skipped record and the records created last. */
-export function RunPanel({ run, labels, onOpenCleanup, onSelect, environment, deleted }: RunPanelProps) {
+export function RunPanel({ run, labels, onOpenCleanup, onSelect, environment }: RunPanelProps) {
     const messages = useMessages();
     const m = messages.run;
     const state = useStore(run);
@@ -70,7 +68,7 @@ export function RunPanel({ run, labels, onOpenCleanup, onSelect, environment, de
                         {m.abort}
                     </button>
                 )}
-                {!deleted && <ContinueRun run={run} environment={environment} />}
+                <ContinueRun run={run} environment={environment} />
                 {state.status === "finished" && state.created > 0 && (
                     <button type="button" className="btn run-cleanup" onClick={onOpenCleanup}>
                         {m.cleanUpRun}

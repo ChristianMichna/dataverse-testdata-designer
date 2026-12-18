@@ -14,10 +14,11 @@ import {
     executeRun,
     findAutomation,
     impersonationHeaders,
-    resumeStateOf,
+    recordKey,
     type AutomationReport,
     type CreatedEvent,
     type FailureEvent,
+    type ResumeState,
     type RunEstimate,
     type RunEvent,
     type RunResult,
@@ -47,6 +48,8 @@ interface Session {
     /** False when the headers could not be worked out (a user to act as was not found): a run that never began must not continue without them. */
     headersReady: boolean;
     linked: Set<string>;
+    /** Records that exist in Dataverse but whose status steps failed, by record key: kept across parts, because only their failure event knows their id. */
+    statusOnly: Map<string, string>;
     environmentUrl: string | null;
 }
 
@@ -87,8 +90,9 @@ export interface RunState {
     /**
      * Continues the run that finished without everything created: the same run id, values and headers; only what is missing is
      * created (records that failed or were never sent, status steps that failed, links not made). Failed records are tried again.
+     * Does nothing in another environment than the run started in (`environmentUrl` is where the tool is connected now).
      */
-    resume(): Promise<void>;
+    resume(environmentUrl: string | undefined): Promise<void>;
     abort(): void;
 }
 
@@ -134,13 +138,13 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
             scenario: Scenario,
             tables: Record<string, TableDetail>,
             current: Session,
-            headers: Promise<RequestHeaders | undefined>,
-            again?: { resume: ReturnType<typeof resumeStateOf>; linkedBefore: number },
+            headers: Promise<RequestHeaders | undefined> | RequestHeaders | undefined,
+            again?: ResumeState,
         ) {
             controller = new AbortController();
             waiting = [];
             const signal = controller.signal;
-            const running = headers.then((h) =>
+            const running = Promise.resolve(headers).then((h) =>
                 executeRun(scenario, tables, writer, {
                     client,
                     ...(h ? { headers: h } : {}),
@@ -148,8 +152,10 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                     now: current.started,
                     signal,
                     linked: current.linked,
-                    ...(again ? { resume: again.resume } : {}),
+                    ...(again ? { resume: again } : {}),
                     onEvent: (event) => {
+                        if (event.outcome === "created") current.statusOnly.delete(recordKey(event));
+                        else if (event.outcome === "failed" && event.id && !event.link) current.statusOnly.set(recordKey(event), event.id);
                         waiting.push(event);
                         flushTimer ??= setTimeout(applyEvents, EVENT_INTERVAL_MS);
                     },
@@ -159,7 +165,7 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 const result = await running;
                 applyEvents();
                 // A continued run reports the links of the part before it too, and everything created so far.
-                set((s) => ({ result: { ...result, created: s.created, associated: result.associated + (again?.linkedBefore ?? 0) } }));
+                set((s) => ({ result: { ...result, created: s.created, associated: current.linked.size } }));
             } catch (error) {
                 applyEvents();
                 set({ error: error instanceof Error ? error.message : String(error) });
@@ -216,7 +222,15 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                     environmentUrl: options?.environmentUrl ?? null,
                     resumable: false,
                 });
-                session = { seed, started, headers: undefined, headersReady: false, linked: new Set(), environmentUrl: options?.environmentUrl ?? null };
+                session = {
+                    seed,
+                    started,
+                    headers: undefined,
+                    headersReady: false,
+                    linked: new Set(),
+                    statusOnly: new Map(),
+                    environmentUrl: options?.environmentUrl ?? null,
+                };
                 const current = session;
                 const headers = runHeaders(client, options).then((h) => {
                     current.headers = h;
@@ -226,15 +240,17 @@ export function createRunStore(writer: DataverseWriter, plan: PlanStore, now: ()
                 plan.getState().reseed();
                 await runIt(scenario, tables, current, headers);
             },
-            async resume() {
-                const { status, resumable, ran, records, failures, result } = get();
+            async resume(environmentUrl) {
+                const { status, resumable, ran, records } = get();
                 if (status === "running" || !resumable || !ran || !session) return;
+                // A run is continued only where it started: the records it built on are in that environment.
+                if (session.environmentUrl !== null && environmentUrl !== session.environmentUrl) return;
                 const current = session;
                 // Everything that failed is tried again, so the list starts empty; what was created stays.
                 set({ status: "running", failures: [], result: null, error: null, resumable: false });
-                await runIt(ran.scenario, ran.tables, current, Promise.resolve(current.headers), {
-                    resume: resumeStateOf(records, failures),
-                    linkedBefore: result?.associated ?? 0,
+                await runIt(ran.scenario, ran.tables, current, current.headers, {
+                    done: new Map(records.map((e) => [recordKey(e), e.id])),
+                    statusOnly: current.statusOnly,
                 });
             },
             abort() {

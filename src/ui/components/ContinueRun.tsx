@@ -36,7 +36,7 @@ export function ContinueRun({ run, environment }: ContinueRunProps) {
         setOpen(false);
         const confirmed = dialog.current?.returnValue === "continue";
         if (dialog.current) dialog.current.returnValue = "";
-        if (confirmed) void run.getState().resume();
+        if (confirmed) void run.getState().resume(environment?.url);
     };
     const [before, after] = m.continueBody(missing);
     return (
@@ -50,7 +50,7 @@ export function ContinueRun({ run, environment }: ContinueRunProps) {
                         <h1 id="run-continue-title">{m.continueTitle}</h1>
                         <p>
                             {before}
-                            <strong>{environment?.name}</strong>
+                            <strong>{environment?.name ?? m.blocked.notConnected}</strong>
                             {after}
                         </p>
                         {elsewhere && (

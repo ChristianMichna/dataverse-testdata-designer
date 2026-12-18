@@ -424,11 +424,13 @@ export const de: Messages = {
         continueRun: "Lauf fortsetzen",
         continueTitle: "Diesen Lauf fortsetzen?",
         continueBody: (missing): [before: string, after: string] => [
-            `${missing} ${plural(missing, "Datensatz ist", "Datensätze sind")} noch nicht vollständig. Angelegt wird nur, was fehlt, in `,
+            missing === 0
+                ? "Einige Verknüpfungen fehlen noch. Gemacht wird nur, was fehlt, in "
+                : `${missing} ${plural(missing, "Datensatz ist", "Datensätze sind")} noch nicht vollständig. Angelegt wird nur, was fehlt, in `,
             ".",
         ],
         continueHint:
-            "Der Lauf behält seine Lauf-ID und seine Werte. Bereits angelegte Datensätze bleiben, fehlgeschlagene Datensätze und Statusschritte werden erneut versucht, bestehende Verknüpfungen nicht ein zweites Mal gemacht.",
+            "Der Lauf behält seine Lauf-ID und seine Werte. Bereits angelegte Datensätze bleiben, fehlgeschlagene Datensätze und Statusschritte werden erneut versucht, bestehende Verknüpfungen nicht ein zweites Mal gemacht. Ein Datensatz, dessen Antwort verloren ging (Zeitüberschreitung), kann schon existieren: er wird neu angelegt, schau danach in den Reiter Aufräumen.",
         continueElsewhere: (url) =>
             `Dieser Lauf wurde in ${url ?? "einer anderen Umgebung"} gestartet. Verbinde dich mit dieser Umgebung, um ihn fortzusetzen.`,
         continueConfirm: "Fortsetzen",

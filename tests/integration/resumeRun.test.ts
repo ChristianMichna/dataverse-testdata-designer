@@ -8,7 +8,7 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
 import { addNode, associate, connect, emptyScenario, setCount, setStatus, type Scenario } from "../../src/core/plan";
-import { executeRun, resumeStateOf, type RunEvent } from "../../src/core/run";
+import { executeRun, recordKey, type CreatedEvent, type FailureEvent, type ResumeState, type RunEvent } from "../../src/core/run";
 import { singlesOnly } from "../support/singlesOnly";
 
 const tables: Record<string, TableDetail> = {};
@@ -23,6 +23,12 @@ function ok(result: { ok: true; scenario: Scenario } | { ok: false; error: strin
     if (!result.ok) throw new Error(result.error);
     return result.scenario;
 }
+
+/** What a continued run needs from the events of the part before it. */
+const resumeStateOf = (created: CreatedEvent[], failures: FailureEvent[]): ResumeState => ({
+    done: new Map(created.map((e) => [recordKey(e), e.id])),
+    statusOnly: new Map(failures.flatMap((f) => (f.outcome === "failed" && f.id && !f.link ? [[recordKey(f), f.id] as const] : []))),
+});
 
 const contacts = (count: number) => setCount(addNode(emptyScenario(), "contact", { x: 0, y: 0 }).scenario, "n1", count);
 

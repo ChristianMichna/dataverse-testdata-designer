@@ -57,6 +57,8 @@ export function createCleanupStore(writer: DataverseWriter, run: RunStore, now: 
                     onProgress: (deleted, failed) => set((s) => (s.deleting.status === "running" ? { deleting: { ...s.deleting, deleted, failed } } : s)),
                 });
                 set({ deleting: { status: "finished", runId, result, gone: [...gone, ...result.deletedIds] } });
+                // The records a run would build on are gone: it cannot be continued any more.
+                if (result.deleted > 0) run.setState({ resumable: false });
             } catch (error) {
                 set({ deleting: { status: "failed", runId, error: message(error), gone } });
             } finally {
