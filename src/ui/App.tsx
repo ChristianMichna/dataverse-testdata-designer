@@ -353,6 +353,7 @@ export function App({
                         onEmptyClick={() => layout.getState().closeOverlay()}
                         coveredRight={drawer && overlay === "inspector" ? inspectorPx : 0}
                         onTidyReady={onTidyReady}
+                        onOpenPalette={() => setPaletteOpen(true)}
                     />
                     {inspectorOpen && !drawer && (
                         <Splitter

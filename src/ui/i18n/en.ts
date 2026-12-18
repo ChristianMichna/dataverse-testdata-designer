@@ -64,6 +64,8 @@ export const en = {
         fitView: "Fit view",
         fitViewTitle: "Show all cards",
         tidyUp: "Tidy up",
+        commands: "Commands",
+        commandsTitle: "Search commands, tables and cards (Ctrl+K)",
         tidyUpTitle: "Arrange the cards by their links, parents on the left (Ctrl+Shift+L)",
         tidyUpSelection: (n: number) => `Tidy up selection (${n})`,
         selectAll: "Select all",
@@ -142,6 +144,8 @@ export const en = {
         legendEachText: "every parent record gets its own child records.",
         legendSpread: "Spread across",
         legendSpreadText: "child records take turns using the parent records.",
+        legendAssociation: "Many-to-many",
+        legendAssociationText: "records of two cards are linked through a relationship of their own, in a dotted line.",
         /** The label of a link on the canvas; the lookup's name is on the card row the link starts at. */
         edgeEach: (count: number | null) => (count === null ? "for each" : `for each ×${count}`),
         edgeSpread: "spread",

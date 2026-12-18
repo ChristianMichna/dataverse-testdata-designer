@@ -14,6 +14,8 @@ import { useMessages } from "../i18n/useMessages";
 import { focusArea } from "../focusAreas";
 import { motionDuration } from "../motion";
 import { useCanvasMenuKey, useCardShortcuts, useDeleteShortcut, useTidyShortcut, useUndoShortcuts } from "./cardShortcuts";
+import { associationEdges } from "./associationEdges";
+import { LABEL_STEP, LANES } from "./linkLayout";
 import { LinkEdge } from "./LinkEdge";
 import { orderedSelection } from "./orderedSelection";
 import { createStableNodes, sameCardState } from "./stableNodes";
@@ -23,11 +25,6 @@ import { useViewFollowsPlan } from "./useViewFollowsPlan";
 
 const nodeTypes = { table: TableCard };
 const edgeTypes = { link: LinkEdge };
-
-/** Links that need a lane above the cards take one of this many, so a few of them do not run on top of each other. */
-const LANES = 3;
-/** How far apart (in pixels) the labels of the links into one card sit. */
-const LABEL_STEP = 16;
 
 /** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
 const lookupColumnOf = (c: { sourceHandle?: string | null }) => (c.sourceHandle && c.sourceHandle !== "out" ? c.sourceHandle : null);
@@ -43,13 +40,16 @@ interface CanvasProps {
     coveredRight?: number;
     /** Hands the window the way to tidy up with the view fitted afterwards (the command palette runs it); null when the canvas goes. */
     onTidyReady?: (tidy: (() => void) | null) => void;
+    /** Opens the command palette (Ctrl+K); the button next to "Tidy up" makes it findable without the shortcut. */
+    onOpenPalette?: () => void;
 }
 
-function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, onTidyReady }: CanvasProps) {
+function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, onTidyReady, onOpenPalette }: CanvasProps) {
     const messages = useMessages();
     const m = messages.canvas;
     const undoText = messages.undo;
     const card = messages.card;
+    const associationModes = messages.associations.modes;
     const canUndo = useStore(store, (s) => s.past.length > 0);
     const canRedo = useStore(store, (s) => s.future.length > 0);
     const scenario = useStore(store, (s) => s.scenario);
@@ -166,7 +166,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
             const group = scenario.edges.filter((o) => o.to === e.to);
             return (group.indexOf(e) - (group.length - 1) / 2) * LABEL_STEP;
         };
-        return scenario.edges.map((e, index) => ({
+        const lookups: Edge[] = scenario.edges.map((e, index) => ({
             id: e.id,
             source: e.from,
             target: e.to,
@@ -182,8 +182,11 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
             // Solid and dark: "for each". Dashed and muted: "spread across" (the dash is in app.css). The words in the label and the legend say the same, so it is not told by line alone.
             className: each.has(e.id) ? "edge-per-parent" : "edge-assign",
         }));
-    }, [scenario, tables, card]);
+        return [...lookups, ...associationEdges(scenario, (link) => `${link.relationship}, ${associationModes[link.mode]}`)];
+    }, [scenario, tables, card, associationModes]);
 
+    const hasLookups = scenario.edges.length > 0;
+    const hasAssociations = (scenario.associations?.length ?? 0) > 0;
     const state = store.getState();
     const menuId = useId();
     const closeMenu = useCallback((restoreFocus: boolean) => {
@@ -308,8 +311,14 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
                     <Icon name="tidy" size={16} />
                     <span>{m.tidyUp}</span>
                 </button>
+                {onOpenPalette && (
+                    <button type="button" className="tool-btn" title={m.commandsTitle} onClick={onOpenPalette}>
+                        <Icon name="search" size={16} />
+                        <span>{m.commands}</span>
+                    </button>
+                )}
             </Panel>
-            {scenario.edges.length > 0 && <LinkLegend />}
+            {(hasLookups || hasAssociations) && <LinkLegend lookups={hasLookups} associations={hasAssociations} />}
             <UndoNotice store={store} />
             {menu && <MenuList id={menuId} label={m.menuLabel} items={menuItems} anchor={menu.anchor} host={menu.host} onClose={closeMenu} />}
         </ReactFlow>
@@ -320,9 +329,9 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
  * What the two kinds of link mean: a sample line and a word each (never colour alone), the full sentence as tooltip and for
  * screen readers. One row, so it takes little of the canvas.
  */
-function LinkLegend() {
+function LinkLegend({ lookups, associations }: { lookups: boolean; associations: boolean }) {
     const m = useMessages().card;
-    const item = (kind: "each" | "spread", word: string, text: string) => (
+    const item = (kind: "each" | "spread" | "association", word: string, text: string) => (
         <div title={text}>
             <dt>
                 <svg width="32" height="8" aria-hidden="true">
@@ -337,8 +346,9 @@ function LinkLegend() {
         <Panel position="bottom-right" className="link-legend nokey">
             <p className="visually-hidden">{m.legendLabel}</p>
             <dl>
-                {item("each", m.legendEach, m.legendEachText)}
-                {item("spread", m.legendSpread, m.legendSpreadText)}
+                {lookups && item("each", m.legendEach, m.legendEachText)}
+                {lookups && item("spread", m.legendSpread, m.legendSpreadText)}
+                {associations && item("association", m.legendAssociation, m.legendAssociationText)}
             </dl>
         </Panel>
     );
