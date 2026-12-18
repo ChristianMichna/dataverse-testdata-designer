@@ -63,6 +63,7 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
         });
     // Worked out when the dialog opens; the plan cannot change while it is open.
     const estimate = useMemo(() => (open ? run.getState().estimate() : null), [open, run]);
+    const estimateLabel = useId();
     const reasonId = useId();
     const automation = useStore(run, (s) => s.automation);
     const [skipPlugins, setSkipPlugins] = useState(false);
@@ -138,8 +139,10 @@ export function RunButton({ plan, run, environment, labels, displayName, problem
                             </p>
                         )}
                         {estimate && (
-                            <div className="confirm-estimate">
-                                <span className="label">{m.run.estimateLabel}</span>
+                            <div className="confirm-estimate" role="group" aria-labelledby={estimateLabel}>
+                                <span id={estimateLabel} className="label">
+                                    {m.run.estimateLabel}
+                                </span>
                                 <ul>
                                     <li>
                                         {m.run.estimateRequests(

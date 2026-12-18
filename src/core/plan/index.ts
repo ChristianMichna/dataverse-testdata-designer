@@ -1,6 +1,6 @@
 export { collectionFileName, createCollection, parseCollection, readCollection, serializeCollection, type ImportError } from "./collection";
 export { estimateCardSize, moveBesidePartner, tidyLayout, tidyUp, type CardSizes } from "./layout";
-export { associationChoices, associationPairs, associationsOf, MAX_ASSOCIATIONS } from "./associations";
+export { associationChoices, associationCount, associationPairs, associationsOf, MAX_ASSOCIATIONS } from "./associations";
 export {
     addNode,
     associate,

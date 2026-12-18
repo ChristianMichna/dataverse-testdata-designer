@@ -432,18 +432,14 @@ export const de: Messages = {
             ]
                 .filter(Boolean)
                 .join(", ")})`,
-        estimateTime: (seconds) =>
-            seconds < 1
-                ? "unter einer Sekunde"
-                : seconds < 60
-                  ? `etwa ${Math.round(seconds).toLocaleString("de-DE")} Sekunden`
-                  : seconds < 5400
-                    ? `etwa ${Math.round(seconds / 60).toLocaleString("de-DE")} Minuten`
-                    : `etwa ${(Math.round(seconds / 360) / 10).toLocaleString("de-DE")} Stunden`,
+        estimateTime: (seconds) => {
+            if (seconds < 1) return "unter einer Sekunde";
+            if (seconds < 59.5) return Math.round(seconds) === 1 ? "etwa eine Sekunde" : `etwa ${String(Math.round(seconds))} Sekunden`;
+            if (seconds < 5400) return Math.round(seconds / 60) === 1 ? "etwa eine Minute" : `etwa ${String(Math.round(seconds / 60))} Minuten`;
+            return `etwa ${(Math.round(seconds / 360) / 10).toLocaleString("de-DE")} Stunden`;
+        },
         estimateAllowance: (share, limit) =>
-            share > 1
-                ? `Mehr als die ${limit.toLocaleString("de-DE")} Anfragen pro fünf Minuten, die Dataverse erlaubt: Es bremst den Lauf.`
-                : `${share < 0.01 ? "Unter 1" : `Etwa ${String(Math.round(share * 100))}`} % der ${limit.toLocaleString("de-DE")} Anfragen pro fünf Minuten, die Dataverse erlaubt.`,
+            `${share < 0.01 ? "Unter 1" : `Etwa ${String(Math.round(share * 100))}`} % der ${limit.toLocaleString("de-DE")} Anfragen pro fünf Minuten, die Dataverse erlaubt.`,
         estimateStorage: (bytes) =>
             bytes < 1024 * 1024
                 ? `etwa ${Math.max(1, Math.round(bytes / 1024)).toLocaleString("de-DE")} KB Speicher`

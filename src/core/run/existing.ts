@@ -4,7 +4,7 @@
  * environment answer the same URL (the contract suite checks that).
  */
 import type { TableDetail } from "../metadata";
-import type { ExistingRecord, Scenario } from "../plan";
+import type { ExistingRecord, PlanNode, Scenario } from "../plan";
 import type { DataverseClient } from "../ports";
 
 /** Why no record was found for a card. */
@@ -37,6 +37,12 @@ async function find(client: DataverseClient, detail: TableDetail, existing: Exis
     return (answer.value ?? []).flatMap((row) => (typeof row[idColumn] === "string" ? [row[idColumn]] : []));
 }
 
+/** The cards for existing records that something points to, by a lookup or a many-to-many link; the others are not looked up. */
+export function existingCardsInUse(scenario: Scenario): PlanNode[] {
+    const used = new Set([...scenario.edges.map((e) => e.to), ...(scenario.associations ?? []).flatMap((a) => [a.from, a.to])]);
+    return scenario.nodes.filter((n) => n.existing && used.has(n.id));
+}
+
 /**
  * The ids of the existing records each card in `scenario` stands for, by node id (one, or the records of a pool), for the cards that
  * something points to or links to. A card whose record is missing, or whose lookup fails, is reported instead.
@@ -48,11 +54,9 @@ export async function resolveExistingRecords(
 ): Promise<{ ids: Map<string, string[]>; unresolved: UnresolvedRecord[] }> {
     const ids = new Map<string, string[]>();
     const unresolved: UnresolvedRecord[] = [];
-    // A card that nothing points to, by a lookup or a many-to-many link, is not looked up.
-    const used = new Set([...scenario.edges.map((e) => e.to), ...(scenario.associations ?? []).flatMap((a) => [a.from, a.to])]);
-    for (const node of scenario.nodes) {
+    for (const node of existingCardsInUse(scenario)) {
         const detail = tables[node.table];
-        if (!node.existing || !used.has(node.id) || !detail) continue;
+        if (!node.existing || !detail) continue;
         try {
             if (!client) throw new Error("There is no connection to look the record up.");
             const found = await find(client, detail, node.existing);

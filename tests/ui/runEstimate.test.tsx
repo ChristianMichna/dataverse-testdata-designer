@@ -9,6 +9,8 @@ import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
+import { de } from "../../src/ui/i18n/de";
+import { en } from "../../src/ui/i18n/en";
 import { editCard } from "../support/inspector";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
@@ -40,14 +42,14 @@ async function openConfirmation(count: number) {
 describe("the estimate in the confirmation", () => {
     it("tells the requests, the time, the share of the allowance and the storage before anything is created", async () => {
         const dialog = await openConfirmation(250);
-        const estimate = dialog.getByText("Schätzung").parentElement as HTMLElement;
+        const estimate = dialog.getByRole("group", { name: "Schätzung" });
         const lines = within(estimate)
             .getAllByRole("listitem")
             .map((li) => li.textContent);
         // 250 contacts go in three requests on a host with batches (the fake has them).
         expect(lines).toEqual([
             "Etwa 3 Anfragen (3 zum Anlegen)",
-            expect.stringMatching(/^etwa \d+ Sekunden$|^unter einer Sekunde$/),
+            "etwa eine Sekunde",
             "Unter 1 % der 6.000 Anfragen pro fünf Minuten, die Dataverse erlaubt.",
             "etwa 500 KB Speicher",
         ]);
@@ -57,5 +59,33 @@ describe("the estimate in the confirmation", () => {
     it("uses the singular for one request", async () => {
         const dialog = await openConfirmation(1);
         expect(dialog.getByText("Etwa 1 Anfrage (1 zum Anlegen)")).toBeTruthy();
+    });
+});
+
+describe("the words of the estimate", () => {
+    it("say seconds, minutes and hours in the singular and plural, in both languages", () => {
+        expect([0.4, 1.2, 30, 70, 600, 7200].map(en.run.estimateTime)).toEqual([
+            "under a second",
+            "about a second",
+            "about 30 seconds",
+            "about a minute",
+            "about 10 minutes",
+            "about 2 hours",
+        ]);
+        expect([0.4, 1.2, 30, 70, 600, 7200].map(de.run.estimateTime)).toEqual([
+            "unter einer Sekunde",
+            "etwa eine Sekunde",
+            "etwa 30 Sekunden",
+            "etwa eine Minute",
+            "etwa 10 Minuten",
+            "etwa 2 Stunden",
+        ]);
+    });
+
+    it("write the share of the allowance and the storage for the language", () => {
+        expect(en.run.estimateAllowance(0.05, 6000)).toBe("About 5% of the 6,000 requests per five minutes that Dataverse allows.");
+        expect(de.run.estimateAllowance(0.005, 6000)).toBe("Unter 1 % der 6.000 Anfragen pro fünf Minuten, die Dataverse erlaubt.");
+        expect(en.run.estimateStorage(3 * 1024 * 1024)).toBe("about 3 MB of storage");
+        expect(de.run.estimateStorage(100 * 1024)).toBe("etwa 100 KB Speicher");
     });
 });

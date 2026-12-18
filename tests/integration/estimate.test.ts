@@ -4,15 +4,18 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
+import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
 import { addNode, associate, connect, emptyScenario, markExisting, setCount, setStatus, type Scenario } from "../../src/core/plan";
-import { estimateRun } from "../../src/core/run";
+import type { DataverseWriter } from "../../src/core/ports";
+import { estimateRun, executeRun } from "../../src/core/run";
+import { singlesOnly } from "../support/singlesOnly";
 
 const tables: Record<string, TableDetail> = {};
 
 beforeAll(async () => {
     const client = createFakeDataverseClient();
-    for (const table of ["contact", "account", "opportunity", "new_anfrage", "product"]) tables[table] = await loadTableDetail(client, table);
+    for (const table of ["contact", "account", "opportunity", "quote", "new_anfrage", "product"]) tables[table] = await loadTableDetail(client, table);
 });
 
 function must(result: { ok: true; scenario: Scenario } | { ok: false; error: string }): Scenario {
@@ -52,9 +55,18 @@ describe("the estimate of a run", () => {
         expect(estimateRun(won, tables, { batches: true }).requests.statusSteps).toBe(250);
     });
 
-    it("counts a read for each card for an existing record, and creates nothing for it", () => {
-        const plan = must(markExisting(cards("account", 1), "n1", true));
-        expect(estimateRun(plan, tables, { batches: true })).toMatchObject({ records: 0, requests: { reads: 1, creates: 0 } });
+    it("counts a read for each card for an existing record that something points to, and creates nothing for it", () => {
+        const account = must(markExisting(cards("account", 1), "n1", true));
+        const unused = estimateRun(account, tables, { batches: true });
+        expect(unused).toMatchObject({ records: 0, requests: { reads: 0, creates: 0 } });
+        const contacts = must(
+            connect(
+                addNode(account, "contact", { x: 300, y: 0 }).scenario,
+                { from: "n2", column: "parentcustomerid", to: "n1" },
+                tables.contact?.lookups ?? [],
+            ),
+        );
+        expect(estimateRun(contacts, tables, { batches: true })).toMatchObject({ records: 1, requests: { reads: 1, creates: 1 } });
     });
 
     it("counts one request for every pair of records linked many to many", () => {
@@ -81,5 +93,57 @@ describe("the estimate of a run", () => {
         expect(large).toBeGreaterThan(small * 50);
         expect(large / 10000).toBeGreaterThanOrEqual(1024);
         expect(large / 10000).toBeLessThanOrEqual(4096);
+    });
+
+    describe("agrees with the requests a run really sends", () => {
+        /** The fake writer, counting the requests by kind; `batches` keeps or drops its many-at-once methods. */
+        function counting(batches: boolean) {
+            const fake = createFakeDataverseWriter();
+            const counts = { creates: 0, statusSteps: 0, links: 0 };
+            const base = singlesOnly(fake);
+            const writer: DataverseWriter = {
+                ...base,
+                create: (...args) => (counts.creates++, base.create(...args)),
+                update: (...args) => (counts.statusSteps++, base.update(...args)),
+                execute: (...args) => (counts.statusSteps++, base.execute(...args)),
+                associate: (...args) => (counts.links++, base.associate(...args)),
+                ...(batches && {
+                    createMany: (...args: Parameters<NonNullable<DataverseWriter["createMany"]>>) => (counts.creates++, fake.createMany(...args)),
+                    updateMany: (...args: Parameters<NonNullable<DataverseWriter["updateMany"]>>) => (counts.statusSteps++, fake.updateMany(...args)),
+                }),
+            };
+            return { writer, counts };
+        }
+
+        const plans: Array<[string, () => Scenario]> = [
+            [
+                "a chain of two levels",
+                () =>
+                    must(
+                        connect(
+                            setCount(addNode(cards("account", 3), "contact", { x: 300, y: 0 }).scenario, "n2", 120),
+                            { from: "n2", column: "parentcustomerid", to: "n1" },
+                            tables.contact?.lookups ?? [],
+                        ),
+                    ),
+            ],
+            ["contacts moved to inactive", () => must(setStatus(cards("contact", 230), "n1", { state: 1, reason: 2 }, tables.contact?.columns ?? []))],
+            [
+                "opportunities won by a message",
+                () => must(setStatus(cards("opportunity", 30), "n1", { state: 1, reason: 3 }, tables.opportunity?.columns ?? [])),
+            ],
+            ["quotes won: an update, then a message", () => must(setStatus(cards("quote", 20), "n1", { state: 2, reason: 4 }, tables.quote?.columns ?? []))],
+        ];
+
+        it.each(plans)("%s", async (_name, plan) => {
+            for (const batches of [true, false]) {
+                const { writer, counts } = counting(batches);
+                const scenario = plan();
+                const result = await executeRun(scenario, tables, writer, { seed: 3, now: new Date("2026-12-16T09:00:00Z") });
+                expect(result.failed).toBe(0);
+                const { requests } = estimateRun(scenario, tables, { batches });
+                expect({ creates: requests.creates, statusSteps: requests.statusSteps, links: requests.links }).toEqual(counts);
+            }
+        });
     });
 });

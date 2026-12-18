@@ -439,18 +439,14 @@ export const en = {
             ]
                 .filter(Boolean)
                 .join(", ")})`,
-        estimateTime: (seconds: number) =>
-            seconds < 1
-                ? "under a second"
-                : seconds < 60
-                  ? `about ${Math.round(seconds).toLocaleString("en-US")} seconds`
-                  : seconds < 5400
-                    ? `about ${Math.round(seconds / 60).toLocaleString("en-US")} minutes`
-                    : `about ${(Math.round(seconds / 360) / 10).toLocaleString("en-US")} hours`,
+        estimateTime: (seconds: number) => {
+            if (seconds < 1) return "under a second";
+            if (seconds < 59.5) return Math.round(seconds) === 1 ? "about a second" : `about ${String(Math.round(seconds))} seconds`;
+            if (seconds < 5400) return Math.round(seconds / 60) === 1 ? "about a minute" : `about ${String(Math.round(seconds / 60))} minutes`;
+            return `about ${(Math.round(seconds / 360) / 10).toLocaleString("en-US")} hours`;
+        },
         estimateAllowance: (share: number, limit: number) =>
-            share > 1
-                ? `More than the ${limit.toLocaleString("en-US")} requests per five minutes that Dataverse allows: it will slow the run down.`
-                : `${share < 0.01 ? "Under 1" : `About ${String(Math.round(share * 100))}`} % of the ${limit.toLocaleString("en-US")} requests per five minutes that Dataverse allows.`,
+            `${share < 0.01 ? "Under 1" : `About ${String(Math.round(share * 100))}`}% of the ${limit.toLocaleString("en-US")} requests per five minutes that Dataverse allows.`,
         estimateStorage: (bytes: number) =>
             bytes < 1024 * 1024
                 ? `about ${Math.max(1, Math.round(bytes / 1024)).toLocaleString("en-US")} KB of storage`
