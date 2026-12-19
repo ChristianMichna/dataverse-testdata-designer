@@ -46,11 +46,12 @@ import {
     type Scenario,
     type TargetStatus,
 } from "../core/plan";
+import { exportCode, type CodeLanguage } from "../core/export";
 import type { FileStore } from "../core/ports";
 import type { TableDetails } from "./tableDetails";
 
 /** A file dialog or file access failed (not a cancel). */
-type FileError = "save-failed" | "open-failed";
+type FileError = "save-failed" | "open-failed" | "code-blocked";
 
 /** Why the last action did not change the plan; cleared by the next change. detail is technical. */
 export interface PlanProblem {
@@ -189,6 +190,8 @@ export interface PlanState {
     exportCollection(): Promise<void>;
     /** Saves a text the user asked for (a diagram, a description) through the file dialog. */
     exportText(suggestedName: string, text: string): Promise<void>;
+    /** Saves the plan as code in the language, with the values the preview shows now; a plan with problems is refused. */
+    exportCode(language: CodeLanguage): Promise<void>;
     /** Loads the metadata of every card again, for example after the language of the names changed. */
     refreshTables(): Promise<void>;
     /** Replaces the plan with another scenario and loads the metadata of its tables. `source` names the library entry it comes from. */
@@ -544,6 +547,17 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                 } catch (error) {
                     fail("save-failed", errorText(error));
                 }
+            },
+            async exportCode(language) {
+                const { name, scenario, tables, seed } = get();
+                let file: { fileName: string; text: string };
+                try {
+                    file = exportCode({ name, scenario, tables }, { language, seed, now: new Date() });
+                } catch (error) {
+                    fail("code-blocked", errorText(error));
+                    return;
+                }
+                await get().exportText(file.fileName, file.text);
             },
             async importCollection() {
                 let text: string | null;

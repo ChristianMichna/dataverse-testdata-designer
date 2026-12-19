@@ -1,0 +1,113 @@
+/**
+ * Test data for "Angebote": 3 records, made with Dataverse Testdata Designer on 2026-12-16.
+ *
+ * Usage (Node 18 or newer):
+ *     const data = await createTestData(process.env.DATAVERSE_URL, token);
+ *     data.<card>[0].id    // the ids and values of the records, per card
+ *     await data.cleanup(); // e.g. in afterAll
+ *
+ * Every record's name starts with TDG-<RunID>-, new for every call, so parallel runs never meet. The values are fixed as of the export
+ * (relative dates are resolved then) and the same every time. If a run is cut short, a bulk-delete job on that prefix removes what is left.
+ */
+
+export async function createTestData(environmentUrl: string, token: string, runId = newRunId()) {
+    const prefix = `TDG-${runId}-`;
+    const { all, create, find, update, post, cleanup } = dataverse(environmentUrl, token);
+
+    try {
+        const pricelevel = await find("pricelevels?$select=pricelevelid&$filter=name eq 'Standardpreisliste'&$top=1", "pricelevelid", 1);
+
+        const quote = await create("quotes", [
+            { name: `${prefix}Uibel-Franzis`, "pricelevelid@odata.bind": `/pricelevels(${pricelevel[0].id})` },
+            { name: `${prefix}Krause-Ender`, "pricelevelid@odata.bind": `/pricelevels(${pricelevel[0].id})` },
+            { name: `${prefix}Ziegler, Kaiser und Prey`, "pricelevelid@odata.bind": `/pricelevels(${pricelevel[0].id})` },
+        ]);
+        await all(quote, async (row) => {
+            await update("quotes", row.id, { statecode: 1 });
+            await post("WinQuote", {
+                QuoteClose: {
+                    "@odata.type": "Microsoft.Dynamics.CRM.quoteclose",
+                    subject: row.name,
+                    "quoteid@odata.bind": `/quotes(${row.id})`,
+                },
+                Status: 4,
+            });
+        });
+
+        return { runId, prefix, cleanup, pricelevel, quote };
+    } catch (error) {
+        // The error to report is the original one.
+        await cleanup().catch(() => undefined);
+        throw error;
+    }
+}
+
+type Row = { id: string; [column: string]: unknown };
+type Body = Record<string, unknown>;
+
+function newRunId(): string {
+    const letters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    return Array.from({ length: 5 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
+}
+
+function dataverse(environmentUrl: string, token: string) {
+    const api = `${environmentUrl}/api/data/v9.2/`;
+    const created: Array<[string, string]> = [];
+
+    async function send(method: string, path: string, body?: Body) {
+        const response = await fetch(api + path, {
+            method,
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
+            body: body && JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error(`${method} ${path} failed: ${response.status} ${await response.text()}`);
+        return response;
+    }
+
+    // 4 requests at a time; the results keep the order of the items. A failure is thrown once the requests in flight are done.
+    async function all<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+        const results: R[] = [];
+        for (let i = 0; i < items.length; i += 4) {
+            for (const result of await Promise.allSettled(items.slice(i, i + 4).map(work))) {
+                if (result.status === "rejected") throw result.reason;
+                results.push(result.value);
+            }
+        }
+        return results;
+    }
+
+    // Creates the records and returns each with its id.
+    const create = (entitySet: string, bodies: Body[]): Promise<Row[]> =>
+        all(bodies, async (body) => {
+            const entityId = (await send("POST", entitySet, body)).headers.get("OData-EntityId") ?? "";
+            const id = entityId.slice(entityId.lastIndexOf("(") + 1, -1);
+            created.push([entitySet, id]);
+            return { ...body, id };
+        });
+
+    // Looks up records that exist already; with fewer found than `size` they are used in turn.
+    async function find(url: string, idColumn: string, size: number): Promise<Row[]> {
+        const { value }: { value: Body[] } = await (await send("GET", url)).json();
+        if (value.length === 0) throw new Error(`No record found for ${decodeURIComponent(url)}`);
+        return Array.from({ length: size }, (_, i) => ({ id: String(value[i % value.length]?.[idColumn]) }));
+    }
+
+    async function cleanup(): Promise<void> {
+        const failures: string[] = [];
+        for (const [entitySet, id] of created.splice(0).reverse()) {
+            await send("DELETE", `${entitySet}(${id})`).catch((error: unknown) => failures.push(String(error)));
+        }
+        if (failures.length > 0) throw new Error(`Cleanup left records behind:\n${failures.join("\n")}`);
+    }
+
+    return {
+        all,
+        create,
+        find,
+        cleanup,
+        update: (entitySet: string, id: string, values: Body) => send("PATCH", `${entitySet}(${id})`, values),
+        post: (path: string, body: Body) => send("POST", path, body),
+        associate: (entitySet: string, id: string, relationship: string, otherSet: string, otherId: string) =>
+            send("POST", `${entitySet}(${id})/${relationship}/$ref`, { "@odata.id": `${api}${otherSet}(${otherId})` }),
+    };
+}
