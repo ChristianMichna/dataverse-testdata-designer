@@ -66,7 +66,7 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
 
 ## Design and theming
 
-- Own lean design "Werkbank Kompakt" (see `DESIGN.md`). Not Fluent UI. Avoid generic AI-UI patterns; run
+- Own design "Soft Studio" (see `DESIGN.md`; chosen 2026-12-19, it replaced "Werkbank Kompakt"). Not Fluent UI. Avoid generic AI-UI patterns; run
   `npm run design:scan` and the impeccable skill for UI work, and follow the modern-web-guidance skill.
 - Colors, fonts, radii and shadows only via semantic role variables (`var(--accent)` …). Raw values live only in
   `src/ui/theme/themes/*.css`; stylelint blocks color literals elsewhere.
