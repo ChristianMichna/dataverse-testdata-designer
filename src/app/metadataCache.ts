@@ -8,7 +8,7 @@ import type { TableDetail, TableSummary } from "../core/metadata";
 import type { Preferences } from "../core/ports";
 
 /** Bump when TableSummary or TableDetail change shape: an older copy is then ignored. */
-const FORMAT = 2;
+const FORMAT = 4;
 /** A table with a few hundred columns is about 100 KB, so this keeps one environment around 4 MB at most (estimate, not measured in PPTB). */
 export const MAX_STORED_TABLES = 40;
 const SAVE_DELAY_MS = 1000;

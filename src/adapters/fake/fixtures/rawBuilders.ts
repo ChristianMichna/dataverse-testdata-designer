@@ -86,6 +86,10 @@ interface AttrOpts {
     schemaName?: string;
     /** SourceType: 1 a calculated column, 2 a rollup column; left out for an ordinary one. */
     source?: 1 | 2;
+    /** DeprecatedVersion: the column is marked as replaced; left out (null) for an ordinary one. */
+    deprecated?: boolean;
+    /** IsValidForForm: false for plumbing columns that never appear on a form. */
+    form?: boolean;
 }
 
 function schemaOf(logical: string, custom: boolean): string {
@@ -112,6 +116,8 @@ function base(odataType: string, attributeType: string, typeName: string, logica
         IsCustomAttribute: custom,
         AttributeOf: o.attributeOf ?? null,
         SourceType: o.source ?? 0,
+        DeprecatedVersion: o.deprecated ? "9.0.0.0" : null,
+        IsValidForForm: o.form ?? true,
         IsLogical: false,
     };
 }
@@ -156,8 +162,14 @@ export const A = {
     memo(logical: string, display: string, maxLength: number, o: AttrOpts = {}): Raw {
         return { ...base("MemoAttributeMetadata", "Memo", "MemoType", logical, display, o), MaxLength: maxLength, Format: "TextArea" };
     },
-    integer(logical: string, display: string, min: number, max: number, o: AttrOpts = {}): Raw {
-        return { ...base("IntegerAttributeMetadata", "Integer", "IntegerType", logical, display, o), MinValue: min, MaxValue: max, Format: "None" };
+    integer(
+        logical: string,
+        display: string,
+        min: number,
+        max: number,
+        o: AttrOpts & { format?: "None" | "TimeZone" | "Language" | "Locale" | "Duration" } = {},
+    ): Raw {
+        return { ...base("IntegerAttributeMetadata", "Integer", "IntegerType", logical, display, o), MinValue: min, MaxValue: max, Format: o.format ?? "None" };
     },
     decimal(logical: string, display: string, min: number, max: number, precision: number, o: AttrOpts = {}): Raw {
         return { ...base("DecimalAttributeMetadata", "Decimal", "DecimalType", logical, display, o), MinValue: min, MaxValue: max, Precision: precision };

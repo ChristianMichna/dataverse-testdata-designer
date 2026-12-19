@@ -121,3 +121,30 @@ describe("edge cases", () => {
         expect(parseCollection(text.replace("true", '"yes"')).ok).toBe(false);
     });
 });
+
+describe("edge cases and columns the limits do not suit", () => {
+    // Found live: a time zone column (a whole number between -1500 and 1500 that only accepts real zone codes) and a
+    // deprecated text column refused the extremes, so no record could be created.
+    it("sends nothing to a time zone code, a deprecated column or one that is on no form, however wide its range", () => {
+        expect(column("contact", "address1_utcoffset")).toMatchObject({ type: "integer", min: -1500, max: 1500, format: "TimeZone" });
+        expect(column("contact", "traversedpath")).toMatchObject({ deprecated: true });
+        expect(column("contact", "utcconversiontimezonecode")).toMatchObject({ type: "integer", format: "None", onForms: false });
+        for (const record of records("contact", 14, true)) {
+            expect(record.values).not.toHaveProperty("address1_utcoffset");
+            expect(record.values).not.toHaveProperty("traversedpath");
+            expect(record.values).not.toHaveProperty("utcconversiontimezonecode");
+        }
+    });
+
+    it("still fills ordinary whole numbers to their limits", () => {
+        const numbers = records("account", 8, true).map((r) => r.values.numberofemployees);
+        expect(numbers).toContain(0);
+        expect(numbers).toContain(1000000000);
+    });
+
+    it("keeps what the user set on such a column", () => {
+        const set = setField(planOf("contact", 2, true), "n1", column("contact", "address1_utcoffset"), { kind: "fixed", value: 85 });
+        if (!set.ok) throw new Error(set.error);
+        expect(previewRun(set.scenario, tables, options).records.map((r) => r.values.address1_utcoffset)).toEqual([85, 85]);
+    });
+});

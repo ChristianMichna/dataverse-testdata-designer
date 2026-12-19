@@ -7,10 +7,12 @@ import { bool, collection, entity, enumValue, num, numOrNull, labelReader, str, 
 const BASE_PROPERTIES = [
     "LogicalName",
     "SchemaName",
+    "DeprecatedVersion",
     "DisplayName",
     "AttributeTypeName",
     "RequiredLevel",
     "IsValidForCreate",
+    "IsValidForForm",
     "IsValidForUpdate",
     "IsPrimaryId",
     "IsPrimaryName",
@@ -34,7 +36,7 @@ const M2M_PROPERTIES = ["SchemaName", "Entity1LogicalName", "Entity2LogicalName"
 const TYPED_QUERIES = {
     StringAttributeMetadata: "$select=LogicalName,MaxLength,Format",
     MemoAttributeMetadata: "$select=LogicalName,MaxLength",
-    IntegerAttributeMetadata: "$select=LogicalName,MinValue,MaxValue",
+    IntegerAttributeMetadata: "$select=LogicalName,MinValue,MaxValue,Format",
     BigIntAttributeMetadata: "$select=LogicalName,MinValue,MaxValue",
     DecimalAttributeMetadata: "$select=LogicalName,MinValue,MaxValue,Precision",
     DoubleAttributeMetadata: "$select=LogicalName,MinValue,MaxValue,Precision",
@@ -130,6 +132,8 @@ function toColumn(read: LabelReader, base: Raw, typed: Raw | undefined): ColumnI
         isCustom: bool(base, "IsCustomAttribute"),
         attributeOf: strOrNull(base, "AttributeOf"),
         computed: COMPUTED[numOrNull(base, "SourceType") ?? 0] ?? null,
+        deprecated: strOrNull(base, "DeprecatedVersion") !== null,
+        onForms: bool(base, "IsValidForForm"),
     };
     const t = typed ?? {};
     const type = TYPE_BY_NAME[rawType] ?? "other";
@@ -143,7 +147,14 @@ function toColumn(read: LabelReader, base: Raw, typed: Raw | undefined): ColumnI
         case "decimal":
         case "double":
         case "money":
-            return { ...common, type, min: numOrNull(t, "MinValue"), max: numOrNull(t, "MaxValue"), precision: numOrNull(t, "Precision") };
+            return {
+                ...common,
+                type,
+                min: numOrNull(t, "MinValue"),
+                max: numOrNull(t, "MaxValue"),
+                precision: numOrNull(t, "Precision"),
+                format: strOrNull(t, "Format"),
+            };
         case "boolean":
             return { ...common, type, trueOption: readBooleanOption(read, typed, "TrueOption"), falseOption: readBooleanOption(read, typed, "FalseOption") };
         case "datetime":

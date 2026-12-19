@@ -76,6 +76,17 @@ function dateCandidates(column: ColumnInfo): string[] {
     return [at("1900-01-01", "00:00"), at("2024-02-29", "12:00"), at("2999-12-31", "23:59")];
 }
 
+/**
+ * A column the limits of its range or length must not be sent to: one the environment has deprecated, one that is on no
+ * form (a person never types into it, and it often holds a format of its own, such as a process path or a cached time
+ * zone code), and a whole number that is really a code (a time zone, a language, a locale), where Dataverse refuses
+ * everything outside its list.
+ */
+function skipsEdgeCases(column: ColumnInfo): boolean {
+    if (column.deprecated || !column.onForms) return true;
+    return column.type === "integer" && column.format !== null && column.format !== "None" && column.format !== "Duration";
+}
+
 /** The values to cycle through for the column, or null when it has no edge rule (the normal value is used). */
 function candidates(column: ColumnInfo, room: number): Array<GeneratedValue | undefined> | null {
     switch (editableKind(column)) {
@@ -105,6 +116,8 @@ function candidates(column: ColumnInfo, room: number): Array<GeneratedValue | un
  * column has no edge rule and the normal value should be used. `room` is what the run prefix already takes.
  */
 export function edgeValue(column: ColumnInfo, number: number, room: number, required: boolean): GeneratedValue | undefined | null {
+    // Limits mean nothing where the environment only accepts certain codes (time zones, languages) or has retired the column.
+    if (!required && skipsEdgeCases(column)) return undefined;
     const all = candidates(column, room);
     if (all === null) return null;
     // A value that cannot fit (undefined) is dropped, not sent as blank; only a column that may be empty gets the empty turn.

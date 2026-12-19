@@ -44,6 +44,10 @@ interface ColumnBase {
     attributeOf: string | null;
     /** A column Dataverse works out itself (SourceType 1 calculated, 2 rollup); null for an ordinary column. */
     computed: "calculated" | "rollup" | null;
+    /** The environment marks the column as deprecated (a newer one replaced it); it is still settable but holds nothing useful. */
+    deprecated: boolean;
+    /** The column can be on a form, so a person could type into it; false for plumbing such as time zone caches and process paths. */
+    onForms: boolean;
 }
 
 export interface ChoiceOption {
@@ -71,7 +75,7 @@ export type ColumnInfo = ColumnBase &
     (
         | { type: "text"; maxLength: number | null; format: string | null }
         | { type: "memo"; maxLength: number | null }
-        | { type: NumberType; min: number | null; max: number | null; precision: number | null }
+        | { type: NumberType; min: number | null; max: number | null; precision: number | null; format: string | null }
         | { type: "boolean"; trueOption: ChoiceOption; falseOption: ChoiceOption }
         | { type: "datetime"; dateOnly: boolean; behavior: string }
         | { type: "choice" | "choices"; options: ChoiceOption[] }
