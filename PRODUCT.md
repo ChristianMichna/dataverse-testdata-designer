@@ -53,7 +53,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 ## Brand Commitments
 
 Name: Dataverse Testdata Designer. Open source under MIT, built in spare time by Christian Michna. Own lean visual
-identity ("Werkbank Kompakt"), explicitly not Fluent UI and not the look of generic AI-generated dashboards.
+identity ("Soft Studio", light and graphite, logo "Verweis"), explicitly not Fluent UI and not the look of generic AI-generated dashboards.
 
 ## Evidence on Hand
 
@@ -71,4 +71,4 @@ may be used. The demo environment in `src/adapters/fake/fixtures/` is the only s
 ## Accessibility & Inclusion
 
 WCAG 2.2 AA for text contrast in every theme (checked by tests, placeholders included), full keyboard operation including the canvas (one tab stop per list or tab bar with arrow keys, F6 between the areas, Enter on a card opens it in the inspector),
-visible focus, respects reduced motion and the host's light or dark mode. Narrow windows lose no function: rails and drawers keep their names, `aria-expanded`, shortcuts and focus return, and a layout saved in a wide window is never overwritten by a narrow one.
+visible focus, respects reduced motion and the host's light or dark mode. Narrow windows lose no function: rails and drawers keep their names, `aria-expanded`, shortcuts and focus return, and a layout saved in a wide window is never overwritten by a narrow one. Lines and symbols that carry meaning (links, focus ring, selection) reach 3:1. One known exception, chosen with the look: the resting boundary of an input is its fill only (about 1.1:1 against the panel), so the label and the focus ring identify a field.
