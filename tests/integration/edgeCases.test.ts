@@ -6,6 +6,7 @@ import fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { previewRun } from "../../src/core/generate";
+import { edgeValue } from "../../src/core/generate/edgeValues";
 import { loadTableDetail, type ColumnInfo, type TableDetail } from "../../src/core/metadata";
 import { addNode, setCount, setEdgeCases, setField, type Scenario } from "../../src/core/plan";
 import { parseCollection, serializeCollection } from "../../src/core/plan";
@@ -127,12 +128,20 @@ describe("edge cases and columns the limits do not suit", () => {
     // deprecated text column refused the extremes, so no record could be created.
     it("sends nothing to a time zone code, a deprecated column or one that is on no form, however wide its range", () => {
         expect(column("contact", "address1_utcoffset")).toMatchObject({ type: "integer", min: -1500, max: 1500, format: "TimeZone" });
-        expect(column("contact", "traversedpath")).toMatchObject({ deprecated: true });
-        expect(column("contact", "utcconversiontimezonecode")).toMatchObject({ type: "integer", format: "None", onForms: false });
+        // Each rule alone: deprecated but on a form, and on no form but not deprecated.
+        expect(column("contact", "traversedpath")).toMatchObject({ deprecated: true, onForms: true });
+        expect(column("contact", "utcconversiontimezonecode")).toMatchObject({ type: "integer", format: "None", deprecated: false, onForms: false });
         for (const record of records("contact", 14, true)) {
             expect(record.values).not.toHaveProperty("address1_utcoffset");
             expect(record.values).not.toHaveProperty("traversedpath");
             expect(record.values).not.toHaveProperty("utcconversiontimezonecode");
+        }
+    });
+
+    it("gives a required column of that kind its normal value, since it cannot stay empty", () => {
+        for (const name of ["address1_utcoffset", "traversedpath", "utcconversiontimezonecode"]) {
+            expect(edgeValue(column("contact", name), 1, 0, true), name).toBeNull();
+            expect(edgeValue(column("contact", name), 1, 0, false), name).toBeUndefined();
         }
     });
 

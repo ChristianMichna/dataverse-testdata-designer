@@ -160,7 +160,7 @@ const attributes: Record<string, Raw[]> = {
         A.text("firstname", "Vorname", 50, { required: "Recommended" }),
         A.text("lastname", "Nachname", 50, { required: "ApplicationRequired" }),
         A.integer("address1_utcoffset", "Adresse 1: UTC-Offset", -1500, 1500, { format: "TimeZone" }),
-        A.text("traversedpath", "(Veraltet) Durchlaufener Pfad", 1250, { deprecated: true, form: false }),
+        A.text("traversedpath", "(Veraltet) Durchlaufener Pfad", 1250, { deprecated: true }),
         A.integer("utcconversiontimezonecode", "UTC-Umrechnungs-Zeitzonencode", -1, 2147483647, { form: false }),
         A.text("emailaddress1", "E-Mail", 100, { format: "Email" }),
         A.text("telephone1", "Telefon geschäftlich", 50, { format: "Phone" }),

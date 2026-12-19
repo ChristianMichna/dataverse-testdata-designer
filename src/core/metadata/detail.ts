@@ -143,10 +143,6 @@ function toColumn(read: LabelReader, base: Raw, typed: Raw | undefined): ColumnI
         case "memo":
             return { ...common, type, maxLength: numOrNull(t, "MaxLength") };
         case "integer":
-        case "bigint":
-        case "decimal":
-        case "double":
-        case "money":
             return {
                 ...common,
                 type,
@@ -155,6 +151,11 @@ function toColumn(read: LabelReader, base: Raw, typed: Raw | undefined): ColumnI
                 precision: numOrNull(t, "Precision"),
                 format: strOrNull(t, "Format"),
             };
+        case "bigint":
+        case "decimal":
+        case "double":
+        case "money":
+            return { ...common, type, min: numOrNull(t, "MinValue"), max: numOrNull(t, "MaxValue"), precision: numOrNull(t, "Precision") };
         case "boolean":
             return { ...common, type, trueOption: readBooleanOption(read, typed, "TrueOption"), falseOption: readBooleanOption(read, typed, "FalseOption") };
         case "datetime":

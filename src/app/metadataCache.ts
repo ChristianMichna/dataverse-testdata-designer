@@ -7,7 +7,7 @@
 import type { TableDetail, TableSummary } from "../core/metadata";
 import type { Preferences } from "../core/ports";
 
-/** Bump when TableSummary or TableDetail change shape: an older copy is then ignored. */
+/** Bump when TableSummary or TableDetail change shape: an older copy is then ignored (3: computed columns, 4: deprecated, onForms, integer format). */
 const FORMAT = 4;
 /** A table with a few hundred columns is about 100 KB, so this keeps one environment around 4 MB at most (estimate, not measured in PPTB). */
 export const MAX_STORED_TABLES = 40;

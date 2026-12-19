@@ -67,7 +67,7 @@ export interface StateOption extends ChoiceOption {
     defaultReason: number | null;
 }
 
-type NumberType = "integer" | "bigint" | "decimal" | "double" | "money";
+type NumberType = "bigint" | "decimal" | "double" | "money";
 type LookupType = "lookup" | "customer" | "owner";
 
 export type ColumnInfo = ColumnBase &
@@ -75,7 +75,9 @@ export type ColumnInfo = ColumnBase &
     (
         | { type: "text"; maxLength: number | null; format: string | null }
         | { type: "memo"; maxLength: number | null }
-        | { type: NumberType; min: number | null; max: number | null; precision: number | null; format: string | null }
+        | { type: NumberType; min: number | null; max: number | null; precision: number | null }
+        /** `format` says what the whole number means: None, Duration, or a code of a fixed list (TimeZone, Language, Locale). */
+        | { type: "integer"; min: number | null; max: number | null; precision: number | null; format: string | null }
         | { type: "boolean"; trueOption: ChoiceOption; falseOption: ChoiceOption }
         | { type: "datetime"; dateOnly: boolean; behavior: string }
         | { type: "choice" | "choices"; options: ChoiceOption[] }
