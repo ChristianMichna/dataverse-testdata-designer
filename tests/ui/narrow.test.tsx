@@ -411,7 +411,7 @@ describe("keyboard focus when the layout changes with the window", () => {
 
 describe("the plan bar", () => {
     it("shows the numbers as a sentence and Import and Export as buttons while it has room", async () => {
-        await setup({ width: 1400, planBar: 1000 });
+        await setup({ width: 1400, planBar: 1100 });
         expect(screen.getByRole("button", { name: "Importieren" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Exportieren" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Datei" })).toBeNull();
@@ -448,6 +448,9 @@ describe("the plan bar", () => {
             "Als Bild speichern (SVG)",
             "Als Mermaid-Text speichern",
             "Als Beschreibung speichern (Text)",
+            "Als JavaScript speichern",
+            "Als TypeScript speichern",
+            "Als C# speichern",
             "1 Karte · 0 Verweise · 1 Datensatz",
         ]);
         // The focus is on the first command.
@@ -471,11 +474,11 @@ describe("the plan bar", () => {
     it("walks the File menu with the arrows, skips the summary and closes with Escape, returning the focus", async () => {
         const { user } = await setup({ width: 1280, planBar: 700 });
         await user.click(screen.getByRole("button", { name: "Datei" }));
-        await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+        await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
         // Wraps from the last command to the first: the summary is not a command.
         expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Importieren" }));
         await user.keyboard("{End}");
-        expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Als Beschreibung speichern (Text)" }));
+        expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Als C# speichern" }));
         await user.keyboard("{Escape}");
         expect(screen.queryByRole("menu")).toBeNull();
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Datei" }));

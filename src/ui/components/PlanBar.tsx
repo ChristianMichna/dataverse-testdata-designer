@@ -7,6 +7,7 @@ import type { LibraryStore } from "../../app/libraryStore";
 import type { TableDetails } from "../../app/tableDetails";
 import type { TableSummary } from "../../core/metadata";
 import type { PlanStore } from "../../app/planStore";
+import { CODE_LANGUAGES } from "../../core/export";
 import { diagramFile, type DiagramKind } from "../diagramExport";
 import { useMessages } from "../i18n/useMessages";
 import { planBarTier } from "../../app/responsive";
@@ -15,6 +16,7 @@ import { useUnsavedChanges } from "../useUnsavedChanges";
 import { DeriveDialog } from "./DeriveDialog";
 import { DraftInput } from "./DraftInput";
 import { MenuButton } from "./MenuButton";
+import type { MenuItem } from "./MenuList";
 import { Select } from "./Select";
 
 /**
@@ -59,13 +61,18 @@ export function PlanBar({
         const file = diagramFile(kind, { name: planName, scenario: current, tables }, displayName, m.planBar.diagram);
         void actions.exportText(file.fileName, file.text);
     };
+    const codeItems = CODE_LANGUAGES.map((language) => ({
+        id: `code-${language}`,
+        label: m.planBar.code[language],
+        onSelect: () => void actions.exportCode(language),
+    }));
     const diagramItems = (["svg", "mermaid", "text"] as const).map((kind) => ({
         id: `diagram-${kind}`,
         label: m.planBar.diagram[kind],
         onSelect: () => saveDiagram(kind),
     }));
-    /** In the File menu the diagram entries follow the others after a line. */
-    const diagramFileItems = diagramItems.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
+    /** In the File menu the diagram entries and the code entries follow the others, each group after a line. */
+    const groupInFileMenu = (items: MenuItem[]) => items.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
     const startImport = () => {
@@ -178,6 +185,12 @@ export function PlanBar({
                                 <Icon name="chevron" size={12} />
                             </span>
                         </MenuButton>
+                        <MenuButton label={m.planBar.code.menu} className="btn planbar-file" align="end" items={codeItems}>
+                            {m.planBar.code.menu}
+                            <span className="menu-chevron">
+                                <Icon name="chevron" size={12} />
+                            </span>
+                        </MenuButton>
                     </>
                 ) : (
                     <MenuButton
@@ -188,7 +201,8 @@ export function PlanBar({
                             { id: "import", label: m.planBar.import, onSelect: startImport },
                             { id: "derive", label: m.derive.open, onSelect: () => showDerive.current?.() },
                             { id: "export", label: m.planBar.export, onSelect: () => void actions.exportCollection() },
-                            ...diagramFileItems,
+                            ...groupInFileMenu(diagramItems),
+                            ...groupInFileMenu(codeItems),
                             { id: "size", label: sizeText, note: true, separated: true },
                         ]}
                     >

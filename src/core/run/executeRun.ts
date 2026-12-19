@@ -9,14 +9,15 @@
  * completely: its records that were not sent are failed with a message saying so. Groups that were
  * never started report nothing, so after an abort created + failed + skipped is less than the plan's total.
  */
-import { previewRun, type GeneratedValue, type PreviewRecord } from "../generate";
-import type { ColumnInfo, TableDetail } from "../metadata";
+import { previewRun, type PreviewRecord } from "../generate";
+import type { TableDetail } from "../metadata";
 import { associationPairs, buildPlan, INITIAL_STATE, prefixColumn, runPrefix, type PlanAssociation, type PlanNode, type Scenario } from "../plan";
 import { messageOf } from "../errors";
 import type { DataverseClient, DataverseWriter, RequestHeaders } from "../ports";
 import { BATCH_SIZE, batchOrSingles, inGroups, inParallel, PARALLEL_REQUESTS, type GivenUp, type Outcome } from "./batching";
 import { moveToStatus } from "./moveToStatus";
 import { resolveExistingRecords } from "./existing";
+import { lookupBinding, statusOnCreate, webApiValues } from "./requestBody";
 
 interface RecordRef {
     nodeId: string;
@@ -89,28 +90,6 @@ const pairKey = (association: PlanAssociation, pair: { from: number; to: number 
 /** The key of a record of a plan: its card and number. */
 export const recordKey = (ref: { nodeId: string; number: number }) => `${ref.nodeId}#${String(ref.number)}`;
 
-/**
- * A value as the Web API expects it. Columns with the DateOnly behaviour are Edm.Date ("2026-12-16");
- * every other date column is Edm.DateTimeOffset, so dates become midnight UTC and date-times
- * ("2026-12-16T10:30", the UTC time the preview shows) get seconds and a zone.
- */
-function webApiValue(column: ColumnInfo | undefined, value: GeneratedValue): unknown {
-    if (column?.type !== "datetime" || column.behavior === "DateOnly" || typeof value !== "string") return value;
-    return column.dateOnly ? `${value}T00:00:00Z` : `${value}:00Z`;
-}
-
-function webApiValues(values: PreviewRecord["values"], detail: TableDetail): Record<string, unknown> {
-    return Object.fromEntries(
-        Object.entries(values).map(([name, value]) => [
-            name,
-            webApiValue(
-                detail.columns.find((c) => c.logicalName === name),
-                value,
-            ),
-        ]),
-    );
-}
-
 export async function executeRun(
     scenario: Scenario,
     tables: Readonly<Record<string, TableDetail>>,
@@ -148,11 +127,8 @@ export async function executeRun(
         for (const [column, link] of Object.entries(record.links)) {
             const parentId = ids.get(recordKey(link));
             if (!parentId) return null;
-            const edge = scenario.edges.find((e) => e.from === node.id && e.column === column);
-            const target = tables[node.table]?.lookups.find((l) => l.column === column)?.targets.find((t) => t.table === edge?.targetTable);
-            const entitySet = edge && tables[edge.targetTable]?.table.entitySetName;
-            if (!target || !entitySet) throw new Error(`No navigation property for ${node.table}.${column}.`);
-            out[`${target.navigationProperty}@odata.bind`] = `/${entitySet}(${parentId})`;
+            const { property, entitySet } = lookupBinding(scenario, tables, node, column);
+            out[property] = `/${entitySet}(${parentId})`;
         }
         return out;
     }
@@ -179,9 +155,7 @@ export async function executeRun(
         try {
             const links = bindings(node, record);
             if (!links) return { event: { ...ref, outcome: "skipped" } };
-            const status = node.status;
-            const statusOnCreate = status?.state === INITIAL_STATE ? { statuscode: status.reason } : {};
-            return { item: { record, node, detail, ref, body: { ...webApiValues(record.values, detail), ...links, ...statusOnCreate } } };
+            return { item: { record, node, detail, ref, body: { ...webApiValues(record.values, detail), ...links, ...statusOnCreate(node) } } };
         } catch (error) {
             return { event: { ...ref, outcome: "failed", message: messageOf(error) } };
         }

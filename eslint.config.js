@@ -14,7 +14,7 @@ import tseslint from "typescript-eslint";
 const layer = (from, to) => ({ from: { element: { type: from } }, allow: { to: { element: { types: to } } } });
 
 export default defineConfig(
-    { ignores: ["dist", "node_modules", ".claude", ".agents", "coverage", "reports"] },
+    { ignores: ["dist", "node_modules", ".claude", ".agents", "coverage", "reports", "tests/golden"] },
     js.configs.recommended,
     ...tseslint.configs.strictTypeChecked,
     {

@@ -16,6 +16,27 @@ function setup(openWith: string | null = null) {
     return { store, saved };
 }
 
+describe("plan store: code", () => {
+    it("saves the plan as code under the name of the plan", async () => {
+        const { store, saved } = setup();
+        await store.getState().addTable("contact");
+        await store.getState().exportCode("typescript");
+        expect(saved).toHaveLength(1);
+        expect(saved[0]?.name).toMatch(/\.ts$/);
+        expect(saved[0]?.content).toContain('create("contacts"');
+        expect(store.getState().problem).toBeNull();
+    });
+
+    it("refuses a plan that a run would refuse, and says so", async () => {
+        const { store, saved } = setup();
+        // An inquiry needs its customer: unbound, the run would fail on every record.
+        await store.getState().addTable("new_anfrage");
+        await store.getState().exportCode("csharp");
+        expect(saved).toEqual([]);
+        expect(store.getState().problem?.code).toBe("code-blocked");
+    });
+});
+
 describe("plan store", () => {
     it("adds tables, selects the new node and knows their metadata", async () => {
         const { store } = setup();
