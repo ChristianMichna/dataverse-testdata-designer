@@ -3,7 +3,7 @@
  *
  * Usage (Node 18 or newer):
  *     const data = await createTestData(process.env.DATAVERSE_URL, token);
- *     data.<card>[0].id    // the ids and values of the records, per card
+ *     data.<card>[0].id     // the ids and values of the records, per card
  *     await data.cleanup(); // e.g. in afterAll
  *
  * Every record's name starts with TDG-<RunID>-, new for every call, so parallel runs never meet. The values are fixed as of the export
@@ -69,7 +69,7 @@ function newRunId() {
 }
 
 function dataverse(environmentUrl, token) {
-    const api = `${environmentUrl}/api/data/v9.2/`;
+    const api = `${environmentUrl.replace(/\/$/, "")}/api/data/v9.2/`;
     const created = [];
 
     async function send(method, path, body) {

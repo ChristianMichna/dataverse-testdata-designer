@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter, type FakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { exportCode, type CodeLanguage } from "../../src/core/export";
+import { RESERVED, variableNames } from "../../src/core/export/names";
 import { createRunId } from "../../src/core/generate";
 import { loadTableDetail, type TableDetail } from "../../src/core/metadata";
 import {
@@ -75,12 +76,34 @@ function wonQuotes(): Scenario {
 function messages(): Scenario {
     let s = addNode(emptyScenario(), "opportunity", { x: 0, y: 0 }).scenario;
     s = ok(setStatus(s, "n1", { state: 1, reason: 3 }, columns("opportunity")));
-    s = ok(setField(s, "n1", column("opportunity", "name"), { kind: "pattern", pattern: "Chance 'Ü' \"{n}\" `x` ${y}" }));
+    s = ok(setField(s, "n1", column("opportunity", "name"), { kind: "pattern", pattern: 'Chance \'Ü\' "{n}" `x` ${y} {z} back\\slash \\"quoted\\"' }));
     s = addNode(s, "lead", { x: 300, y: 0 }).scenario;
     return ok(setStatus(s, "n2", { state: 1, reason: 3 }, columns("lead")));
 }
 
-const plans = { inquiries, wonQuotes, messages };
+/**
+ * Inquiries of a customer who exists already, linked to two new products (all with all), to a product that exists
+ * already (in turn) and from another existing product (all with all): the links of every kind in one plan.
+ */
+function links(): Scenario {
+    let s = ok(markExisting(addNode(emptyScenario(), "contact", { x: 0, y: 0 }).scenario, "n1", true));
+    s = ok(setExistingFilter(s, "n1", column("contact", "fullname"), "Erika Beispiel"));
+    s = setCount(addNode(s, "new_anfrage", { x: 300, y: 0 }).scenario, "n2", 3);
+    s = ok(connect(s, { from: "n2", column: "new_kundeid", to: "n1" }, tables.new_anfrage?.lookups ?? []));
+    s = setCount(addNode(s, "product", { x: 300, y: 200 }).scenario, "n3", 2);
+    for (const id of ["n4", "n5"]) {
+        s = ok(markExisting(addNode(s, "product", { x: 600, y: 0 }).scenario, id, true));
+        s = ok(setExistingFilter(s, id, column("product", "name"), "Standardprodukt"));
+    }
+    s = ok(associate(s, { from: "n2", to: "n3", relationship: "new_anfrage_product", mode: "all" }, tables));
+    s = ok(associate(s, { from: "n2", to: "n4", relationship: "new_anfrage_product", mode: "turn" }, tables));
+    // Two more inquiries of the same customer, linked from the other existing product, so that no pair is made twice.
+    s = setCount(addNode(s, "new_anfrage", { x: 300, y: 400 }).scenario, "n6", 2);
+    s = ok(connect(s, { from: "n6", column: "new_kundeid", to: "n1" }, tables.new_anfrage?.lookups ?? []));
+    return ok(associate(s, { from: "n5", to: "n6", relationship: "new_anfrage_product", mode: "all" }, tables));
+}
+
+const plans = { inquiries, wonQuotes, messages, links };
 
 /** What is left in an environment, without ids: the records by table, state and values, and the links, so two environments can be compared. */
 function snapshot(writer: FakeDataverseWriter) {
@@ -193,10 +216,29 @@ describe.each(["javascript", "typescript"] as const)("the %s code of a plan", (l
     });
 });
 
+describe("the names of cards", () => {
+    it("are never a word the generated code or one of the languages uses", () => {
+        for (const word of RESERVED) {
+            const [name] = variableNames([{ id: "n1", table: word, alias: null }]).values();
+            expect(name).not.toBe(word);
+        }
+    });
+
+    it("are identifiers made from the alias or the table, numbered when taken", () => {
+        const names = variableNames([
+            { id: "n1", table: "contact", alias: null },
+            { id: "n2", table: "contact", alias: null },
+            { id: "n3", table: "contact", alias: "Vermittler (extern)" },
+            { id: "n4", table: "contact", alias: "123 Kunden" },
+        ]);
+        expect([...names.values()]).toEqual(["contact", "contact2", "vermittlerExtern", "_123Kunden"]);
+    });
+});
+
 describe("the files", () => {
     it("are named after the plan, with the extension of the language", () => {
         const name = (language: CodeLanguage) => generated(inquiries(), language, "Kunden & Anfragen").fileName;
-        expect([name("javascript"), name("typescript"), name("csharp")]).toEqual(["kunden-anfragen.mjs", "kunden-anfragen.ts", "KundenAnfragen.cs"]);
+        expect([name("javascript"), name("typescript"), name("csharp")]).toEqual(["kunden-anfragen.mjs", "kunden-anfragen.ts", "KundenAnfragenData.cs"]);
     });
 
     it("are valid modules for Node", () => {
@@ -244,8 +286,10 @@ describe("the files", () => {
                     join(dir, "Check.csproj"),
                     '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup></Project>',
                 );
-                writeFileSync(join(dir, "Plan.cs"), generated(messages(), "csharp").text);
-                writeFileSync(join(dir, "Plan2.cs"), generated(inquiries(), "csharp", "Other plan").text.replace(/^namespace .*$/m, "namespace Second;"));
+                // Plans with names that are also names of the helper types must compile too.
+                const files = { inquiries: "Test data", wonQuotes: "Row", messages: "Dataverse", links: "Task" } as const;
+                for (const [plan, name] of Object.entries(files))
+                    writeFileSync(join(dir, `${plan}.cs`), generated(plans[plan as keyof typeof files](), "csharp", name).text);
                 execFileSync("dotnet", ["build", "--nologo", "-v", "q"], { cwd: dir, stdio: "pipe" });
             } finally {
                 rmSync(dir, { recursive: true, force: true });

@@ -46,16 +46,16 @@ import {
     type Scenario,
     type TargetStatus,
 } from "../core/plan";
-import { exportCode, type CodeLanguage } from "../core/export";
+import { exportCode, NotRunnableError, type CodeLanguage } from "../core/export";
 import type { FileStore } from "../core/ports";
 import type { TableDetails } from "./tableDetails";
 
 /** A file dialog or file access failed (not a cancel). */
-type FileError = "save-failed" | "open-failed" | "code-blocked";
+type FileProblem = "save-failed" | "open-failed" | "code-blocked" | "code-failed";
 
 /** Why the last action did not change the plan; cleared by the next change. detail is technical. */
 export interface PlanProblem {
-    code: PlanError | ImportError | FileError;
+    code: PlanError | ImportError | FileProblem;
     detail: string | null;
 }
 
@@ -554,7 +554,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                 try {
                     file = exportCode({ name, scenario, tables }, { language, seed, now: new Date() });
                 } catch (error) {
-                    fail("code-blocked", errorText(error));
+                    fail(error instanceof NotRunnableError ? "code-blocked" : "code-failed", errorText(error));
                     return;
                 }
                 await get().exportText(file.fileName, file.text);

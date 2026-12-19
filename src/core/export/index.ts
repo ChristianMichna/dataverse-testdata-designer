@@ -5,6 +5,8 @@ import { csharpCode } from "./csharp";
 import { javascriptCode } from "./javascript";
 import { buildModel } from "./model";
 
+export { NotRunnableError } from "./model";
+
 export const CODE_LANGUAGES = ["javascript", "typescript", "csharp"] as const;
 export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
 
@@ -28,12 +30,14 @@ export function exportCode(
 ): { fileName: string; text: string } {
     const model = buildModel(plan.scenario, plan.tables, options);
     const date = options.now.toISOString().slice(0, 10);
+    // The suffix keeps the class apart from the names its helper types have (a plan called "Test data" or "Row" would clash).
+    const className = `${pascal(plan.name)}Data`;
     switch (options.language) {
         case "javascript":
             return { fileName: `${kebab(plan.name)}.mjs`, text: javascriptCode(plan.name, model, { typed: false, date }) };
         case "typescript":
             return { fileName: `${kebab(plan.name)}.ts`, text: javascriptCode(plan.name, model, { typed: true, date }) };
         case "csharp":
-            return { fileName: `${pascal(plan.name)}.cs`, text: csharpCode(plan.name, pascal(plan.name), model, date) };
+            return { fileName: `${className}.cs`, text: csharpCode(plan.name, className, model, date) };
     }
 }

@@ -4,12 +4,10 @@
  */
 import { RUN_ID_ALPHABET } from "../generate";
 import { RUN_ID_LENGTH, runPrefix } from "../plan";
+import { headerLines, INDENT, indented, PARALLEL, WIDTH } from "./layout";
 import type { ExportCard, ExportLink, ExportModel, Json, Step } from "./model";
 import { partsOf, type Part } from "./tokens";
 
-const PARALLEL = 4;
-const INDENT = "    ";
-const WIDTH = 120;
 const DICTIONARY = "Dictionary<string, object?>";
 
 const text = (s: string, interpolated: boolean) => {
@@ -92,28 +90,16 @@ function linkCode({ relationship, from, to, mode }: ExportLink): string {
     return `foreach (var (a, i) in ${records(from)}.Select((a, i) => (a, i)))\n${INDENT}${call("a.Id", target)}\n`;
 }
 
-const indented = (code: string, by: string) =>
-    code
-        .split("\n")
-        .map((line) => (line === "" ? line : by + line))
-        .join("\n");
-
 function header(name: string, className: string, model: ExportModel, date: string): string {
-    const lines = [
-        `Test data for "${name.replaceAll("\n", " ")}": ${String(model.totalRecords)} records, made with Dataverse Testdata Designer on ${date}.`,
-        "",
+    const usage = [
         "Usage (.NET 8 or newer). `http` is an HttpClient whose BaseAddress is https://<org>.crm4.dynamics.com/api/data/v9.2/ (with the trailing slash)",
         "and that sends a bearer token:",
         `    await using var data = await ${className}.CreateAsync(http);   // disposing it deletes the records again`,
         '    data["<card>"][0].Id    // the ids and values of the records, per card',
-        "",
-        `Every record's name starts with ${runPrefix("<RunID>")}, new for every call, so parallel runs never meet. The values are fixed as of the export`,
-        "(relative dates are resolved then) and the same every time. If a run is cut short, a bulk-delete job on that prefix removes what is left.",
-        ...(model.createsInvoices
-            ? ["Invoices that Dataverse creates for invoiced orders are not known to cleanup; the bulk-delete job finds them by their prefix."]
-            : []),
     ];
-    return lines.map((l) => (l === "" ? "//" : `// ${l}`)).join("\n");
+    return headerLines(name, model, date, usage, "cleanup")
+        .map((l) => (l === "" ? "//" : `// ${l}`))
+        .join("\n");
 }
 
 const PLUMBING = `public sealed record Row(string Id, IReadOnlyDictionary<string, object?> Values);
@@ -203,7 +189,7 @@ export function csharpCode(name: string, className: string, model: ExportModel, 
     ].join("\n");
     const names = [...model.existing.map((e) => e.variable), ...model.cards.map((c) => c.variable)];
     const template = runPrefix("RUNID").replace("RUNID", "{runId}");
-    const cards = names.map((n) => `${INDENT.repeat(4)}[${JSON.stringify(n)}] = ${n},\n`).join("");
+    const cards = names.map((n) => `        [${JSON.stringify(n)}] = ${n},\n`).join("");
     return `${header(name, className, model, date)}
 
 using System.Net.Http.Json;
@@ -211,26 +197,27 @@ using System.Text.Json;
 
 public static class ${className}
 {
-${INDENT}public static async Task<TestData> CreateAsync(HttpClient http, string? runId = null)
-${INDENT}{
-${INDENT}${INDENT}runId ??= NewRunId();
-${INDENT}${INDENT}var prefix = $"${template}";
-${INDENT}${INDENT}var dv = new Dataverse(http);
+    public static async Task<TestData> CreateAsync(HttpClient http, string? runId = null)
+    {
+        runId ??= NewRunId();
+        var prefix = $"${template}";
+        var dv = new Dataverse(http);
 
-${INDENT}${INDENT}try
-${INDENT}${INDENT}{
+        try
+        {
 ${indented(body, INDENT.repeat(3))}
-${INDENT.repeat(3)}return new TestData(runId, prefix, new Dictionary<string, IReadOnlyList<Row>>
-${INDENT.repeat(3)}{
-${cards}${INDENT.repeat(3)}}, dv.CleanupAsync);
-${INDENT}${INDENT}}
-${INDENT}${INDENT}catch
-${INDENT}${INDENT}{
-${INDENT}${INDENT}${INDENT}// The error to report is the original one.
-${INDENT}${INDENT}${INDENT}try { await dv.CleanupAsync(); } catch { }
-${INDENT}${INDENT}${INDENT}throw;
-${INDENT}${INDENT}}
-${INDENT}}
+            return new TestData(runId, prefix, new Dictionary<string, IReadOnlyList<Row>>
+            {
+${indented(cards, INDENT.repeat(3)).trimEnd()}
+            }, dv.CleanupAsync);
+        }
+        catch
+        {
+            // The error to report is the original one.
+            try { await dv.CleanupAsync(); } catch { }
+            throw;
+        }
+    }
 
 ${indented(PLUMBING, INDENT).trimEnd()}
 }

@@ -65,8 +65,14 @@ export interface ExportModel {
 /** The longest a close activity's subject can be. */
 const SUBJECT_LENGTH = 200;
 
+/** The plan cannot be written as code because a run would refuse it, or because the metadata of a table is missing. */
+export class NotRunnableError extends Error {}
+
 export function buildModel(scenario: Scenario, tables: Readonly<Record<string, TableDetail>>, options: { seed: number; now: Date }): ExportModel {
-    if (validateScenario(scenario, tables, []).length > 0) throw new Error("The plan has problems that stop a run, so it cannot be written as code either.");
+    const missing = scenario.nodes.find((n) => !(n.table in tables));
+    if (missing) throw new NotRunnableError(`The metadata of ${missing.table} is not loaded.`);
+    if (validateScenario(scenario, tables, []).length > 0)
+        throw new NotRunnableError("The plan has problems that stop a run, so it cannot be written as code either.");
     const { runId, records } = previewRun(scenario, tables, options);
     const names = variableNames(scenario.nodes);
     const nodes = new Map(scenario.nodes.map((n) => [n.id, n]));

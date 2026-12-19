@@ -406,6 +406,7 @@ export const de: Messages = {
         "save-failed": "Die Datei konnte nicht gespeichert werden.",
         "open-failed": "Die Datei konnte nicht geöffnet werden.",
         "code-blocked": "Der Plan hat Probleme, die einen Lauf verhindern, und lässt sich deshalb noch nicht als Code speichern. Siehe Probleme.",
+        "code-failed": "Der Code konnte nicht erzeugt werden.",
     },
     run: {
         start: "Lauf starten",

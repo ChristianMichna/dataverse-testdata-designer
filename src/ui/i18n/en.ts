@@ -427,6 +427,7 @@ export const en = {
         "save-failed": "The file could not be saved.",
         "open-failed": "The file could not be opened.",
         "code-blocked": "The plan has problems that stop a run, so it cannot be saved as code yet. See Problems.",
+        "code-failed": "The code could not be created.",
     } satisfies Record<PlanProblem["code"], string>,
     run: {
         start: "Start run",

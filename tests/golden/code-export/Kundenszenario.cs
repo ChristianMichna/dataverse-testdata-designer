@@ -2,7 +2,7 @@
 //
 // Usage (.NET 8 or newer). `http` is an HttpClient whose BaseAddress is https://<org>.crm4.dynamics.com/api/data/v9.2/ (with the trailing slash)
 // and that sends a bearer token:
-//     await using var data = await Kundenszenario.CreateAsync(http);   // disposing it deletes the records again
+//     await using var data = await KundenszenarioData.CreateAsync(http);   // disposing it deletes the records again
 //     data["<card>"][0].Id    // the ids and values of the records, per card
 //
 // Every record's name starts with TDG-<RunID>-, new for every call, so parallel runs never meet. The values are fixed as of the export
@@ -11,7 +11,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 
-public static class Kundenszenario
+public static class KundenszenarioData
 {
     public static async Task<TestData> CreateAsync(HttpClient http, string? runId = null)
     {
@@ -69,9 +69,9 @@ public static class Kundenszenario
 
             return new TestData(runId, prefix, new Dictionary<string, IReadOnlyList<Row>>
             {
-                ["contact"] = contact,
-                ["product"] = product,
-                ["new_anfrage"] = new_anfrage,
+                    ["contact"] = contact,
+                    ["product"] = product,
+                    ["new_anfrage"] = new_anfrage,
             }, dv.CleanupAsync);
         }
         catch

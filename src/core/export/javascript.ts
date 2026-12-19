@@ -4,14 +4,11 @@
  */
 import { RUN_ID_ALPHABET } from "../generate";
 import { RUN_ID_LENGTH, runPrefix } from "../plan";
+import { headerLines, INDENT, indented, PARALLEL, WIDTH } from "./layout";
 import type { ExportCard, ExportLink, ExportModel, Json, Step } from "./model";
 import { partsOf, type Part } from "./tokens";
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-/** Requests in flight at once, like the tool's own run: fast enough for test data and gentle on Dataverse's service protection limits. */
-const PARALLEL = 4;
-const INDENT = "    ";
-const WIDTH = 120;
 
 /** The expression for a token, inside a template literal; `row` is the record being worked on. */
 function expression(part: Exclude<Part, { kind: "text" }>): string {
@@ -86,100 +83,100 @@ function linkCode({ relationship, from, to, mode }: ExportLink): string {
     return `for (const [i, a] of ${records(from)}.entries()) ${call("a.id", target)}\n`;
 }
 
-const indented = (code: string, by: string) =>
-    code
-        .split("\n")
-        .map((line) => (line === "" ? line : by + line))
-        .join("\n");
-
 function header(name: string, model: ExportModel, date: string): string {
-    const lines = [
-        `Test data for "${name.replaceAll("*/", "* /")}": ${String(model.totalRecords)} records, made with Dataverse Testdata Designer on ${date}.`,
-        "",
+    const usage = [
         "Usage (Node 18 or newer):",
         "    const data = await createTestData(process.env.DATAVERSE_URL, token);",
-        "    data.<card>[0].id    // the ids and values of the records, per card",
+        "    data.<card>[0].id     // the ids and values of the records, per card",
         "    await data.cleanup(); // e.g. in afterAll",
-        "",
-        `Every record's name starts with ${runPrefix("<RunID>")}, new for every call, so parallel runs never meet. The values are fixed as of the export`,
-        "(relative dates are resolved then) and the same every time. If a run is cut short, a bulk-delete job on that prefix removes what is left.",
-        ...(model.createsInvoices
-            ? ["Invoices that Dataverse creates for invoiced orders are not known to cleanup(); the bulk-delete job finds them by their prefix."]
-            : []),
     ];
+    const lines = headerLines(name, model, date, usage, "cleanup()");
     return `/**\n${lines.map((l) => ` *${l === "" ? "" : ` ${l}`}`).join("\n")}\n */\n`;
 }
 
-/** The plumbing; `t` adds a type annotation in TypeScript and nothing in JavaScript. */
+/** The helper at the bottom of the file; `ts` adds a type annotation in TypeScript and nothing in JavaScript. */
 function plumbing(typed: boolean): string {
-    const t = (annotation: string) => (typed ? annotation : "");
-    return `${typed ? `type Row = { id: string; [column: string]: unknown };\ntype Body = Record<string, unknown>;\n\n` : ""}function newRunId()${t(": string")} {
-${INDENT}const letters = ${JSON.stringify(RUN_ID_ALPHABET)};
-${INDENT}return Array.from({ length: ${String(RUN_ID_LENGTH)} }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
+    const ts = (annotation: string) => (typed ? annotation : "");
+    return `${typed ? "type Row = { id: string; [column: string]: unknown };\ntype Body = Record<string, unknown>;\n\n" : ""}function newRunId()${ts(": string")} {
+    const letters = ${JSON.stringify(RUN_ID_ALPHABET)};
+    return Array.from({ length: ${String(RUN_ID_LENGTH)} }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
 }
 
-function dataverse(environmentUrl${t(": string")}, token${t(": string")}) {
-${INDENT}const api = \`\${environmentUrl}/api/data/v9.2/\`;
-${INDENT}const created${t(": Array<[string, string]>")} = [];
+function dataverse(environmentUrl${ts(": string")}, token${ts(": string")}) {
+    const api = \`\${environmentUrl.replace(/\\/$/, "")}/api/data/v9.2/\`;
+    const created${ts(": Array<[string, string]>")} = [];
 
-${INDENT}async function send(method${t(": string")}, path${t(": string")}, body${t("?: Body")}) {
-${INDENT}${INDENT}const response = await fetch(api + path, {
-${INDENT}${INDENT}${INDENT}method,
-${INDENT}${INDENT}${INDENT}headers: { Authorization: \`Bearer \${token}\`, Accept: "application/json", "Content-Type": "application/json" },
-${INDENT}${INDENT}${INDENT}body: body && JSON.stringify(body),
-${INDENT}${INDENT}});
-${INDENT}${INDENT}if (!response.ok) throw new Error(\`\${method} \${path} failed: \${response.status} \${await response.text()}\`);
-${INDENT}${INDENT}return response;
-${INDENT}}
+    async function send(method${ts(": string")}, path${ts(": string")}, body${ts("?: Body")}) {
+        const response = await fetch(api + path, {
+            method,
+            headers: { Authorization: \`Bearer \${token}\`, Accept: "application/json", "Content-Type": "application/json" },
+            body: body && JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error(\`\${method} \${path} failed: \${response.status} \${await response.text()}\`);
+        return response;
+    }
 
-${INDENT}// ${String(PARALLEL)} requests at a time; the results keep the order of the items. A failure is thrown once the requests in flight are done.
-${INDENT}async function all${t("<T, R>")}(items${t(": T[]")}, work${t(": (item: T) => Promise<R>")})${t(": Promise<R[]>")} {
-${INDENT}${INDENT}const results${t(": R[]")} = [];
-${INDENT}${INDENT}for (let i = 0; i < items.length; i += ${String(PARALLEL)}) {
-${INDENT}${INDENT}${INDENT}for (const result of await Promise.allSettled(items.slice(i, i + ${String(PARALLEL)}).map(work))) {
-${INDENT}${INDENT}${INDENT}${INDENT}if (result.status === "rejected") throw result.reason;
-${INDENT}${INDENT}${INDENT}${INDENT}results.push(result.value);
-${INDENT}${INDENT}${INDENT}}
-${INDENT}${INDENT}}
-${INDENT}${INDENT}return results;
-${INDENT}}
+    // ${String(PARALLEL)} requests at a time; the results keep the order of the items. A failure is thrown once the requests in flight are done.
+    async function all${ts("<T, R>")}(items${ts(": T[]")}, work${ts(": (item: T) => Promise<R>")})${ts(": Promise<R[]>")} {
+        const results${ts(": R[]")} = [];
+        for (let i = 0; i < items.length; i += ${String(PARALLEL)}) {
+            for (const result of await Promise.allSettled(items.slice(i, i + ${String(PARALLEL)}).map(work))) {
+                if (result.status === "rejected") throw result.reason;
+                results.push(result.value);
+            }
+        }
+        return results;
+    }
 
-${INDENT}// Creates the records and returns each with its id.
-${INDENT}const create = (entitySet${t(": string")}, bodies${t(": Body[]")})${t(": Promise<Row[]>")} =>
-${INDENT}${INDENT}all(bodies, async (body) => {
-${INDENT}${INDENT}${INDENT}const entityId = (await send("POST", entitySet, body)).headers.get("OData-EntityId") ?? "";
-${INDENT}${INDENT}${INDENT}const id = entityId.slice(entityId.lastIndexOf("(") + 1, -1);
-${INDENT}${INDENT}${INDENT}created.push([entitySet, id]);
-${INDENT}${INDENT}${INDENT}return { ...body, id };
-${INDENT}${INDENT}});
+    // Creates the records and returns each with its id.
+    const create = (entitySet${ts(": string")}, bodies${ts(": Body[]")})${ts(": Promise<Row[]>")} =>
+        all(bodies, async (body) => {
+            const entityId = (await send("POST", entitySet, body)).headers.get("OData-EntityId") ?? "";
+            const id = entityId.slice(entityId.lastIndexOf("(") + 1, -1);
+            created.push([entitySet, id]);
+            return { ...body, id };
+        });
 
-${INDENT}// Looks up records that exist already; with fewer found than \`size\` they are used in turn.
-${INDENT}async function find(url${t(": string")}, idColumn${t(": string")}, size${t(": number")})${t(": Promise<Row[]>")} {
-${INDENT}${INDENT}const { value }${t(": { value: Body[] }")} = await (await send("GET", url)).json();
-${INDENT}${INDENT}if (value.length === 0) throw new Error(\`No record found for \${decodeURIComponent(url)}\`);
-${INDENT}${INDENT}return Array.from({ length: size }, (_, i) => ({ id: String(value[i % value.length]?.[idColumn]) }));
-${INDENT}}
+    // Looks up records that exist already; with fewer found than \`size\` they are used in turn.
+    async function find(url${ts(": string")}, idColumn${ts(": string")}, size${ts(": number")})${ts(": Promise<Row[]>")} {
+        const { value }${ts(": { value: Body[] }")} = await (await send("GET", url)).json();
+        if (value.length === 0) throw new Error(\`No record found for \${decodeURIComponent(url)}\`);
+        return Array.from({ length: size }, (_, i) => ({ id: String(value[i % value.length]?.[idColumn]) }));
+    }
 
-${INDENT}async function cleanup()${t(": Promise<void>")} {
-${INDENT}${INDENT}const failures${t(": string[]")} = [];
-${INDENT}${INDENT}for (const [entitySet, id] of created.splice(0).reverse()) {
-${INDENT}${INDENT}${INDENT}await send("DELETE", \`\${entitySet}(\${id})\`).catch((error${t(": unknown")}) => failures.push(String(error)));
-${INDENT}${INDENT}}
-${INDENT}${INDENT}if (failures.length > 0) throw new Error(\`Cleanup left records behind:\\n\${failures.join("\\n")}\`);
-${INDENT}}
+    async function cleanup()${ts(": Promise<void>")} {
+        const failures${ts(": string[]")} = [];
+        for (const [entitySet, id] of created.splice(0).reverse()) {
+            await send("DELETE", \`\${entitySet}(\${id})\`).catch((error${ts(": unknown")}) => failures.push(String(error)));
+        }
+        if (failures.length > 0) throw new Error(\`Cleanup left records behind:\\n\${failures.join("\\n")}\`);
+    }
 
-${INDENT}return {
-${INDENT}${INDENT}all,
-${INDENT}${INDENT}create,
-${INDENT}${INDENT}find,
-${INDENT}${INDENT}cleanup,
-${INDENT}${INDENT}update: (entitySet${t(": string")}, id${t(": string")}, values${t(": Body")}) => send("PATCH", \`\${entitySet}(\${id})\`, values),
-${INDENT}${INDENT}post: (path${t(": string")}, body${t(": Body")}) => send("POST", path, body),
-${INDENT}${INDENT}associate: (entitySet${t(": string")}, id${t(": string")}, relationship${t(": string")}, otherSet${t(": string")}, otherId${t(": string")}) =>
-${INDENT}${INDENT}${INDENT}send("POST", \`\${entitySet}(\${id})/\${relationship}/$ref\`, { "@odata.id": \`\${api}\${otherSet}(\${otherId})\` }),
-${INDENT}};
+    return {
+        all,
+        create,
+        find,
+        cleanup,
+        update: (entitySet${ts(": string")}, id${ts(": string")}, values${ts(": Body")}) => send("PATCH", \`\${entitySet}(\${id})\`, values),
+        post: (path${ts(": string")}, body${ts(": Body")}) => send("POST", path, body),
+        associate: (entitySet${ts(": string")}, id${ts(": string")}, relationship${ts(": string")}, otherSet${ts(": string")}, otherId${ts(": string")}) =>
+            send("POST", \`\${entitySet}(\${id})/\${relationship}/$ref\`, { "@odata.id": \`\${api}\${otherSet}(\${otherId})\` }),
+    };
 }
 `;
+}
+
+/** The helpers the plan's code calls, so the file takes out only those. */
+function helpersUsed(model: ExportModel): string[] {
+    const calls = new Set(["cleanup"]);
+    if (model.existing.length > 0) calls.add("find");
+    if (model.cards.length > 0) calls.add("create");
+    if (model.links.length > 0) calls.add("associate");
+    for (const { steps } of model.cards) {
+        if (steps.length > 0) calls.add("all");
+        for (const step of steps) calls.add(step.kind);
+    }
+    return ["all", "create", "find", "update", "post", "associate", "cleanup"].filter((name) => calls.has(name));
 }
 
 export function javascriptCode(name: string, model: ExportModel, options: { typed: boolean; date: string }): string {
@@ -189,22 +186,21 @@ export function javascriptCode(name: string, model: ExportModel, options: { type
         ...(model.links.length > 0 ? [model.links.map(linkCode).join("")] : []),
     ].join("\n");
     const names = [...model.existing.map((e) => e.variable), ...model.cards.map((c) => c.variable)];
-    const t = (annotation: string) => (options.typed ? annotation : "");
+    const ts = (annotation: string) => (options.typed ? annotation : "");
     const template = runPrefix("RUNID").replace("RUNID", "${runId}");
-    const uses = ["all", "create", "find", "update", "post", "associate"].filter((fn) => new RegExp(`\\b${fn}\\(`).test(body));
     return `${header(name, model, options.date)}
-export async function createTestData(environmentUrl${t(": string")}, token${t(": string")}, runId = newRunId()) {
-${INDENT}const prefix = \`${template}\`;
-${INDENT}const { ${[...uses, "cleanup"].join(", ")} } = dataverse(environmentUrl, token);
+export async function createTestData(environmentUrl${ts(": string")}, token${ts(": string")}, runId = newRunId()) {
+    const prefix = \`${template}\`;
+    const { ${helpersUsed(model).join(", ")} } = dataverse(environmentUrl, token);
 
-${INDENT}try {
+    try {
 ${indented(body, INDENT.repeat(2))}
-${INDENT}${INDENT}return { runId, prefix, cleanup, ${names.join(", ")} };
-${INDENT}} catch (error) {
-${INDENT}${INDENT}// The error to report is the original one.
-${INDENT}${INDENT}await cleanup().catch(() => undefined);
-${INDENT}${INDENT}throw error;
-${INDENT}}
+        return { runId, prefix, cleanup, ${names.join(", ")} };
+    } catch (error) {
+        // The error to report is the original one.
+        await cleanup().catch(() => undefined);
+        throw error;
+    }
 }
 
 ${plumbing(options.typed)}`;
