@@ -201,6 +201,16 @@ describe.each(["javascript", "typescript"] as const)("the %s code of a plan", (l
         expect(writer.records.size).toBe(0);
     });
 
+    it("names the prefix of the records that are left when the rollback fails too", async () => {
+        const writer = createFakeDataverseWriter();
+        const api = fakeWebApi(createFakeDataverseClient(), writer, tables);
+        writer.failNext("product", "A plug-in refused the record.");
+        writer.failNext("contact", "The record is locked.", "delete");
+        await expect(load(generated(inquiries(), language).text, language, api.fetch)(api.environmentUrl, "token", "ABCDE")).rejects.toThrow(
+            /A plug-in refused the record[\s\S]*rollback failed too[\s\S]*TDG-ABCDE-/,
+        );
+    });
+
     it("stops before it creates anything when an existing record is missing", async () => {
         const writer = createFakeDataverseWriter();
         const api = fakeWebApi(createFakeDataverseClient(), writer, tables);
@@ -284,7 +294,7 @@ describe("the files", () => {
             try {
                 writeFileSync(
                     join(dir, "Check.csproj"),
-                    '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup></Project>',
+                    '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup></Project>',
                 );
                 // Plans with names that are also names of the helper types must compile too.
                 const files = { inquiries: "Test data", wonQuotes: "Row", messages: "Dataverse", links: "Task" } as const;

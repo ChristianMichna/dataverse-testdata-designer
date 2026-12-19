@@ -40,7 +40,7 @@ function stringLiteral(text: string): string {
 }
 
 /** A value as a literal: on one line when it fits, else one entry to a line. */
-function literal(value: Json, indent: string): string {
+function literal(value: Json, indent: string, lead = 0): string {
     if (typeof value === "string") return stringLiteral(value);
     if (value === null || typeof value !== "object") return String(value);
     const entries = Array.isArray(value)
@@ -49,16 +49,18 @@ function literal(value: Json, indent: string): string {
     const [open, close] = Array.isArray(value) ? ["[", "]"] : ["{", "}"];
     if (entries.length === 0) return `${open}${close}`;
     const oneLine = `${open} ${entries.join(", ")} ${close}`;
-    if (indent.length + oneLine.length <= WIDTH && !oneLine.includes("\n")) return Array.isArray(value) ? `${open}${entries.join(", ")}${close}` : oneLine;
+    if (lead + indent.length + oneLine.length <= WIDTH && !oneLine.includes("\n"))
+        return Array.isArray(value) ? `${open}${entries.join(", ")}${close}` : oneLine;
     return `${open}\n${entries.map((e) => `${indent}${INDENT}${e},\n`).join("")}${indent}${close}`;
 }
 
 const idOf = (variable: string, index: string) => `${variable}[${index}].id`;
 
-function stepCode(step: Step, indent: string): string {
-    return step.kind === "update"
-        ? `update(${JSON.stringify(step.entitySet)}, row.id, ${literal(step.values, indent)})`
-        : `post(${stringLiteral(step.path)}, ${literal(step.body, indent)})`;
+/** One request of a card's status steps; `before` is the text on the same line ahead of it, which the line's width has to leave room for. */
+function stepCode(step: Step, indent: string, before: string): string {
+    const call = step.kind === "update" ? `update(${JSON.stringify(step.entitySet)}, row.id, ` : `post(${stringLiteral(step.path)}, `;
+    const argument = step.kind === "update" ? step.values : step.body;
+    return `${call}${literal(argument, indent, indent.length + before.length + call.length)})`;
 }
 
 function cardCode(card: ExportCard): string {
@@ -66,8 +68,11 @@ function cardCode(card: ExportCard): string {
     const create = `const ${card.variable} = await create(${JSON.stringify(card.entitySet)}, [\n${rows}]);\n`;
     const [only, ...more] = card.steps;
     if (!only) return create;
-    if (more.length === 0) return `${create}await all(${card.variable}, (row) => ${stepCode(only, "")});\n`;
-    const body = card.steps.map((s) => `${INDENT}await ${stepCode(s, INDENT)};\n`).join("");
+    if (more.length === 0) {
+        const before = `await all(${card.variable}, (row) => `;
+        return `${create}${before}${stepCode(only, "", before)});\n`;
+    }
+    const body = card.steps.map((s) => `${INDENT}await ${stepCode(s, INDENT, "await ")};\n`).join("");
     return `${create}await all(${card.variable}, async (row) => {\n${body}});\n`;
 }
 
@@ -86,7 +91,7 @@ function linkCode({ relationship, from, to, mode }: ExportLink): string {
 function header(name: string, model: ExportModel, date: string): string {
     const usage = [
         "Usage (Node 18 or newer):",
-        "    const data = await createTestData(process.env.DATAVERSE_URL, token);",
+        '    const data = await createTestData("https://<org>.crm4.dynamics.com", token);',
         "    data.<card>[0].id     // the ids and values of the records, per card",
         "    await data.cleanup(); // e.g. in afterAll",
     ];
@@ -131,7 +136,8 @@ function dataverse(environmentUrl${ts(": string")}, token${ts(": string")}) {
     // Creates the records and returns each with its id.
     const create = (entitySet${ts(": string")}, bodies${ts(": Body[]")})${ts(": Promise<Row[]>")} =>
         all(bodies, async (body) => {
-            const entityId = (await send("POST", entitySet, body)).headers.get("OData-EntityId") ?? "";
+            const entityId = (await send("POST", entitySet, body)).headers.get("OData-EntityId");
+            if (!entityId) throw new Error(\`The answer to creating a record in \${entitySet} has no OData-EntityId header.\`);
             const id = entityId.slice(entityId.lastIndexOf("(") + 1, -1);
             created.push([entitySet, id]);
             return { ...body, id };
@@ -197,8 +203,10 @@ export async function createTestData(environmentUrl${ts(": string")}, token${ts(
 ${indented(body, INDENT.repeat(2))}
         return { runId, prefix, cleanup, ${names.join(", ")} };
     } catch (error) {
-        // The error to report is the original one.
-        await cleanup().catch(() => undefined);
+        // The error to report is the original one; if the rollback fails too, the message says which records to look for.
+        await cleanup().catch(() => {
+            throw new Error(\`\${String(error)}\\nThe rollback failed too: delete the records whose names start with \${prefix}\`);
+        });
         throw error;
     }
 }

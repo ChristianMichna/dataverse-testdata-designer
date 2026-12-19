@@ -1,12 +1,13 @@
 /** What the language files share: the shape of the generated text and the comment at the top of a file. */
 import { runPrefix } from "../plan";
+import { PARALLEL_REQUESTS } from "../run/batching";
 import type { ExportModel } from "./model";
 
 export const INDENT = "    ";
 /** The width at which a record is written on one line at most. */
 export const WIDTH = 120;
-/** Requests in flight at once, like the tool's own run: fast enough for test data and gentle on Dataverse's service protection limits. */
-export const PARALLEL = 4;
+/** Requests in flight at once: what the tool's own run uses. */
+export const PARALLEL = PARALLEL_REQUESTS;
 
 /** `code` with every line that holds something moved in by `by`. */
 export const indented = (code: string, by: string) =>

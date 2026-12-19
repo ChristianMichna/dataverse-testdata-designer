@@ -16,6 +16,7 @@ import { useUnsavedChanges } from "../useUnsavedChanges";
 import { DeriveDialog } from "./DeriveDialog";
 import { DraftInput } from "./DraftInput";
 import { MenuButton } from "./MenuButton";
+import type { MenuItem } from "./MenuList";
 import { Select } from "./Select";
 
 /**
@@ -71,7 +72,7 @@ export function PlanBar({
         onSelect: () => saveDiagram(kind),
     }));
     /** In the File menu the diagram entries and the code entries follow the others, each group after a line. */
-    const groupInFileMenu = (items: typeof diagramItems) => items.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
+    const groupInFileMenu = (items: MenuItem[]) => items.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
     const startImport = () => {

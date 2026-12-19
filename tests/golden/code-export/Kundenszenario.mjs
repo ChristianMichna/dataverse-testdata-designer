@@ -2,7 +2,7 @@
  * Test data for "Kundenszenario": 9 records, made with Dataverse Testdata Designer on 2026-12-16.
  *
  * Usage (Node 18 or newer):
- *     const data = await createTestData(process.env.DATAVERSE_URL, token);
+ *     const data = await createTestData("https://<org>.crm4.dynamics.com", token);
  *     data.<card>[0].id     // the ids and values of the records, per card
  *     await data.cleanup(); // e.g. in afterAll
  *
@@ -57,8 +57,10 @@ export async function createTestData(environmentUrl, token, runId = newRunId()) 
 
         return { runId, prefix, cleanup, contact, product, new_anfrage };
     } catch (error) {
-        // The error to report is the original one.
-        await cleanup().catch(() => undefined);
+        // The error to report is the original one; if the rollback fails too, the message says which records to look for.
+        await cleanup().catch(() => {
+            throw new Error(`${String(error)}\nThe rollback failed too: delete the records whose names start with ${prefix}`);
+        });
         throw error;
     }
 }
@@ -97,7 +99,8 @@ function dataverse(environmentUrl, token) {
     // Creates the records and returns each with its id.
     const create = (entitySet, bodies) =>
         all(bodies, async (body) => {
-            const entityId = (await send("POST", entitySet, body)).headers.get("OData-EntityId") ?? "";
+            const entityId = (await send("POST", entitySet, body)).headers.get("OData-EntityId");
+            if (!entityId) throw new Error(`The answer to creating a record in ${entitySet} has no OData-EntityId header.`);
             const id = entityId.slice(entityId.lastIndexOf("(") + 1, -1);
             created.push([entitySet, id]);
             return { ...body, id };

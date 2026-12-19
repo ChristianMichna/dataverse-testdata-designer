@@ -8,8 +8,14 @@
 // Every record's name starts with TDG-<RunID>-, new for every call, so parallel runs never meet. The values are fixed as of the export
 // (relative dates are resolved then) and the same every time. If a run is cut short, a bulk-delete job on that prefix removes what is left.
 
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 public static class KundenszenarioData
 {
@@ -69,15 +75,16 @@ public static class KundenszenarioData
 
             return new TestData(runId, prefix, new Dictionary<string, IReadOnlyList<Row>>
             {
-                    ["contact"] = contact,
-                    ["product"] = product,
-                    ["new_anfrage"] = new_anfrage,
+                ["contact"] = contact,
+                ["product"] = product,
+                ["new_anfrage"] = new_anfrage,
             }, dv.CleanupAsync);
         }
-        catch
+        catch (Exception error)
         {
-            // The error to report is the original one.
-            try { await dv.CleanupAsync(); } catch { }
+            // The error to report is the original one; if the rollback fails too, the message says which records to look for.
+            try { await dv.CleanupAsync(); }
+            catch { throw new InvalidOperationException($"{error.Message}\nThe rollback failed too: delete the records whose names start with {prefix}", error); }
             throw;
         }
     }

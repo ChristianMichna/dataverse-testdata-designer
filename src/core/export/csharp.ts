@@ -46,7 +46,7 @@ function numberLiteral(n: number): string {
     return String(n);
 }
 
-function literal(value: Json, indent: string, nested = true): string {
+function literal(value: Json, indent: string, nested = true, lead = 0): string {
     if (typeof value === "string") return stringLiteral(value);
     if (typeof value === "number") return numberLiteral(value);
     if (value === null || typeof value !== "object") return String(value);
@@ -58,14 +58,15 @@ function literal(value: Json, indent: string, nested = true): string {
     const open = nested ? `new ${DICTIONARY}` : "new()";
     if (entries.length === 0) return `${open}()`;
     const oneLine = `${open} { ${entries.join(", ")} }`;
-    if (indent.length + oneLine.length <= WIDTH && !oneLine.includes("\n")) return oneLine;
+    if (lead + indent.length + oneLine.length <= WIDTH && !oneLine.includes("\n")) return oneLine;
     return `${open}\n${indent}{\n${entries.map((e) => `${indent}${INDENT}${e},\n`).join("")}${indent}}`;
 }
 
-function stepCode(step: Step, indent: string): string {
-    return step.kind === "update"
-        ? `dv.UpdateAsync(${JSON.stringify(step.entitySet)}, row.Id, ${literal(step.values, indent, false)})`
-        : `dv.PostAsync(${stringLiteral(step.path)}, ${literal(step.body, indent, false)})`;
+/** One request of a card's status steps; `before` is the text on the same line ahead of it, which the line's width has to leave room for. */
+function stepCode(step: Step, indent: string, before: string): string {
+    const call = step.kind === "update" ? `dv.UpdateAsync(${JSON.stringify(step.entitySet)}, row.Id, ` : `dv.PostAsync(${stringLiteral(step.path)}, `;
+    const argument = step.kind === "update" ? step.values : step.body;
+    return `${call}${literal(argument, indent, false, indent.length + before.length + call.length)})`;
 }
 
 function cardCode(card: ExportCard): string {
@@ -73,8 +74,11 @@ function cardCode(card: ExportCard): string {
     const create = `var ${card.variable} = await dv.CreateAsync(${JSON.stringify(card.entitySet)}, [\n${rows}]);\n`;
     const [only, ...more] = card.steps;
     if (!only) return create;
-    if (more.length === 0) return `${create}await dv.AllAsync(${card.variable}, row => ${stepCode(only, "")});\n`;
-    const body = card.steps.map((s) => `${INDENT}await ${stepCode(s, INDENT)};\n`).join("");
+    if (more.length === 0) {
+        const before = `await dv.AllAsync(${card.variable}, row => `;
+        return `${create}${before}${stepCode(only, "", before)});\n`;
+    }
+    const body = card.steps.map((s) => `${INDENT}await ${stepCode(s, INDENT, "await ")};\n`).join("");
     return `${create}await dv.AllAsync(${card.variable}, async row =>\n{\n${body}});\n`;
 }
 
@@ -189,11 +193,17 @@ export function csharpCode(name: string, className: string, model: ExportModel, 
     ].join("\n");
     const names = [...model.existing.map((e) => e.variable), ...model.cards.map((c) => c.variable)];
     const template = runPrefix("RUNID").replace("RUNID", "{runId}");
-    const cards = names.map((n) => `        [${JSON.stringify(n)}] = ${n},\n`).join("");
+    const cards = names.map((n) => `[${JSON.stringify(n)}] = ${n},\n`).join("");
     return `${header(name, className, model, date)}
 
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 public static class ${className}
 {
@@ -208,13 +218,14 @@ public static class ${className}
 ${indented(body, INDENT.repeat(3))}
             return new TestData(runId, prefix, new Dictionary<string, IReadOnlyList<Row>>
             {
-${indented(cards, INDENT.repeat(3)).trimEnd()}
+${indented(cards, INDENT.repeat(4)).trimEnd()}
             }, dv.CleanupAsync);
         }
-        catch
+        catch (Exception error)
         {
-            // The error to report is the original one.
-            try { await dv.CleanupAsync(); } catch { }
+            // The error to report is the original one; if the rollback fails too, the message says which records to look for.
+            try { await dv.CleanupAsync(); }
+            catch { throw new InvalidOperationException($"{error.Message}\\nThe rollback failed too: delete the records whose names start with {prefix}", error); }
             throw;
         }
     }
