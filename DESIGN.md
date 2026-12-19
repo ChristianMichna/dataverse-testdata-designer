@@ -79,6 +79,9 @@ components:
 
 # Design System: Dataverse Testdata Designer
 
+The front matter lists the core palette for tools that read it (`colors` is Studio, `colors-graphit` is Studio Graphit, a key
+the format does not know). The table "Roles and values" under "Colors" is the source of truth for every role.
+
 ## Overview
 
 > Status 2026-12-19 (remove this note with the layout pull request): this document describes the target. The themes and
@@ -109,6 +112,12 @@ The themes are "Studio" (light, `studio.css`) and "Studio Graphit" (dark, `studi
 mockups). Components only use role variables (`--bg`, `--surface`, `--accent` …); the roles and their values are in the table
 under "Colors", the list every theme must define is `src/ui/theme/roles.ts`.
 
+The theme ids are `studio` and `studio-graphit` (today `werkbank` and `werkbank-abend`). The theme pull request renames them
+in `src/ui/theme/themes.ts` (including the `resolveTheme` result), the imports in `src/main.tsx`, the tests that name a theme
+(`tests/theme/`, `tests/ui/settings.test.tsx`, `tests/ui/explorer.test.tsx`, `tests/integration/appearance.test.ts`),
+`.claude/agents/design-critic.md` and the leftover "moss" comment in `src/ui/app.css`. The saved preference is the appearance
+(auto, light, dark), not a theme id, so no stored setting needs migrating.
+
 ## Colors
 
 ### Primary
@@ -129,7 +138,8 @@ areas (inputs, the explorer's active row, the segmented tab control), `line` bor
 `lane` the recessed band behind lists, `scrim` the dim behind dialogs. `grid` colours the dots of the canvas: 1.3:1 against
 `bg` in Studio (as approved) and 2:1 in Graphit, where 1.3:1 made the dots vanish. Graphit's neutrals carry no colour cast:
 only the indigo adds colour. Its `line` is lifted to about 1.8:1 against `bg`, because the first draft's panels and cards did
-not stand out from the canvas.
+not stand out from the canvas. Studio's `line` is only 1.09:1 against `bg` on purpose: there panels and cards part from the
+canvas by their shadow and their white fill, so do not "fix" it with a darker border.
 
 ### Named Rules
 
@@ -140,7 +150,7 @@ always has an icon and, for screen readers, the word "Warning:" or "Problem:".
 
 ### Table tags
 
-Every card and explorer row shows a small rounded square with the first letter of its table, tinted from six fixed pairs
+Every card and explorer row shows a small square tag (22px, 8px radius) with the first letter of its table, tinted from six fixed pairs
 (`tag-1` to `tag-6`, text in `tag-1-ink` to `tag-6-ink`). The pair comes from a stable hash of the logical name, so a table
 keeps its colour in every plan. The colour carries no meaning (it is no status and no category); it only helps the eye tell
 cards apart.
@@ -177,23 +187,33 @@ cards apart.
 | `grid`                                 | `#d4d7e8`                                                       | `#46464c`                                                           |
 | `radius`, `radius-card`, `radius-pill` | `10px`, `16px`, `999px`                                         | same                                                                |
 | `shadow-card`                          | `0 1px 2px rgb(28 30 51 / 6%), 0 8px 24px rgb(60 64 120 / 10%)` | `0 1px 0 rgb(255 255 255 / 7%) inset, 0 10px 30px rgb(0 0 0 / 50%)` |
-| `shadow-selected`                      | `0 0 0 5px rgb(91 75 255 / 12%), <shadow-card>`                 | `0 0 0 5px rgb(154 140 255 / 22%), <shadow-card>`                   |
+| `shadow-selected`                      | `0 0 0 5px rgb(111 99 255 / 14%), <shadow-card>`                | `0 0 0 5px rgb(154 140 255 / 22%), <shadow-card>`                   |
 | `scrim`                                | `rgb(28 30 51 / 40%)`                                           | `rgb(0 0 0 / 60%)`                                                  |
 
-The new roles are `accent-line`, the `warn`, `danger` and `tag` families and `radius-pill`; they join `THEME_ROLES`.
-`CONTRAST_PAIRS` (4.5:1) gains `warn-text` on `warn-tint`, `danger-text` on `danger-tint`, `ink` on `warn-tint`, and each
-`tag-n-ink` on `tag-n`. `GRAPHIC_PAIRS` (3:1) gains `accent-line` on `bg` and on `surface-2`, and `warn` and `danger` on
-`surface`; `accent` on `bg` is dropped (the accent is a fill now, lines use `accent-line`).
+The new roles are `accent-line`, the `warn`, `danger` and `tag` families and `radius-pill`; they join `THEME_ROLES`
+(`font-sans`, `font-head` and `font-mono` stay, see "Typography").
+
+The pairs the theme test checks, in full. `CONTRAST_PAIRS` (4.5:1): the fifteen that exist today (`ink` on `bg`, `surface`,
+`surface-2`; `muted` and `placeholder` on `bg`, `surface`, `surface-2`; `accent-ink` on `accent`; `ink` and `accent-text` on
+`accent-tint`; `accent-text` on `surface`; `ink` on `ok-tint`; `ok` on `surface`) plus `warn-text` on `warn-tint` and on
+`surface`, `danger-text` on `danger-tint` and on `surface`, `ink` on `warn-tint`, and each `tag-n-ink` on `tag-n`.
+`GRAPHIC_PAIRS` (3:1): the five that exist today (`ink` and `muted` on `bg`, `accent` on `bg` and on `surface-2`, `ok` on
+`surface-2`; the accent is still drawn as an icon and a progress bar on those grounds) plus `accent-line` on `bg` and on
+`surface-2`, and `warn` and `danger` on `surface`. `muted` on `accent-tint` is not a pair (4.46:1 in Studio): see "Don'ts".
 
 Fields are told apart by their fill (`surface-2` on `surface`), their label and a 2px `accent-line` focus ring, not by a
-border; the fill alone does not reach 3:1 and the doc accepts that explicitly: the label and the ring identify the control.
+border. The fill alone is far from 3:1 (1.07:1 in Studio, 1.11:1 in Graphit), so WCAG 1.4.11 is not met for the resting
+boundary of an input. This is a deliberate exception chosen with the look (the mockups were approved this way) and is stated
+in PRODUCT.md under "Accessibility & Inclusion": every field has a visible label, and the focus ring reaches 3:1.
 
 ## Typography
 
 ### Hierarchy
 
-Plus Jakarta Sans (weights 400, 500, 600, 700) for everything that is read: panel and card headings in 700, body and labels
-in 400 to 600. IBM Plex Mono for logical names, ids, FetchXML, the values in cards and fields, and run logs. One step of size
+Plus Jakarta Sans (weights 400, 600 and 700 are imported; 500 is not used) for everything that is read: panel and card
+headings in 700, labels and buttons in 600, body in 400. The role `font-head` stays and now names the same family as
+`font-sans`, so a theme could still give headings their own face; `font-sans` is the family for everything else.
+IBM Plex Mono (weights 400 and 500, as today) for logical names, ids, FetchXML, the values in cards and fields, and run logs. One step of size
 difference is enough; weight carries hierarchy. Both families are self-hosted (SIL Open Font License) through `@fontsource`
 packages imported in `src/main.tsx`, the mechanism the Plex fonts already use (the build inlines the files into the IIFE bundle's
 assets, so the CSP does not change), never loaded from a font service. The IBM Plex Sans and Plex Sans Condensed packages are
@@ -204,15 +224,19 @@ removed with the switch, `@fontsource/plus-jakarta-sans` is added, and `knip` ha
 Spacing uses a 4px base with 2px half steps in dense lists (4, 8, 12, 16, 20, 24px). The panels float 16px in from the
 window edge and keep a 16px gap to each other and to the header pills. The canvas dot grid (22px spacing, 1.2px dots) is the
 only background texture; it is a real measuring surface for placing nodes (this is deliberate; the impeccable advisory
-about grid backgrounds does not apply here). The canvas runs under the panels. That is new in the layout pull request: today the canvas has its own grid column, so
-fitting the view and panning a card into sight must from then on use the free rectangle between the panels, as
-`useRevealBesideDrawer` already does for the narrow-window drawer. Dense lists use 28 to 36px rows.
+about grid backgrounds does not apply here).
+
+The canvas runs under the panels. That is new in the layout pull request: today the canvas has its own grid column. From then
+on, fitting the view and panning a card into sight must use the free rectangle between the panels. The hook
+`useRevealBesideDrawer` knows only the right edge today (one number, `coveredRight`); the layout pull request generalises it
+to the free rectangle, bounded by the panels on the left, at the bottom and below the header. Dense lists use 28 to 36px rows.
 
 ## Elevation & Depth
 
 Panels, cards, menus and dialogs rest on soft two-layer shadows (a tight 1px one and a wide diffuse one); in Graphit the
 shadow is deeper and a 1px light line along the top edge replaces the lift a dark ground cannot show. The selected card has a
-2px `accent` border and a 5px soft ring in the accent at low opacity; nothing else uses a ring. The two overlays of a narrow
+2px `accent-line` border and a 5px soft ring in the same colour at low opacity (`shadow-selected`; the ring uses the value of
+`accent-line` in each theme); nothing else uses a ring. The two overlays of a narrow
 window, the inspector drawer and the explorer flyout, are panels with the same shadow. No glass, no gradients, no glow, no
 hard offset shadows.
 
@@ -222,10 +246,12 @@ The tool also lives in the PPTB VS Code extension, where the window can be 960 �
 width of the window (measured on the workspace with a ResizeObserver, never the screen), as a cascade (chosen 2026-12-17
 from the mockups, U01 "A then B"). Narrowness is a derived state: it is never saved, so the layout the user saved in a wide
 window (what is collapsed, how wide) comes back unchanged when the window widens, and a user who collapsed an area stays collapsed.
-The rules are pure functions in `src/app/responsive.ts`. With Soft Studio the cascade below is unchanged, only the look of its steps is new: the explorer floats as a panel down to 900px,
-the inspector down to 1100px, and below those widths they are rails that open as drawers and flyouts (panels with the
-panel shadow) over the canvas. The floating insets and gaps cost 64px of canvas width: at 1100px with the default widths
-(208 and 280) the free canvas is about 548px wide, against 612px before, which the 700px minimum of the tool has room for.
+The rules are pure functions in `src/app/responsive.ts`. With Soft Studio the cascade below is unchanged, only the look of
+its steps is new: the explorer floats as a panel down to 900px, the inspector down to 1100px, and below those widths they are
+rails (36px wide) that open as drawers and flyouts (panels with the panel shadow) over the canvas. The floating insets and
+gaps cost 64px of canvas width. The narrowest free canvas in each step is: 548px at a 1100px window (16 + 208 + 16 + canvas +
+16 + 280 + 16 = 1100; it was 612px before), 592px at 900px (explorer floating, inspector as a rail: 16 + 208 + 16 + canvas +
+16 + 36 + 16) and about 564px at 700px (two 36px rails). The layout pull request checks these three states in headless Chromium.
 
 | Window width   | Explorer       | Inspector      | Dock                     | Plan bar                |
 | -------------- | -------------- | -------------- | ------------------------ | ----------------------- |
@@ -290,7 +316,7 @@ pill label ("each ×2", "spread") at the middle.
 - **Dropdown:** the tool's own, never the native menu (it ignores the theme). Closed it looks like a field with a
   chevron, the list uses `surface`, the panel shadow, an accent tint on the active entry and a bar on the chosen one.
 - **Problems tab:** one row per problem (a button that selects its card), then the warnings: a static row with the alert icon and "Warning:" (today only "more than 1,000 records in total"); a warning never disables Start run and counts in the tab's number.
-- **Dock:** tabs only, counts as plain text, Problems count in `danger`, selected node name small on the right (at most 140px, it gives way to the tabs). The tabs follow the ARIA tab pattern with automatic activation: the selected tab is the only tab stop, Left/Right (wrapping), Home and End select and focus a tab. Tabs that do not fit move into a "⋯ n" menu (see "Narrow windows").
+- **Dock:** tabs only, counts as plain text, Problems count in `danger-text`, selected node name small on the right (at most 140px, it gives way to the tabs). The tabs follow the ARIA tab pattern with automatic activation: the selected tab is the only tab stop, Left/Right (wrapping), Home and End select and focus a tab. Tabs that do not fit move into a "⋯ n" menu (see "Narrow windows").
 - **Menu button:** the tool's own, never a native menu (its list, `MenuList`, is also the canvas menu): a button with `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`, whose list (`role="menu"`, panel shadow, drawn inside the themed app) opens on Enter, Space, click or the down arrow with the focus on the first command; arrows, Home and End move, Escape closes it and gives the focus back to the button, Tab closes it. A row can be a note (summary text, skipped by the arrows).
 - **Columns tab:** one fixed-height row per column (windowed), in the order name, display name, value (only while a card is selected), type, required, rules. The rules are a small info icon with the full text as tooltip, so the value editor fits without scrolling sideways with explorer and inspector open at 1280px.
 - **Keyboard:** Ctrl+Shift+L tidies up (not while typing in a field, not behind a dialog), Shift+F10 or the context menu key opens the canvas menu. Ctrl+B, Ctrl+J and Ctrl+Alt+B toggle the explorer, the bottom area and the inspector; F6 and Shift+F6 move the focus to the next or previous area (tables, canvas, inspector, bottom area); Enter on a focused card selects it and moves the focus to the inspector. In a narrow window Ctrl+B and Ctrl+Alt+B open and close the flyout and the drawer (nothing is saved), F6 and Enter open the area they go to and close it again when the focus moves on (also with Tab or Shift+Tab out of it, so it never hides what has the focus), and Escape closes it (in the flyout's search field the first Escape only clears the text). The table list and the dock tabs are one tab stop each, arrows move inside them. The markup order, which is the tab order, is tables, plan bar, canvas, inspector, bottom area; the grid places them (see `.workspace`).
@@ -298,19 +324,25 @@ pill label ("each ×2", "spread") at the middle.
 - **Plan bar:** a pill in the header row next to the brand: name, then the plan numbers (cards, links, records) which never get cut off and, when the run creates more than 1,000 records (`MANY_RECORDS_WARNING_THRESHOLD` in core), turn into a warning: `warn-text`, an alert icon, "Warning:" for screen readers and a tooltip, then Save, Import and Export (in a narrow plan bar the numbers are icons and Import and Export sit in the "File" menu, see "Narrow windows"). Unsaved changes are a small `warn` dot after the numbers (tooltip and screen reader text "Unsaved changes"), not a phrase. A dialog that would discard unsaved work offers Cancel, "Discard and …" and the primary "Save and …".
 - **Run tab:** phase with an icon (check in `ok` when finished without failures, alert in `danger` otherwise), a progress bar (`accent`, `ok` when done), the progress text as a polite live region, the created records by their names, and "Clean up this run", which opens the Cleanup tab.
 - **Cleanup tab:** intro, "Copy all", a scope line (all runs `TDG-%` or this run's prefix), a collapsible "How to run this in Dynamics 365" and one FetchXML per table.
-- **Buttons:** primary in `accent` (`accent-ink` text, 44px high in the header, 32px elsewhere, with a soft accent shadow), secondary as `panel` buttons with a `line` border, icon buttons 28px square.
+- **Buttons:** primary in `accent` (`accent-ink` text, 44px high in the header, 32px elsewhere), secondary as `panel` buttons with a `line` border, icon buttons 28px square.
 
 ## Logo
 
-"Verweis" (logo 06 of the 2026-12-19 round): an angular square, the child record, points by an arc to a round one, the
-parent. It says what the tool does, a lookup, and uses the two shapes of the system: angular data, round pills.
+"Verweis" (logo 06 of the 2026-12-19 round): a square, the child record, points by an arc to a circle, the parent. It says
+what the tool does, a lookup. Source drawings: `/mnt/project-files/design/redesign/logos/06-verweis-*.svg`; the pull request
+that adds the logo copies the files into the repo, and the geometry below is enough to redraw it.
 
-- **In the header** the mark sits on a 32px tile in `accent` with the square in white and the circle in a light amber
-  (`#ffe29a`). Standalone on `bg`: the square and the arc in `ink`, the circle in `accent` (Studio) and in white with
-  `accent-line` (Graphit).
-- **App icon** (`public/icons/tdg.svg`, shown by PPTB in its tool list): the same tile as a rounded square (16 of 64) in
-  `#5b4bff`, mark in white and amber, readable down to 24px. A favicon-size (16px) variant draws the arc and the arrowhead
-  with a thicker line.
+- **Geometry** (64 × 64 viewBox): the square `x=5 y=24 w=22 h=22`, the arc `M16 24 C16 5 49 5 49 22` (4px line), an arrowhead
+  `M43 15 l6 7 l6 -7` (4px line) and the circle at `cx=49 cy=39 r=10` (5px line, no fill).
+- **The mark is a fixed-colour image file, not a themed element.** Colour rules (`var(--…)` only, raw values only in theme
+  files) cover CSS; the logo is an SVG file, like any image, and keeps its own colours. The header shows the file `mark.svg`
+  (white square and arc, circle in light amber `#ffe29a`) on a 32px tile that is CSS: background `accent`, 8px radius. The
+  mark is the same in both themes; the tile follows the theme.
+- **App icon** (`public/icons/tdg.svg`, shown by PPTB in its tool list): a rounded square (16 of 64) in `#5b4bff` with the
+  same mark in white and amber, readable down to 24px. It is a fixed file too and looks the same whatever theme the tool is in.
+  A favicon-size (16px) variant draws the arc and the arrowhead with a thicker line.
+- A standalone version on a light or dark ground (square and arc in the ground's text colour, circle in the accent) exists
+  for documents and the README; the app itself does not show it.
 - **Clear space** around the mark is half the side of the square; the minimum size is 16px.
 - The wordmark is "Testdata Designer" in Plus Jakarta Sans 700, never set in the mark's colours.
 
@@ -319,6 +351,8 @@ parent. It says what the tool does, a lookup, and uses the two shapes of the sys
 - Placeholder text uses the `placeholder` role (AA on `bg`, `surface` and `surface-2`, checked by the theme test); the browser's own grey is switched off.
 - Do use role variables only; new colours go into every theme file and `THEME_ROLES`.
 - Do keep UI copy short and concrete in both languages ("Lauf starten" / "Start run", "Erneut laden" / "Reload").
-- Don't add hard offset shadows, gradients, glass or decorative illustrations, and keep the radii to the three steps (10, 16, pill).
+- Don't add hard offset shadows, gradients, glass or decorative illustrations, and keep the radii to the three steps (10, 16, pill). The only exceptions are the two small marks, the table tag and the
+  header's logo tile (both 8px), and the app icon file, whose corner is proportional (16 of 64).
+- Don't set `muted` text on `accent-tint` (4.46:1 in Studio, no pair covers it); use `ink` or `accent-text` there.
 - Don't use the accent for decoration; it marks action, selection and links. Warnings use `warn`, problems `danger`, always with an icon.
 - Don't crowd the header with status information, and don't put inputs back on the cards: they are the overview, the inspector edits.
