@@ -202,6 +202,15 @@ export function describeDataverseContract(name: string, createClient: () => Prom
                 expect(typeof employees.max).toBe("number");
                 expect(typeof column(account, "revenue", "money").precision).toBe("number");
             });
+
+            it("tells whole-number codes (time zones) and columns on no form apart, so edge cases leave them alone", async () => {
+                const contact = await loadTableDetail(await createClient(), "contact");
+                // A time zone code only accepts the codes of the zone list: its format is the only hint that -1500..1500 is not a range.
+                expect(column(contact, "address1_utcoffset", "integer").format).toBe("TimeZone");
+                expect(contact.columns.find((c) => c.logicalName === "lastname")).toMatchObject({ deprecated: false, onForms: true });
+                // Plumbing without a form: edge cases found it out the hard way (-1 and 2147483647 are no time zone).
+                expect(contact.columns.find((c) => c.logicalName === "utcconversiontimezonecode")?.onForms).toBe(false);
+            });
         });
 
         describe("solutions", () => {

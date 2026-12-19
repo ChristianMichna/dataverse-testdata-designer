@@ -38,6 +38,8 @@ const BASE_ATTRIBUTE_PROPERTIES = new Set([
     "IsCustomAttribute",
     "AttributeOf",
     "SourceType",
+    "DeprecatedVersion",
+    "IsValidForForm",
     "IsLogical",
     "MetadataId",
 ]);
