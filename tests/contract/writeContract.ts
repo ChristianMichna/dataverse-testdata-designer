@@ -70,19 +70,35 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
 
         it("tells which columns are calculated or rollup (SourceType) and recalculates a rollup column of a created record", async (context) => {
             const target = await createTarget();
-            const attributes = (await target.client.getJson("EntityDefinitions(LogicalName='account')/Attributes?$select=LogicalName,SourceType")) as {
-                value: Array<{ LogicalName: string; SourceType: number | null }>;
-            };
-            // Every column answers SourceType: a number, or null for an ordinary column.
-            for (const a of attributes.value) expect(a.SourceType === null || typeof a.SourceType === "number", a.LogicalName).toBe(true);
-            const rollup = attributes.value.find((a) => a.SourceType === 2);
-            if (!rollup) return context.skip("the account table has no rollup column in this environment (opendeals comes with the Sales app)");
-            const id = await create(target, "account", { name: "TDG-CONTR-Rollup" });
+            // Tables that usually have a rollup column, each with the smallest record that can be created. Which of them does depends on the
+            // installed apps: knowledgearticle (views, rating) is in every environment with Knowledge, account.opendeals comes with Sales.
+            const candidates: Array<{ table: string; set: string; record: Record<string, unknown> }> = [
+                { table: "account", set: "accounts", record: { name: "TDG-CONTR-Rollup" } },
+                { table: "knowledgearticle", set: "knowledgearticles", record: { title: "TDG-CONTR-Rollup", content: "<p>x</p>" } },
+            ];
+            let found: { table: string; set: string; record: Record<string, unknown>; column: string } | undefined;
+            for (const candidate of candidates) {
+                if (target.hasTable && !(await target.hasTable(candidate.table))) continue;
+                // A table the environment does not have answers 404 (the fake has only the demo tables, and no hasTable).
+                const attributes = (await target.client
+                    .getJson(`EntityDefinitions(LogicalName='${candidate.table}')/Attributes?$select=LogicalName,SourceType`)
+                    .catch(() => null)) as { value: Array<{ LogicalName: string; SourceType: number | null }> } | null;
+                if (!attributes) continue;
+                // Every column answers SourceType: a number, or null for an ordinary column.
+                for (const a of attributes.value)
+                    expect(a.SourceType === null || typeof a.SourceType === "number", `${candidate.table}.${a.LogicalName}`).toBe(true);
+                const rollup = attributes.value.find((a) => a.SourceType === 2);
+                if (rollup && !found) found = { ...candidate, column: rollup.LogicalName };
+            }
+            if (!found) return context.skip("none of account and knowledgearticle has a rollup column in this environment");
+            const id = await create(target, found.table, found.record);
             // The values are only read: null before the first calculation, a number after it.
-            const plain = (await target.client.getJson(readBackUrl("accounts", id, [rollup.LogicalName]))) as Record<string, unknown>;
-            expect(plain).toHaveProperty(rollup.LogicalName);
-            const recalculated = (await target.client.getJson(rollupUrl("accounts", id, rollup.LogicalName))) as Record<string, unknown>;
-            expect(recalculated).toHaveProperty(rollup.LogicalName);
+            const plain = (await target.client.getJson(readBackUrl(found.set, id, [found.column]))) as Record<string, unknown>;
+            expect(plain).toHaveProperty(found.column);
+            // The answer is the record with the recalculated column (and its `_date` and `_state` companions).
+            const recalculated = (await target.client.getJson(rollupUrl(found.set, id, found.column))) as Record<string, unknown>;
+            expect(recalculated).toMatchObject({ [`${found.table}id`]: id });
+            expect(recalculated).toHaveProperty(found.column);
         });
 
         it("creates a record and returns its id", async () => {
