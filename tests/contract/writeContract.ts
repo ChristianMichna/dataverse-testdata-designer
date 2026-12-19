@@ -4,7 +4,7 @@
  * bindings and status changes cannot drift from the real service.
  *
  * Live runs create a few records with the prefix TDG-CONTR- in standard tables (account, contact,
- * opportunity, task, salesorder, quote, incident, lead) and delete them again afterwards; close
+ * opportunity, task, salesorder, quote, incident, lead, knowledgearticle) and delete them again afterwards; close
  * activities go with the record they close. Tests for tables the environment lacks (no Sales or Customer Service
  * app installed) are skipped with a note and show as skipped, not as passed.
  */
@@ -24,6 +24,13 @@ export interface WriteTarget {
     countWhere(table: string, column: string, value: string): Promise<number>;
     /** Whether the environment has the table. Left out where every table is there (the fake). */
     hasTable?(table: string): Promise<boolean>;
+}
+
+/** A table that usually has a rollup column, with the smallest record that can be created in it. */
+interface RollupCandidate {
+    table: string;
+    set: string;
+    record: Record<string, unknown>;
 }
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,25 +79,29 @@ export function describeWriteContract(name: string, createTarget: () => Promise<
             const target = await createTarget();
             // Tables that usually have a rollup column, each with the smallest record that can be created. Which of them does depends on the
             // installed apps: knowledgearticle (views, rating) is in every environment with Knowledge, account.opendeals comes with Sales.
-            const candidates: Array<{ table: string; set: string; record: Record<string, unknown> }> = [
+            const candidates: RollupCandidate[] = [
                 { table: "account", set: "accounts", record: { name: "TDG-CONTR-Rollup" } },
                 { table: "knowledgearticle", set: "knowledgearticles", record: { title: "TDG-CONTR-Rollup", content: "<p>x</p>" } },
             ];
-            let found: { table: string; set: string; record: Record<string, unknown>; column: string } | undefined;
+            let found: (RollupCandidate & { column: string }) | undefined;
             for (const candidate of candidates) {
                 if (target.hasTable && !(await target.hasTable(candidate.table))) continue;
-                // A table the environment does not have answers 404 (the fake has only the demo tables, and no hasTable).
+                // Where there is no hasTable (the fake, which has only the demo tables) a missing table answers "Could not find an entity"; any other error is a real failure.
                 const attributes = (await target.client
                     .getJson(`EntityDefinitions(LogicalName='${candidate.table}')/Attributes?$select=LogicalName,SourceType`)
-                    .catch(() => null)) as { value: Array<{ LogicalName: string; SourceType: number | null }> } | null;
+                    .catch((error: unknown) => {
+                        if (!target.hasTable && error instanceof Error && error.message.includes("Could not find an entity")) return null;
+                        throw error;
+                    })) as { value: Array<{ LogicalName: string; SourceType: number | null }> } | null;
                 if (!attributes) continue;
                 // Every column answers SourceType: a number, or null for an ordinary column.
                 for (const a of attributes.value)
                     expect(a.SourceType === null || typeof a.SourceType === "number", `${candidate.table}.${a.LogicalName}`).toBe(true);
                 const rollup = attributes.value.find((a) => a.SourceType === 2);
+                // Keep scanning after the first hit: the shape is asserted for every candidate.
                 if (rollup && !found) found = { ...candidate, column: rollup.LogicalName };
             }
-            if (!found) return context.skip("none of account and knowledgearticle has a rollup column in this environment");
+            if (!found) return context.skip(`none of ${candidates.map((c) => c.table).join(" and ")} has a rollup column in this environment`);
             const id = await create(target, found.table, found.record);
             // The values are only read: null before the first calculation, a number after it.
             const plain = (await target.client.getJson(readBackUrl(found.set, id, [found.column]))) as Record<string, unknown>;
