@@ -3,7 +3,7 @@ import type { EnvironmentInfo } from "../../core/ports";
 import markUrl from "../brand/mark.svg";
 import { useMessages } from "../i18n/useMessages";
 
-/** The mark is a fixed-colour image on an accent tile (DESIGN.md, "Logo"); the tile follows the theme. */
+/** The mark is a fixed-colour image without a tile (DESIGN.md, "Logo"). */
 function Logo() {
     return (
         <span className="logo" aria-hidden="true">
