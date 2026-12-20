@@ -41,6 +41,8 @@ const nodeTypes = { table: TableCard };
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Air kept around the cards when the whole plan is fitted into the free rectangle, in pixels. */
 const FIT_AIR = 24;
+/** The canvas tools and the link legend sit on the bottom edge of the free area (a 30px strip and its 8px margin); a fitted plan stays above them. */
+const BOTTOM_STRIP = 38;
 const edgeTypes = { link: LinkEdge };
 
 /** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
@@ -101,7 +103,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
         const air = FIT_AIR;
         return {
             maxZoom: 1,
-            padding: { top: `${top + air}px`, right: `${right + air}px`, bottom: `${bottom + air}px`, left: `${left + air}px` },
+            padding: { top: `${top + air}px`, right: `${right + air}px`, bottom: `${bottom + air + BOTTOM_STRIP}px`, left: `${left + air}px` },
             duration: motionDuration(200),
         };
     }, []);

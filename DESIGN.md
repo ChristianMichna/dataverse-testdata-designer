@@ -229,7 +229,8 @@ a card into sight therefore use the free rectangle between the panels: `freeInse
 much each edge is covered, the canvas pads its fit by that plus 24px of air, and `useRevealInFreeArea` keeps the selected
 card inside it (selecting a card or opening a drawer pans just far enough; resizing or collapsing a panel does not pan).
 The numbers there must match the CSS (`--panel-gap`, `--header-band`, the grid of `.workspace`). The "Canvas tools" strip,
-the link legend and the empty-canvas hint stand in the free rectangle's corners. Dense lists use 28 to 36px rows.
+the link legend and the empty-canvas hint stand in the free rectangle's corners; "Fit view" and the automatic fit leave 38px more at the bottom of the free rectangle than at its other edges (on top of the air
+around the cards) so that no card ends up under the tools or the legend. Dense lists use 28 to 36px rows.
 
 The header band holds three pills: the brand on the left, the plan bar (with the AI banner under it) in the middle and the
 environment, Settings and Start run on the right. The plan bar fills what the other two leave (their widths are measured,
