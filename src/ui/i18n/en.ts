@@ -432,7 +432,7 @@ export const en = {
         "invalid-content": "The collection is damaged and was not loaded.",
         "save-failed": "The file could not be saved.",
         "open-failed": "The file could not be opened.",
-        "code-blocked": "The plan has problems that stop a run, so it cannot be saved as code yet. See Problems.",
+        "code-blocked": "The plan has problems that stop a run, so it cannot be copied as code yet. See Problems.",
         "copy-failed": "The clipboard did not take the text.",
         "code-failed": "The code could not be created.",
     } satisfies Record<PlanProblem["code"], string>,

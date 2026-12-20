@@ -1,4 +1,4 @@
-/** A plan as code in another language, for end-to-end tests and scripts: `exportCode` returns the file's name and text. */
+/** A plan as code in another language, for end-to-end tests and scripts: `exportCode` returns the text, to paste into a file of the test project. */
 import type { TableDetail } from "../metadata";
 import type { Scenario } from "../plan";
 import { csharpCode } from "./csharp";

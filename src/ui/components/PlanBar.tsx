@@ -75,7 +75,9 @@ export function PlanBar({
         void actions.exportText(file.fileName, file.text);
     };
     const copyCode = async (language: CodeLanguage) => {
-        if (await actions.exportCode(language, clipboard)) setCopiedFor(store.getState().scenario);
+        // The note belongs to the plan that was copied, even when the plan changes while the clipboard works.
+        const copied = store.getState().scenario;
+        if (await actions.exportCode(language, clipboard)) setCopiedFor(copied);
     };
     const codeItems = CODE_LANGUAGES.map((language) => ({
         id: `code-${language}`,

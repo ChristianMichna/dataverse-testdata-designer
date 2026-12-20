@@ -48,6 +48,17 @@ describe("plan store: code", () => {
     });
 });
 
+describe("plan store: code, after a refusal", () => {
+    it("forgets the refusal when the next copy works", async () => {
+        const { store } = setup();
+        await store.getState().addTable("contact");
+        await store.getState().exportCode("javascript", { copyText: () => Promise.reject(new Error("Document is not focused.")) });
+        expect(store.getState().problem?.code).toBe("copy-failed");
+        expect(await store.getState().exportCode("javascript", memoryClipboard().clipboard)).toBe(true);
+        expect(store.getState().problem).toBeNull();
+    });
+});
+
 describe("plan store", () => {
     it("adds tables, selects the new node and knows their metadata", async () => {
         const { store } = setup();

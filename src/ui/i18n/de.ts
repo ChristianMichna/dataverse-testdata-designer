@@ -410,7 +410,7 @@ export const de: Messages = {
         "invalid-content": "Die Sammlung ist beschädigt und wurde nicht geladen.",
         "save-failed": "Die Datei konnte nicht gespeichert werden.",
         "open-failed": "Die Datei konnte nicht geöffnet werden.",
-        "code-blocked": "Der Plan hat Probleme, die einen Lauf verhindern, und lässt sich deshalb noch nicht als Code speichern. Siehe Probleme.",
+        "code-blocked": "Der Plan hat Probleme, die einen Lauf verhindern, und lässt sich deshalb noch nicht als Code kopieren. Siehe Probleme.",
         "copy-failed": "Die Zwischenablage hat den Text nicht angenommen.",
         "code-failed": "Der Code konnte nicht erzeugt werden.",
     },

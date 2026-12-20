@@ -563,6 +563,8 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                     fail("copy-failed", errorText(error));
                     return false;
                 }
+                // A refusal from before is out of date now.
+                set({ problem: null });
                 return true;
             },
             async importCollection() {
