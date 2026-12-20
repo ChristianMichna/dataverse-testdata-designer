@@ -211,7 +211,14 @@ export const en = {
         importTitle: "Replace the plan?",
         importBody: "The plan on the canvas has unsaved changes. Importing a file replaces it.",
         importDiscard: "Discard and import",
-        code: { menu: "Code", javascript: "Save as JavaScript", typescript: "Save as TypeScript", csharp: "Save as C#" },
+        code: {
+            menu: "Code",
+            tooltip: "Copies the code to the clipboard, to paste into VS Code or Visual Studio",
+            javascript: "Copy JavaScript code",
+            typescript: "Copy TypeScript code",
+            csharp: "Copy C# code",
+            copied: "Code copied to the clipboard. Paste it into a file in VS Code or Visual Studio.",
+        },
         diagram: {
             menu: "Diagram",
             svg: "Save as picture (SVG)",
@@ -427,6 +434,7 @@ export const en = {
         "save-failed": "The file could not be saved.",
         "open-failed": "The file could not be opened.",
         "code-blocked": "The plan has problems that stop a run, so it cannot be saved as code yet. See Problems.",
+        "copy-failed": "The clipboard did not take the text.",
         "code-failed": "The code could not be created.",
     } satisfies Record<PlanProblem["code"], string>,
     run: {

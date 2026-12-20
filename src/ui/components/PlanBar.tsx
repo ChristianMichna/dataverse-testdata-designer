@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { DATA_LOCALES, DEFAULT_LOCALE, MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
 import { Icon } from "./Icon";
@@ -7,7 +7,8 @@ import type { LibraryStore } from "../../app/libraryStore";
 import type { TableDetails } from "../../app/tableDetails";
 import type { TableSummary } from "../../core/metadata";
 import type { PlanStore } from "../../app/planStore";
-import { CODE_LANGUAGES } from "../../core/export";
+import { CODE_LANGUAGES, type CodeLanguage } from "../../core/export";
+import type { Scenario } from "../../core/plan";
 import { diagramFile, type DiagramKind } from "../diagramExport";
 import { useMessages } from "../i18n/useMessages";
 import { planBarTier } from "../../app/responsive";
@@ -17,7 +18,11 @@ import { DeriveDialog } from "./DeriveDialog";
 import { DraftInput } from "./DraftInput";
 import { MenuButton } from "./MenuButton";
 import type { MenuItem } from "./MenuList";
+import type { Clipboard } from "../../core/ports";
 import { Select } from "./Select";
+
+/** How long the note stays that the code was copied. */
+const COPIED_NOTE_MS = 4000;
 
 /**
  * The row under the header: collection name, plan size, save, import, derive and export. It adapts to the room it has (its
@@ -31,6 +36,7 @@ export function PlanBar({
     details,
     catalog,
     displayName,
+    clipboard,
 }: {
     store: PlanStore;
     library: LibraryStore;
@@ -38,6 +44,7 @@ export function PlanBar({
     details: TableDetails;
     catalog: readonly TableSummary[];
     displayName: (table: string) => string;
+    clipboard: Clipboard;
 }) {
     const m = useMessages();
     const name = useStore(store, (s) => s.name);
@@ -56,15 +63,25 @@ export function PlanBar({
     const tier = planBarTier(useElementSize(bar)?.width ?? null);
     const sizeText = m.planBar.size(cards, links, records);
     const showDerive = useRef<(() => void) | null>(null);
+    // The note that the code is on the clipboard goes away by itself, and with the next change of the plan.
+    const [copiedFor, setCopiedFor] = useState<Scenario | null>(null);
+    useEffect(() => {
+        if (!copiedFor) return;
+        const timer = setTimeout(() => setCopiedFor(null), COPIED_NOTE_MS);
+        return () => clearTimeout(timer);
+    }, [copiedFor]);
     const saveDiagram = (kind: DiagramKind) => {
         const { name: planName, scenario: current, tables } = store.getState();
         const file = diagramFile(kind, { name: planName, scenario: current, tables }, displayName, m.planBar.diagram);
         void actions.exportText(file.fileName, file.text);
     };
+    const copyCode = async (language: CodeLanguage) => {
+        if (await actions.exportCode(language, clipboard)) setCopiedFor(store.getState().scenario);
+    };
     const codeItems = CODE_LANGUAGES.map((language) => ({
         id: `code-${language}`,
         label: m.planBar.code[language],
-        onSelect: () => void actions.exportCode(language),
+        onSelect: () => void copyCode(language),
     }));
     const diagramItems = (["svg", "mermaid", "text"] as const).map((kind) => ({
         id: `diagram-${kind}`,
@@ -151,6 +168,11 @@ export function PlanBar({
                     {m.library.problems[libraryProblem.code](libraryProblem.detail)}
                 </p>
             )}
+            {copiedFor === scenario && !problem && (
+                <p className="planbar-message" role="status">
+                    {m.planBar.code.copied}
+                </p>
+            )}
             {problem && (
                 <p className="planbar-message" role="alert">
                     {m.planProblems[problem.code]}
@@ -185,7 +207,8 @@ export function PlanBar({
                                 <Icon name="chevron" size={12} />
                             </span>
                         </MenuButton>
-                        <MenuButton label={m.planBar.code.menu} className="btn planbar-file" align="end" items={codeItems}>
+                        <MenuButton label={m.planBar.code.menu} title={m.planBar.code.tooltip} className="btn planbar-file" align="end" items={codeItems}>
+                            <Icon name="copy" size={14} />
                             {m.planBar.code.menu}
                             <span className="menu-chevron">
                                 <Icon name="chevron" size={12} />

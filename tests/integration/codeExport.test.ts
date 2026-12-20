@@ -153,7 +153,7 @@ function generated(scenario: Scenario, language: CodeLanguage, name = "Plan") {
 async function runOfCode(scenario: Scenario, language: "javascript" | "typescript", runId = createRunId(seed)) {
     const writer = createFakeDataverseWriter();
     const api = fakeWebApi(createFakeDataverseClient(), writer, tables);
-    const createTestData = load(generated(scenario, language).text, language, api.fetch);
+    const createTestData = load(generated(scenario, language), language, api.fetch);
     const data = await createTestData(api.environmentUrl, "token", runId);
     return { writer, api, data, createTestData };
 }
@@ -195,9 +195,7 @@ describe.each(["javascript", "typescript"] as const)("the %s code of a plan", (l
         const writer = createFakeDataverseWriter();
         const api = fakeWebApi(createFakeDataverseClient(), writer, tables);
         writer.failNext("product", "A plug-in refused the record.");
-        await expect(load(generated(inquiries(), language).text, language, api.fetch)(api.environmentUrl, "token")).rejects.toThrow(
-            /A plug-in refused the record/,
-        );
+        await expect(load(generated(inquiries(), language), language, api.fetch)(api.environmentUrl, "token")).rejects.toThrow(/A plug-in refused the record/);
         expect(writer.records.size).toBe(0);
     });
 
@@ -206,7 +204,7 @@ describe.each(["javascript", "typescript"] as const)("the %s code of a plan", (l
         const api = fakeWebApi(createFakeDataverseClient(), writer, tables);
         writer.failNext("product", "A plug-in refused the record.");
         writer.failNext("contact", "The record is locked.", "delete");
-        await expect(load(generated(inquiries(), language).text, language, api.fetch)(api.environmentUrl, "token", "ABCDE")).rejects.toThrow(
+        await expect(load(generated(inquiries(), language), language, api.fetch)(api.environmentUrl, "token", "ABCDE")).rejects.toThrow(
             /A plug-in refused the record[\s\S]*rollback failed too[\s\S]*TDG-ABCDE-/,
         );
     });
@@ -215,7 +213,7 @@ describe.each(["javascript", "typescript"] as const)("the %s code of a plan", (l
         const writer = createFakeDataverseWriter();
         const api = fakeWebApi(createFakeDataverseClient(), writer, tables);
         const missing = ok(setExistingFilter(wonQuotes(), "n1", column("pricelevel", "name"), "Gibt es nicht"));
-        await expect(load(generated(missing, language).text, language, api.fetch)(api.environmentUrl, "token")).rejects.toThrow(/Gibt es nicht/);
+        await expect(load(generated(missing, language), language, api.fetch)(api.environmentUrl, "token")).rejects.toThrow(/Gibt es nicht/);
         expect(writer.requests).toEqual([]);
     });
 
@@ -245,16 +243,11 @@ describe("the names of cards", () => {
     });
 });
 
-describe("the files", () => {
-    it("are named after the plan, with the extension of the language", () => {
-        const name = (language: CodeLanguage) => generated(inquiries(), language, "Kunden & Anfragen").fileName;
-        expect([name("javascript"), name("typescript"), name("csharp")]).toEqual(["kunden-anfragen.mjs", "kunden-anfragen.ts", "KundenAnfragenData.cs"]);
-    });
-
+describe("the code", () => {
     it("are valid modules for Node", () => {
         const dir = mkdtempSync(join(tmpdir(), "tdg-code-"));
         try {
-            writeFileSync(join(dir, "plan.mjs"), generated(messages(), "javascript").text);
+            writeFileSync(join(dir, "plan.mjs"), generated(messages(), "javascript"));
             execFileSync(process.execPath, ["--check", join(dir, "plan.mjs")]);
         } finally {
             rmSync(dir, { recursive: true, force: true });
@@ -272,7 +265,7 @@ describe("the files", () => {
             types: [],
         };
         const host = ts.createCompilerHost(options);
-        const text = generated(messages(), "typescript").text;
+        const text = generated(messages(), "typescript");
         const read = host.getSourceFile.bind(host);
         host.getSourceFile = (name, languageVersion) => (name === file ? ts.createSourceFile(name, text, languageVersion) : read(name, languageVersion));
         const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([file], options, host));
@@ -299,7 +292,7 @@ describe("the files", () => {
                 // Plans with names that are also names of the helper types must compile too.
                 const files = { inquiries: "Test data", wonQuotes: "Row", messages: "Dataverse", links: "Task" } as const;
                 for (const [plan, name] of Object.entries(files))
-                    writeFileSync(join(dir, `${plan}.cs`), generated(plans[plan as keyof typeof files](), "csharp", name).text);
+                    writeFileSync(join(dir, `${plan}.cs`), generated(plans[plan as keyof typeof files](), "csharp", name));
                 execFileSync("dotnet", ["build", "--nologo", "-v", "q"], { cwd: dir, stdio: "pipe" });
             } finally {
                 rmSync(dir, { recursive: true, force: true });
@@ -312,16 +305,16 @@ describe("the files", () => {
 describe("what a developer reads", () => {
     const golden = (name: string) => `../golden/code-export/${name}`;
     it("in JavaScript", async () => {
-        await expect(generated(inquiries(), "javascript", "Kundenszenario").text).toMatchFileSnapshot(golden("Kundenszenario.mjs"));
+        await expect(generated(inquiries(), "javascript", "Kundenszenario")).toMatchFileSnapshot(golden("Kundenszenario.mjs"));
     });
     it("in TypeScript", async () => {
-        await expect(generated(inquiries(), "typescript", "Kundenszenario").text).toMatchFileSnapshot(golden("Kundenszenario.ts.txt"));
+        await expect(generated(inquiries(), "typescript", "Kundenszenario")).toMatchFileSnapshot(golden("Kundenszenario.ts.txt"));
     });
     it("in C#", async () => {
-        await expect(generated(inquiries(), "csharp", "Kundenszenario").text).toMatchFileSnapshot(golden("Kundenszenario.cs"));
+        await expect(generated(inquiries(), "csharp", "Kundenszenario")).toMatchFileSnapshot(golden("Kundenszenario.cs"));
     });
     it("with an existing record, a message that needs the name, and special characters", async () => {
-        await expect(generated(wonQuotes(), "typescript", "Angebote").text).toMatchFileSnapshot(golden("Angebote.ts.txt"));
-        await expect(generated(messages(), "typescript", "Nachrichten").text).toMatchFileSnapshot(golden("Nachrichten.ts.txt"));
+        await expect(generated(wonQuotes(), "typescript", "Angebote")).toMatchFileSnapshot(golden("Angebote.ts.txt"));
+        await expect(generated(messages(), "typescript", "Nachrichten")).toMatchFileSnapshot(golden("Nachrichten.ts.txt"));
     });
 });

@@ -195,7 +195,14 @@ export const de: Messages = {
         importTitle: "Plan ersetzen?",
         importBody: "Der Plan auf der Fläche hat ungespeicherte Änderungen. Das Importieren einer Datei ersetzt ihn.",
         importDiscard: "Verwerfen und importieren",
-        code: { menu: "Code", javascript: "Als JavaScript speichern", typescript: "Als TypeScript speichern", csharp: "Als C# speichern" },
+        code: {
+            menu: "Code",
+            tooltip: "Kopiert den Code in die Zwischenablage, zum Einfügen in VS Code oder Visual Studio",
+            javascript: "JavaScript-Code kopieren",
+            typescript: "TypeScript-Code kopieren",
+            csharp: "C#-Code kopieren",
+            copied: "Code in die Zwischenablage kopiert. Füge ihn in VS Code oder Visual Studio in eine Datei ein.",
+        },
         diagram: {
             menu: "Diagramm",
             svg: "Als Bild speichern (SVG)",
@@ -406,6 +413,7 @@ export const de: Messages = {
         "save-failed": "Die Datei konnte nicht gespeichert werden.",
         "open-failed": "Die Datei konnte nicht geöffnet werden.",
         "code-blocked": "Der Plan hat Probleme, die einen Lauf verhindern, und lässt sich deshalb noch nicht als Code speichern. Siehe Probleme.",
+        "copy-failed": "Die Zwischenablage hat den Text nicht angenommen.",
         "code-failed": "Der Code konnte nicht erzeugt werden.",
     },
     run: {
