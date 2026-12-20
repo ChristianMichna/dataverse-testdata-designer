@@ -30,7 +30,7 @@ export interface CardSize {
 export type CardSizes = Readonly<Record<string, Partial<CardSize> | undefined>>;
 
 /** The width of a card (`.card` in app.css). */
-const CARD_WIDTH = 240;
+const CARD_WIDTH = 300;
 /** Space between two columns: wide enough for the vertical piece of a link and its label. */
 const COLUMN_GAP = 112;
 /** Space between two cards of a column. */

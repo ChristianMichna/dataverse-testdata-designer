@@ -823,11 +823,6 @@
         }
     }
 
-    .planbar-locale {
-        flex: none;
-        min-height: 28px;
-    }
-
     .planbar-scale {
         flex: none;
         display: flex;
@@ -985,7 +980,7 @@
     }
 
     .card {
-        width: 240px;
+        width: 300px;
         border: 1px solid var(--line);
         border-radius: var(--radius-card);
         background: var(--surface);
@@ -1013,18 +1008,26 @@
         min-width: 0;
     }
 
+    /* A name is never cut: up to 40 characters wrap onto a second line instead. */
     .card-name {
-        overflow: hidden;
         font-family: var(--font-head);
         font-size: 14px;
         font-weight: 600;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+        overflow-wrap: anywhere;
+    }
+
+    /* The logical name and the count badge share the line under the name and wrap together on a narrow card. */
+    .card-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 8px;
     }
 
     .card-logical {
         font-family: var(--font-mono);
         color: var(--muted);
+        overflow-wrap: anywhere;
     }
 
     /* "×3 per Customer": reads as a multiplier, not as a column. */
@@ -1032,7 +1035,6 @@
         display: flex;
         align-items: center;
         gap: 4px;
-        max-width: 112px;
         padding: 1px 8px;
         border-radius: var(--radius-pill);
         background: var(--accent-tint);
@@ -1041,10 +1043,7 @@
         font-weight: 600;
 
         & .card-count-unit {
-            overflow: hidden;
             font-weight: 400;
-            text-overflow: ellipsis;
-            white-space: nowrap;
         }
     }
 
@@ -1215,23 +1214,22 @@
         text-align: right;
     }
 
+    /* Column names and values wrap instead of being cut, so a row grows rather than hiding its text. */
     .card-field,
     .card-lookup {
         position: relative;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 8px;
         min-height: 22px;
-        padding: 0 10px;
+        padding: 2px 10px;
     }
 
     .field-name {
-        flex: 0 1 84px;
+        flex: 0 1 112px;
         min-width: 0;
-        overflow: hidden;
         color: var(--muted);
-        white-space: nowrap;
-        text-overflow: ellipsis;
+        overflow-wrap: anywhere;
     }
 
     /* A lookup name is followed by the mark of a required lookup, which stays visible when a long name is cut. */
@@ -1245,6 +1243,12 @@
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
+
+        /* On a card the name wraps; only the inspector keeps one line. */
+        .field-name > & {
+            overflow: visible;
+            overflow-wrap: anywhere;
+        }
     }
 
     .required-mark {
@@ -1256,10 +1260,8 @@
     .card-value {
         flex: 1;
         min-width: 0;
-        overflow: hidden;
         font-family: var(--font-mono);
-        white-space: nowrap;
-        text-overflow: ellipsis;
+        overflow-wrap: anywhere;
 
         /* "automatic" and "not bound" are not values the user chose. */
         &.muted {
@@ -1315,7 +1317,8 @@
         padding: 0;
         border: 0;
 
-        & legend {
+        & legend,
+        & .settings-legend {
             padding: 0;
             margin-bottom: 2px;
             color: var(--muted);
@@ -2697,6 +2700,55 @@
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--muted);
+    }
+
+    /* A switch: a checkbox drawn as a track with a thumb. The checked state is on `accent`, the thumb stays white. */
+    .switch-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+    }
+
+    .switch {
+        position: relative;
+        flex: none;
+        width: 36px;
+        height: 20px;
+        margin: 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-pill);
+        background: var(--surface-2);
+        appearance: none;
+        cursor: pointer;
+
+        &::before {
+            content: "";
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--muted);
+            transition: transform 0.12s;
+        }
+
+        &:checked {
+            border-color: var(--accent);
+            background: var(--accent);
+        }
+
+        &:checked::before {
+            background: var(--accent-ink);
+            transform: translateX(16px);
+        }
+    }
+
+    .settings-note {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
     }
 
     .settings-group {

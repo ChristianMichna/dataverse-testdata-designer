@@ -1,7 +1,7 @@
 /** The appearance of the tool: like the host unless the user chose light or dark. */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { chooseAppearance, themeFor } from "../../src/ui/theme/themes";
+import { chooseAppearance, isDark, themeFor } from "../../src/ui/theme/themes";
 
 describe("chooseAppearance", () => {
     it("follows the host without a saved choice", () => {
@@ -32,5 +32,14 @@ describe("themeFor", () => {
         expect(themeFor("auto", "light")).toBe("studio");
         expect(themeFor("light", "dark")).toBe("studio");
         expect(themeFor("dark", "light")).toBe("studio-graphit");
+    });
+});
+
+describe("isDark", () => {
+    it("is what the switch shows: the host's mode for auto, the choice otherwise", () => {
+        expect(isDark("auto", "dark")).toBe(true);
+        expect(isDark("auto", "light")).toBe(false);
+        expect(isDark("light", "dark")).toBe(false);
+        expect(isDark("dark", "light")).toBe(true);
     });
 });
