@@ -14,7 +14,7 @@ import { createCleanupStore } from "../app/cleanupStore";
 import { createDeriveStore } from "../app/deriveStore";
 import { createRunStore } from "../app/runStore";
 import { createTableDetails } from "../app/tableDetails";
-import { validateScenario } from "../core/plan";
+import { DEFAULT_LOCALE, validateScenario } from "../core/plan";
 import type { Clipboard, DataverseClient, DataverseWriter, FileStore, InvocationHost, Preferences } from "../core/ports";
 import { AgentBanner } from "./components/AgentBanner";
 import { Canvas } from "./canvas/Canvas";
@@ -35,7 +35,7 @@ import { useOverlays } from "./useOverlays";
 import { useElementSize } from "./useElementSize";
 import { useHeaderReserve } from "./useHeaderReserve";
 import { TopBar } from "./components/TopBar";
-import { themeFor, type Appearance } from "./theme/themes";
+import { isDark, themeFor, type Appearance } from "./theme/themes";
 
 export interface AppProps {
     client: DataverseClient;
@@ -265,6 +265,7 @@ export function App({
     }, [agent]);
 
     const scenario = useStore(plan, (s) => s.scenario);
+    const scenarioLocale = scenario.locale ?? DEFAULT_LOCALE;
     const tables = useStore(plan, (s) => s.tables);
     const failedTables = useStore(plan, (s) => s.failedTables);
     const issues = useMemo(() => validateScenario(scenario, tables, failedTables), [scenario, tables, failedTables]);
@@ -299,8 +300,11 @@ export function App({
                             setLocale(next);
                             remember("language", next);
                         }}
-                        appearance={appearance}
-                        onAppearance={(next) => {
+                        dark={isDark(appearance, hostMode)}
+                        dataLocale={scenarioLocale}
+                        onDataLocale={(code) => plan.getState().setLocale(code)}
+                        onDark={(dark) => {
+                            const next = dark ? "dark" : "light";
                             setAppearance(next);
                             remember("appearance", next);
                         }}

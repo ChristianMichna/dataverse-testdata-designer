@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
-import { DATA_LOCALES, DEFAULT_LOCALE, MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
+import { MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
 import { Icon } from "./Icon";
 import type { DeriveStore } from "../../app/deriveStore";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -19,7 +19,6 @@ import { DraftInput } from "./DraftInput";
 import { MenuButton } from "./MenuButton";
 import type { MenuItem } from "./MenuList";
 import type { Clipboard } from "../../core/ports";
-import { Select } from "./Select";
 
 /** How long the note stays that the code was copied. */
 const COPIED_NOTE_MS = 4000;
@@ -104,13 +103,6 @@ export function PlanBar({
     return (
         <div ref={bar} className="planbar" data-tier={tier}>
             <DraftInput className="planbar-name" aria-label={m.planBar.nameLabel} value={name} onCommit={(text) => actions.rename(text)} />
-            <Select
-                className="planbar-locale"
-                label={m.planBar.dataLocaleLabel}
-                value={scenario.locale ?? DEFAULT_LOCALE}
-                options={DATA_LOCALES.map((locale) => ({ value: locale, label: m.planBar.dataLocales[locale] }))}
-                onChange={(locale) => actions.setLocale(locale)}
-            />
             <label className="planbar-scale" title={m.planBar.scaleLabel}>
                 <span aria-hidden="true">×</span>
                 <DraftInput

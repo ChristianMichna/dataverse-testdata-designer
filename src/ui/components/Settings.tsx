@@ -2,20 +2,23 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CATALOGS, type Locale } from "../i18n";
 import { useMessages } from "../i18n/useMessages";
-import type { Appearance } from "../theme/themes";
+import { DATA_LOCALES } from "../../core/plan";
 import { Icon } from "./Icon";
+import { Select } from "./Select";
 
 interface SettingsProps {
     locale: Locale;
     onLocale: (locale: Locale) => void;
-    appearance: Appearance;
-    onAppearance: (appearance: Appearance) => void;
+    /** Whether the dark theme is showing, whatever made it so (the host's mode until the user switches). */
+    dark: boolean;
+    onDark: (dark: boolean) => void;
+    /** The language of the generated values: a setting of the open collection, so it lives with the plan, not in the saved preferences. */
+    dataLocale: string;
+    onDataLocale: (locale: string) => void;
 }
 
-const APPEARANCES: readonly Appearance[] = ["auto", "light", "dark"];
-
-/** The settings: language and light/dark. A choice applies at once; the owner of the state saves it. */
-export function Settings({ locale, onLocale, appearance, onAppearance }: SettingsProps) {
+/** The settings: language and a light/dark switch. A choice applies at once; the owner of the state saves it. */
+export function Settings({ locale, onLocale, dark, onDark, dataLocale, onDataLocale }: SettingsProps) {
     const m = useMessages().settings;
     const dialog = useRef<HTMLDialogElement>(null);
     // The content exists only while the dialog is open, so the closed dialog adds no hidden text to the page.
@@ -45,15 +48,22 @@ export function Settings({ locale, onLocale, appearance, onAppearance }: Setting
                                 </label>
                             ))}
                         </fieldset>
-                        <fieldset className="settings-group">
-                            <legend>{m.appearance}</legend>
-                            {APPEARANCES.map((choice) => (
-                                <label key={choice}>
-                                    <input type="radio" name="appearance" checked={appearance === choice} onChange={() => onAppearance(choice)} />
-                                    {m[choice]}
-                                </label>
-                            ))}
-                        </fieldset>
+                        <div className="settings-group">
+                            <span className="settings-legend">{m.dataLanguage}</span>
+                            <Select
+                                label={m.dataLanguage}
+                                value={dataLocale}
+                                options={DATA_LOCALES.map((code) => ({ value: code, label: m.dataLocales[code] }))}
+                                onChange={onDataLocale}
+                            />
+                            <p className="settings-note">{m.dataLanguageNote}</p>
+                        </div>
+                        <div className="settings-group">
+                            <label className="switch-row">
+                                <input type="checkbox" role="switch" className="switch" checked={dark} onChange={(event) => onDark(event.target.checked)} />
+                                {m.darkMode}
+                            </label>
+                        </div>
                         <div className="confirm-actions">
                             <button type="button" className="btn primary" onClick={() => dialog.current?.close()}>
                                 {m.close}

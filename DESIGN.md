@@ -112,7 +112,9 @@ The theme ids are `studio` and `studio-graphit` (today `werkbank` and `werkbank-
 in `src/ui/theme/themes.ts` (including the `resolveTheme` result), the imports in `src/main.tsx`, the tests that name a theme
 (`tests/theme/`, `tests/ui/settings.test.tsx`, `tests/ui/explorer.test.tsx`, `tests/integration/appearance.test.ts`),
 `.claude/agents/design-critic.md` and the leftover "moss" comment in `src/ui/app.css`. The saved preference is the appearance
-(auto, light, dark), not a theme id, so no stored setting needs migrating.
+(auto, light, dark), not a theme id, so no stored setting needs migrating. Settings offers it as a "Dark mode"
+switch: until the user flips it, the switch shows the host's mode (auto); after that the saved choice is light or dark.
+The language of the generated values (a property of the collection) also lives in Settings, not in the plan bar.
 
 ## Colors
 
@@ -296,10 +298,10 @@ pill label ("each ×2", "spread") at the middle.
 
 ## Components
 
-- **Node card (overview, no inputs):** heading (display name or canvas label), mono logical name, the count as a
-  multiplier pill in `accent-tint` ("×3 per Account", or "×1 per Account × Team"; the tooltip says "Creates records for each Account") and the remove button. Below, under the label "Lookups and fields of each
+- **Node card (overview, no inputs):** 300px wide. Heading (display name or canvas label), then one line with the mono logical name and the count as a
+  multiplier pill in `accent-tint` ("×3 per Account", or "×1 per Account × Team"; the tooltip says "Creates records for each Account"), and the remove button. Names are never cut: a heading of up to 40 characters wraps onto a second line, and the logical name and the pill wrap below each other when they do not fit side by side. Below, under the label "Lookups and fields of each
   record", one row per lookup and per column the user chose: name and value in mono, or "automatic" / "not bound" in
-  muted italic. A bound lookup row reads "→ card" and a chip, "each" (solid) or "spread" (dashed outline), with a tooltip saying what it means (long names are cut and show in full as a tooltip), with its port on the left edge; an unbound row is an open socket with
+  muted italic. A bound lookup row reads "→ card" and a chip, "each" (solid) or "spread" (dashed outline), with a tooltip saying what it means (a long name or value wraps, so a row grows instead of hiding text), with its port on the left edge; an unbound row is an open socket with
   a hollow port. A required lookup carries a `*` after its name (the word "required" is the tooltip and the screen reader text), so it is not told by colour alone. Ports look small but catch the pointer from a frame of 7 to 9px around them, and a link let go within 32px of a port still binds. A recessed footer shows the status the records end in, when one was chosen. While a connection is
   dragged, rows and cards that take it show the accent tint with a dashed accent outline and become one big drop
   target; the others step back to 0.75 opacity (never lower: text stays AA). The selected card keeps the `accent-line`
