@@ -117,7 +117,7 @@ function onCanvasOrPage(target: EventTarget | null): boolean {
 }
 
 /**
- * Delete and Backspace remove the selected cards. Only when the focus is on the canvas or nowhere in particular (the
+ * Delete and Backspace remove the selected cards, or the picked link. Only when the focus is on the canvas or nowhere in particular (the
  * page itself), so a key meant for a dock tab, a list row or an inspector button never removes a card. Not while typing
  * (fields, menus), in the areas that opt out of keys (`.nokey`, as React Flow's own delete key did) and not behind a
  * dialog, where the keys belong to the dialog.
@@ -127,8 +127,10 @@ export function useDeleteShortcut(store: PlanStore) {
         const onKeyDown = (e: KeyboardEvent) => {
             if ((e.key !== "Delete" && e.key !== "Backspace") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
             if (keysElsewhere(e.target) || (e.target instanceof HTMLElement && e.target.closest(".nokey")) || !onCanvasOrPage(e.target)) return;
-            const { selection } = store.getState();
-            if (selection.length > 0) store.getState().removeNodes(selection);
+            const { selection, link } = store.getState();
+            // A link and cards are never selected together.
+            if (link !== null) store.getState().removeLink();
+            else if (selection.length > 0) store.getState().removeNodes(selection);
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
