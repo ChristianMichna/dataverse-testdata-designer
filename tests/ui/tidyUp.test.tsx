@@ -36,6 +36,7 @@ async function setup() {
     /** Where the cards are, by their order of adding. */
     const positions = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         const collection = JSON.parse(saved.at(-1)?.content ?? "") as Collection;
         return (collection.scenarios[0]?.nodes ?? []).map((n) => n.position);
     };

@@ -179,6 +179,7 @@ export const de: Messages = {
             `${cards} ${plural(cards, "Karte", "Karten")} · ${links} ${plural(links, "Verweis", "Verweise")} · ${records} ${recordNoun(records)}`,
         import: "Importieren",
         export: "Exportieren",
+        exportCollection: "Als Sammlungsdatei speichern",
         file: "Datei",
         scaleLabel: "Faktor für die Anzahl der Datensätze",
         edgeCases: "Grenzfälle",
@@ -195,7 +196,6 @@ export const de: Messages = {
         importDiscard: "Verwerfen und importieren",
         code: { menu: "Code", javascript: "Als JavaScript speichern", typescript: "Als TypeScript speichern", csharp: "Als C# speichern" },
         diagram: {
-            menu: "Diagramm",
             svg: "Als Bild speichern (SVG)",
             mermaid: "Als Mermaid-Text speichern",
             text: "Als Beschreibung speichern (Text)",
