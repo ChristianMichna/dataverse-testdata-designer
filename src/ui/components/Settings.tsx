@@ -48,8 +48,10 @@ export function Settings({ locale, onLocale, dark, onDark, dataLocale, onDataLoc
                                 </label>
                             ))}
                         </fieldset>
-                        <div className="settings-group">
-                            <span className="settings-legend">{m.dataLanguage}</span>
+                        <div className="settings-group" role="group" aria-labelledby="settings-data-language">
+                            <span id="settings-data-language" className="settings-legend">
+                                {m.dataLanguage}
+                            </span>
                             <Select
                                 label={m.dataLanguage}
                                 value={dataLocale}

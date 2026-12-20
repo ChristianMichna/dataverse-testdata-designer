@@ -31,6 +31,7 @@ async function setup(openWith: string | null = null) {
     const add = async (name: string) => user.click(await screen.findByRole("button", { name: `${name} zur Fläche hinzufügen` }));
     const exported = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes ?? [];
     };
     return { user, writer, add, exported };

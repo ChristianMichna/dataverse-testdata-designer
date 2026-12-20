@@ -45,6 +45,7 @@ async function setup() {
     const planSize = () => document.querySelector(".planbar-size")?.textContent ?? "";
     const exportedEdges = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.edges.map((e) => [e.column, e.mode]);
     };
     return { user, add, card, addCard, planSize, exportedEdges };

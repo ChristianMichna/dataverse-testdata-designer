@@ -30,9 +30,9 @@ async function setup() {
     await user.clear(input);
     await user.type(input, "3{Enter}");
     await within(await editCard(user, "Firma")).findByRole("combobox", { name: "Status" });
-    /** Chooses an entry of the diagram menu, wherever the plan bar keeps it at this width. */
+    /** Chooses an entry of the export menu, wherever the plan bar keeps it at this width. */
     const choose = async (name: string) => {
-        const menu = screen.queryByRole("button", { name: "Diagramm" }) ?? screen.getByRole("button", { name: "Datei" });
+        const menu = screen.queryByRole("button", { name: "Exportieren" }) ?? screen.getByRole("button", { name: "Datei" });
         await user.click(menu);
         await user.click(await screen.findByRole("menuitem", { name }));
     };

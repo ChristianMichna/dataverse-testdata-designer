@@ -195,6 +195,7 @@ export const en = {
             `${cards} ${plural(cards, "card", "cards")} · ${links} ${plural(links, "link", "links")} · ${records} ${recordNoun(records)}`,
         import: "Import",
         export: "Export",
+        exportCollection: "Save as collection file",
         /** The menu that holds import and export in a narrow plan bar. */
         file: "File",
         scaleLabel: "Factor for the number of records",
@@ -212,7 +213,6 @@ export const en = {
         importDiscard: "Discard and import",
         code: { menu: "Code", javascript: "Save as JavaScript", typescript: "Save as TypeScript", csharp: "Save as C#" },
         diagram: {
-            menu: "Diagram",
             svg: "Save as picture (SVG)",
             mermaid: "Save as Mermaid text",
             text: "Save as description (text)",
