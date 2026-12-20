@@ -10,6 +10,8 @@ import { EXPLORER_WIDTH, INSPECTOR_WIDTH } from "./layoutStore";
 const INSPECTOR_DRAWER_BELOW = 1100;
 /** Below this window width the table explorer is a rail too, and opens as a flyout over the canvas. */
 const EXPLORER_FLYOUT_BELOW = 900;
+/** Below this window width the plan bar cannot sit in the header band between the brand and the right group: it gets a row of its own. */
+const HEADER_STACKED_BELOW = 1100;
 /** Below this width of the plan bar the numbers become icons and import and export move into the File menu. */
 const PLAN_BAR_COMPACT_BELOW = 1040;
 /** Below this width of the plan bar the Save button is an icon and the plan numbers live in the File menu only. */
@@ -33,6 +35,11 @@ export function areaModes(windowWidth: number | null): AreaModes {
         explorer: windowWidth < EXPLORER_FLYOUT_BELOW ? "flyout" : "docked",
         inspector: windowWidth < INSPECTOR_DRAWER_BELOW ? "drawer" : "docked",
     };
+}
+
+/** Whether the plan bar has a row of its own under the header pills (true in a window under 1100px wide). */
+export function headerStacked(windowWidth: number | null): boolean {
+    return windowWidth !== null && windowWidth < HEADER_STACKED_BELOW;
 }
 
 export function planBarTier(planBarWidth: number | null): PlanBarTier {

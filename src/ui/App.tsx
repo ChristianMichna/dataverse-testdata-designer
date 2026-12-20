@@ -5,7 +5,8 @@ import { createLibraryStore } from "../app/libraryStore";
 import { createExplorerStore } from "../app/explorerStore";
 import { createMetadataCache } from "../app/metadataCache";
 import { DOCK_HEIGHT, EXPLORER_WIDTH, INSPECTOR_WIDTH, createLayoutStore } from "../app/layoutStore";
-import { EXPLORER_DEFAULTS, INSPECTOR_DEFAULTS, areaModes, dockHeightFor, sideWidth } from "../app/responsive";
+import { DOCK_BAR_HEIGHT, DOCK_LEAVES, freeInsets } from "../app/floatingLayout";
+import { EXPLORER_DEFAULTS, INSPECTOR_DEFAULTS, areaModes, dockHeightFor, headerStacked, sideWidth } from "../app/responsive";
 import { followSelection } from "../app/followSelection";
 import { createPlanStore } from "../app/planStore";
 import { createRunLogStore } from "../app/runLogStore";
@@ -32,6 +33,7 @@ import { dialogOpen } from "./dialogOpen";
 import { cycleArea } from "./focusAreas";
 import { useOverlays } from "./useOverlays";
 import { useElementSize } from "./useElementSize";
+import { useHeaderReserve } from "./useHeaderReserve";
 import { TopBar } from "./components/TopBar";
 import { themeFor, type Appearance } from "./theme/themes";
 
@@ -101,6 +103,8 @@ export function App({
     const inspectorWidth = useStore(layout, (s) => s.inspectorWidth);
     const inspectorOpen = useStore(layout, (s) => s.inspectorOpen);
     const overlay = useStore(layout, (s) => s.overlay);
+    const appRoot = useRef<HTMLDivElement>(null);
+    useHeaderReserve(appRoot);
     const workspace = useRef<HTMLDivElement>(null);
     const workspaceSize = useElementSize(workspace);
     const [tab, setTab] = useState<DockTab>("columns");
@@ -165,6 +169,21 @@ export function App({
     /** The width of the grid column of each side area: a rail while it is collapsed or an overlay. */
     const explorerColumn = explorerOpen && !flyout ? explorerPx : RAIL_WIDTH;
     const inspectorColumn = inspectorOpen && !drawer ? inspectorPx : RAIL_WIDTH;
+    // The canvas runs under the panels; this is what they cover, so cards are fitted and kept in view in the free rectangle.
+    const stacked = headerStacked(windowWidth);
+    const dockRoom = workspaceSize ? workspaceSize.height - DOCK_LEAVES : Infinity;
+    const drawerCover = drawer && overlay === "inspector" ? inspectorPx : 0;
+    const insets = useMemo(
+        () =>
+            freeInsets({
+                stacked,
+                explorerColumn,
+                inspectorColumn,
+                dockHeight: dockOpen ? Math.max(DOCK_BAR_HEIGHT, Math.min(dockPx, dockRoom)) : DOCK_BAR_HEIGHT,
+                drawerCover,
+            }),
+        [stacked, explorerColumn, inspectorColumn, dockOpen, dockPx, dockRoom, drawerCover],
+    );
 
     const { showOverlay, toggleOverlay } = useOverlays(layout, overlay, flyout, drawer);
 
@@ -272,7 +291,7 @@ export function App({
 
     return (
         <MessagesProvider locale={locale}>
-            <div className="app" data-theme={themeFor(appearance, hostMode)}>
+            <div ref={appRoot} className="app" data-theme={themeFor(appearance, hostMode)}>
                 <TopBar environment={environment}>
                     <Settings
                         locale={locale}
@@ -308,6 +327,7 @@ export function App({
                 <div
                     ref={workspace}
                     className="workspace"
+                    data-header={stacked ? "stacked" : "inline"}
                     style={
                         {
                             "--explorer-width": `${explorerColumn}px`,
@@ -351,7 +371,8 @@ export function App({
                         // A click on a card opens the drawer, unless the user collapsed the inspector on purpose.
                         onCardOpen={() => drawer && inspectorOpen && showOverlay("inspector", false)}
                         onEmptyClick={() => layout.getState().closeOverlay()}
-                        coveredRight={drawer && overlay === "inspector" ? inspectorPx : 0}
+                        insets={insets}
+                        drawerOpen={drawerCover > 0}
                         onTidyReady={onTidyReady}
                         onOpenPalette={() => setPaletteOpen(true)}
                     />

@@ -1,7 +1,19 @@
-import { Background, BackgroundVariant, MarkerType, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type NodeChangeset } from "@xyflow/react";
+import {
+    Background,
+    BackgroundVariant,
+    MarkerType,
+    Panel,
+    ReactFlow,
+    ReactFlowProvider,
+    useReactFlow,
+    type Edge,
+    type FitViewOptions,
+    type NodeChangeset,
+} from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { useStore } from "zustand";
+import type { Insets } from "../../app/floatingLayout";
 import type { PlanStore } from "../../app/planStore";
 import { multipliersOf, type PlanEdge, type Position } from "../../core/plan";
 import { cardLabels } from "../cardLabels";
@@ -20,10 +32,15 @@ import { LinkEdge } from "./LinkEdge";
 import { orderedSelection } from "./orderedSelection";
 import { createStableNodes, sameCardState } from "./stableNodes";
 import { TableCard, type TableCardNode } from "./TableCard";
-import { useRevealBesideDrawer } from "./useRevealBesideDrawer";
+import { useRevealInFreeArea } from "./useRevealInFreeArea";
 import { useViewFollowsPlan } from "./useViewFollowsPlan";
 
 const nodeTypes = { table: TableCard };
+
+/** No panel covers the canvas (a test without the window around it). */
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** Air kept around the cards when the whole plan is fitted into the free rectangle, in pixels. */
+const FIT_AIR = 24;
 const edgeTypes = { link: LinkEdge };
 
 /** The lookup column a connection starts from; null for the card-level port, which takes the first free lookup that fits. */
@@ -36,15 +53,17 @@ interface CanvasProps {
     onCardOpen?: () => void;
     /** The empty canvas was clicked: a drawer or flyout over the canvas closes. */
     onEmptyClick?: () => void;
-    /** Pixels of the canvas's right edge that a drawer covers; the selected card is kept out of them. */
-    coveredRight?: number;
+    /** What the panels cover on each edge of the canvas; cards are fitted and kept in view in the free rectangle that is left. */
+    insets?: Insets;
+    /** True while a drawer is open over the canvas: opening it pans the selected card clear of it. */
+    drawerOpen?: boolean;
     /** Hands the window the way to tidy up with the view fitted afterwards (the command palette runs it); null when the canvas goes. */
     onTidyReady?: (tidy: (() => void) | null) => void;
     /** Opens the command palette (Ctrl+K); the button next to "Tidy up" makes it findable without the shortcut. */
     onOpenPalette?: () => void;
 }
 
-function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, onTidyReady, onOpenPalette }: CanvasProps) {
+function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS, drawerOpen = false, onTidyReady, onOpenPalette }: CanvasProps) {
     const messages = useMessages();
     const m = messages.canvas;
     const undoText = messages.undo;
@@ -71,9 +90,24 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
         },
         [store],
     );
+    // Fitting the plan fills the free rectangle between the panels, with a little air around the cards. The options are
+    // a stable function that reads the latest insets, so effects that fit do not run again when a panel is resized.
+    const latestInsets = useRef(insets);
     useEffect(() => {
-        if (fitRequests > 0) void fitView({ maxZoom: 1, duration: motionDuration(200) });
-    }, [fitRequests, fitView]);
+        latestInsets.current = insets;
+    }, [insets]);
+    const fitOptions = useCallback((): FitViewOptions => {
+        const { top, right, bottom, left } = latestInsets.current;
+        const air = FIT_AIR;
+        return {
+            maxZoom: 1,
+            padding: { top: `${top + air}px`, right: `${right + air}px`, bottom: `${bottom + air}px`, left: `${left + air}px` },
+            duration: motionDuration(200),
+        };
+    }, []);
+    useEffect(() => {
+        if (fitRequests > 0) void fitView(fitOptions());
+    }, [fitRequests, fitView, fitOptions]);
     const canTidy = scenario.nodes.length >= 2;
     const tidyAll = useCallback(() => {
         if (store.getState().scenario.nodes.length >= 2) tidy();
@@ -95,9 +129,9 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
     useCanvasMenuKey(openMenu);
     useUndoShortcuts(store);
     useDeleteShortcut(store);
-    useViewFollowsPlan(stage, scenario.nodes, revision);
+    useViewFollowsPlan(stage, scenario.nodes, revision, fitOptions, insets);
     const selectedId = useStore(store, (s) => s.selected);
-    useRevealBesideDrawer(stage, selectedId, coveredRight);
+    useRevealInFreeArea(stage, selectedId, insets, drawerOpen);
     const labels = useMemo(() => cardLabels(scenario, displayName), [scenario, displayName]);
 
     // The plan is the source of truth. React Flow only adds what it measures and the position of a card while
@@ -202,7 +236,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
     const menuItems: MenuItem[] = [
         ...(canTidy ? [{ id: "tidy", label: m.tidyUp, detail: m.shortcutTidyUp, onSelect: () => tidy() }] : []),
         ...(canTidy && selection.length > 1 ? [{ id: "tidy-selection", label: m.tidyUpSelection(selection.length), onSelect: () => tidy(selection) }] : []),
-        { id: "fit", label: m.fitView, separated: canTidy, onSelect: () => void fitView({ maxZoom: 1, duration: motionDuration(200) }) },
+        { id: "fit", label: m.fitView, separated: canTidy, onSelect: () => void fitView(fitOptions()) },
         { id: "select-all", label: m.selectAll, detail: m.shortcutSelectAll, onSelect: () => state.setSelection(scenario.nodes.map((n) => n.id)) },
     ];
     const moveDragged = (dragged: ReadonlyArray<{ id: string; position: Position }>) =>
@@ -276,7 +310,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
         >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
             {scenario.nodes.length === 0 && <p className="stage-empty">{m.empty}</p>}
-            <Panel position="bottom-left" className="stage-tools nokey">
+            <Panel position="bottom-left" className="stage-tools nokey" style={{ margin: `0 0 ${insets.bottom + 8}px ${insets.left + 8}px` }}>
                 <button
                     type="button"
                     className="icon-btn"
@@ -303,7 +337,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
                     aria-label={m.fitView}
                     title={m.fitViewTitle}
                     disabled={scenario.nodes.length === 0}
-                    onClick={() => void fitView({ maxZoom: 1, duration: motionDuration(200) })}
+                    onClick={() => void fitView(fitOptions())}
                 >
                     <Icon name="fit" size={16} />
                 </button>
@@ -318,7 +352,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
                     </button>
                 )}
             </Panel>
-            {(hasLookups || hasAssociations) && <LinkLegend lookups={hasLookups} associations={hasAssociations} />}
+            {(hasLookups || hasAssociations) && <LinkLegend lookups={hasLookups} associations={hasAssociations} insets={insets} />}
             <UndoNotice store={store} />
             {menu && <MenuList id={menuId} label={m.menuLabel} items={menuItems} anchor={menu.anchor} host={menu.host} onClose={closeMenu} />}
         </ReactFlow>
@@ -329,7 +363,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
  * What the two kinds of link mean: a sample line and a word each (never colour alone), the full sentence as tooltip and for
  * screen readers. One row, so it takes little of the canvas.
  */
-function LinkLegend({ lookups, associations }: { lookups: boolean; associations: boolean }) {
+function LinkLegend({ lookups, associations, insets }: { lookups: boolean; associations: boolean; insets: Insets }) {
     const m = useMessages().card;
     const item = (kind: "each" | "spread" | "association", word: string, text: string) => (
         <div title={text}>
@@ -343,7 +377,7 @@ function LinkLegend({ lookups, associations }: { lookups: boolean; associations:
         </div>
     );
     return (
-        <Panel position="bottom-right" className="link-legend nokey">
+        <Panel position="bottom-right" className="link-legend nokey" style={{ margin: `0 ${insets.right + 8}px ${insets.bottom + 8}px 0` }}>
             <p className="visually-hidden">{m.legendLabel}</p>
             <dl>
                 {lookups && item("each", m.legendEach, m.legendEachText)}
@@ -357,8 +391,15 @@ function LinkLegend({ lookups, associations }: { lookups: boolean; associations:
 /** The plan canvas: cards for tables, edges for lookups. */
 export function Canvas(props: CanvasProps) {
     const m = useMessages().canvas;
+    const { insets = NO_INSETS } = props;
+    const covered = {
+        "--inset-top": `${insets.top}px`,
+        "--inset-right": `${insets.right}px`,
+        "--inset-bottom": `${insets.bottom}px`,
+        "--inset-left": `${insets.left}px`,
+    } as CSSProperties;
     return (
-        <main className="stage" aria-label={m.label} data-area="canvas" tabIndex={-1}>
+        <main className="stage" style={covered} aria-label={m.label} data-area="canvas" tabIndex={-1}>
             <ReactFlowProvider>
                 <Flow {...props} />
             </ReactFlowProvider>

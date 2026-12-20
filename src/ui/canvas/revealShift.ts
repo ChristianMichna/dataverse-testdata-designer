@@ -24,18 +24,19 @@ function shiftAxis(low: number, high: number, size: number): number {
 
 /**
  * How far the view has to move (in screen pixels) so that all of `cards` are visible with some margin, given the
- * viewport (pan and zoom) and the size of the canvas. Zero on an axis when the cards are in view already.
+ * viewport (pan and zoom) and the free rectangle of the canvas: its size and, when panels cover the edges, where it
+ * starts (`left` and `top`, 0 by default). Zero on an axis when the cards are in view already.
  */
 export function revealShift(
     cards: readonly RevealCard[],
     viewport: { x: number; y: number; zoom: number },
-    area: { width: number; height: number },
+    area: { width: number; height: number; left?: number; top?: number },
 ): { dx: number; dy: number } {
     if (cards.length === 0) return { dx: 0, dy: 0 };
     const { x, y, zoom } = viewport;
     const boxes = cards.map((c) => {
-        const left = c.x * zoom + x;
-        const top = c.y * zoom + y;
+        const left = c.x * zoom + x - (area.left ?? 0);
+        const top = c.y * zoom + y - (area.top ?? 0);
         return { left, top, right: left + (c.width ?? UNMEASURED_CARD.width) * zoom, bottom: top + (c.height ?? UNMEASURED_CARD.height) * zoom };
     });
     const left = Math.min(...boxes.map((b) => b.left));
