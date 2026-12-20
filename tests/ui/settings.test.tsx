@@ -79,17 +79,20 @@ describe("settings", () => {
         expect(within(dialog).getByRole("radio", { name: "English" })).toHaveProperty("checked", false);
     });
 
-    it("follows the host's light or dark mode until the user chooses", async () => {
+    it("shows the host's mode on the dark mode switch until the user flips it, then keeps the choice", async () => {
         const { user, theme, saved, openSettings } = setup({ hostMode: "dark" });
         expect(theme()).toBe("studio-graphit");
 
         const dialog = await openSettings();
-        expect(within(dialog).getByRole("radio", { name: "Like PPTB" })).toHaveProperty("checked", true);
-        await user.click(within(dialog).getByRole("radio", { name: "Light" }));
+        const dark = within(dialog).getByRole("switch", { name: "Dark mode" });
+        expect(dark).toHaveProperty("checked", true);
+        expect(within(dialog).queryByRole("radio", { name: "Like PPTB" })).toBeNull();
+        await user.click(dark);
         expect(theme()).toBe("studio");
         expect(saved.get("appearance")).toBe("light");
-        await user.click(within(dialog).getByRole("radio", { name: "Dark" }));
+        await user.click(dark);
         expect(theme()).toBe("studio-graphit");
+        expect(saved.get("appearance")).toBe("dark");
     });
 
     it("starts with the appearance the user chose, whatever the host says", () => {

@@ -22,6 +22,11 @@ export function chooseAppearance(saved: unknown): Appearance {
     return saved === "light" || saved === "dark" ? saved : "auto";
 }
 
+/** Whether the theme shown for this choice is a dark one (what the light/dark switch displays). */
+export function isDark(appearance: Appearance, hostMode: "light" | "dark"): boolean {
+    return (appearance === "auto" ? hostMode : appearance) === "dark";
+}
+
 /** The theme to show for the user's choice; "auto" takes the host's mode. */
 export function themeFor(appearance: Appearance, hostMode: "light" | "dark"): string {
     return resolveTheme(appearance === "auto" ? hostMode : appearance);

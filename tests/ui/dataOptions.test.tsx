@@ -59,10 +59,18 @@ describe("relative dates in a date field", () => {
     });
 });
 
+/** The language of the generated values lives in the settings dialog, not in the plan bar. */
+async function openDataLanguage(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "Einstellungen" }));
+    return within(screen.getByRole("dialog", { name: "Einstellungen" })).getByRole("combobox", { name: "Sprache der erzeugten Werte" });
+}
+
 describe("language and factor of a plan", () => {
     it("starts with German and factor 1, and writes neither to the file", async () => {
-        const { exported } = await setup();
-        expect(screen.getByRole("combobox", { name: "Sprache der erzeugten Werte" }).textContent).toContain("Deutsch");
+        const { user, exported } = await setup();
+        expect(screen.queryByRole("combobox", { name: "Sprache der erzeugten Werte" })).toBeNull();
+        expect((await openDataLanguage(user)).textContent).toContain("Deutsch");
+        await user.keyboard("{Escape}");
         expect(screen.getByRole<HTMLInputElement>("spinbutton", { name: "Faktor für die Anzahl der Datensätze" }).value).toBe("1");
         expect(await exported()).not.toHaveProperty("locale");
         expect(await exported()).not.toHaveProperty("scale");
@@ -70,7 +78,8 @@ describe("language and factor of a plan", () => {
 
     it("saves the chosen language and counts the records with the factor", async () => {
         const { user, exported } = await setup();
-        await pick(user, screen.getByRole("combobox", { name: "Sprache der erzeugten Werte" }), "Français");
+        await pick(user, await openDataLanguage(user), "Français");
+        await user.click(within(screen.getByRole("dialog", { name: "Einstellungen" })).getByRole("button", { name: "Schließen" }));
         const factor = screen.getByRole("spinbutton", { name: "Faktor für die Anzahl der Datensätze" });
         await user.clear(factor);
         await user.type(factor, "7{Enter}");

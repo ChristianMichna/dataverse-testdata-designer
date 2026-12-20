@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useStore } from "zustand";
-import { DATA_LOCALES, DEFAULT_LOCALE, MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
+import { MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
 import { Icon } from "./Icon";
 import type { DeriveStore } from "../../app/deriveStore";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -17,7 +17,6 @@ import { DeriveDialog } from "./DeriveDialog";
 import { DraftInput } from "./DraftInput";
 import { MenuButton } from "./MenuButton";
 import type { MenuItem } from "./MenuList";
-import { Select } from "./Select";
 
 /**
  * The row under the header: collection name, plan size, save, import, derive and export. It adapts to the room it has (its
@@ -87,13 +86,6 @@ export function PlanBar({
     return (
         <div ref={bar} className="planbar" data-tier={tier}>
             <DraftInput className="planbar-name" aria-label={m.planBar.nameLabel} value={name} onCommit={(text) => actions.rename(text)} />
-            <Select
-                className="planbar-locale"
-                label={m.planBar.dataLocaleLabel}
-                value={scenario.locale ?? DEFAULT_LOCALE}
-                options={DATA_LOCALES.map((locale) => ({ value: locale, label: m.planBar.dataLocales[locale] }))}
-                onChange={(locale) => actions.setLocale(locale)}
-            />
             <label className="planbar-scale" title={m.planBar.scaleLabel}>
                 <span aria-hidden="true">×</span>
                 <DraftInput
