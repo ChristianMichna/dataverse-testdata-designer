@@ -153,6 +153,22 @@
         font-size: 15px;
     }
 
+    /* In a narrow window only the mark stays; the name is still there for screen readers. */
+    @media (width < 800px) {
+        .brand {
+            padding-right: 6px;
+        }
+
+        .brand-name {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    }
+
     .logo {
         display: grid;
         flex: none;
@@ -269,8 +285,19 @@
         min-width: 0;
     }
 
+    /* The AI banner then hangs under the plan bar over the canvas, so the row keeps its height and the free rectangle its size. */
+    .workspace[data-header="stacked"] .agent-banner {
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 0;
+        left: 0;
+        z-index: 5;
+    }
+
     .workspace[data-header="stacked"] .main-head {
-        position: static;
+        position: relative;
+        inset: auto;
+        z-index: 1;
         grid-column: 3;
         grid-row: 1;
     }
@@ -693,8 +720,8 @@
 
     .undo-notice {
         position: absolute;
-        bottom: 12px;
-        left: 50%;
+        bottom: calc(var(--inset-bottom, 0px) + 12px);
+        left: calc(var(--inset-left, 0px) + (100% - var(--inset-left, 0px) - var(--inset-right, 0px)) / 2);
         z-index: 5;
         display: flex;
         align-items: center;

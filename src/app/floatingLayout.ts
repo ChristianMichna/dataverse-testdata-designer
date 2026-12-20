@@ -13,7 +13,10 @@ const STACKED_ROW = 52;
 
 /** The height of the collapsed dock: its tab bar and the panel's border (`--dock-bar-height` in app.css). */
 export const DOCK_BAR_HEIGHT = 41;
-/** The dock never takes more than the workspace minus this much, so the canvas keeps room (the `min()` of the grid in app.css, plus the bottom gap). */
+/**
+ * The dock never takes more than the workspace's content height minus 200px (the `min()` of the grid in app.css). The
+ * workspace is measured with its 16px bottom padding, so that is 200 + the gap off the measured height.
+ */
 export const DOCK_LEAVES = 200 + PANEL_GAP;
 
 /** What the panels cover on each edge of the canvas, in pixels. */

@@ -24,7 +24,7 @@ export function TopBar({ environment, children }: TopBarProps) {
         <header className="topbar">
             <p className="brand">
                 <Logo />
-                Testdata Designer
+                <span className="brand-name">Testdata Designer</span>
             </p>
             <div className="topbar-end">
                 <p className="env">
