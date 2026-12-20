@@ -47,11 +47,11 @@ import {
     type TargetStatus,
 } from "../core/plan";
 import { exportCode, NotRunnableError, type CodeLanguage } from "../core/export";
-import type { FileStore } from "../core/ports";
+import type { Clipboard as SystemClipboard, FileStore } from "../core/ports";
 import type { TableDetails } from "./tableDetails";
 
 /** A file dialog or file access failed (not a cancel). */
-type FileProblem = "save-failed" | "open-failed" | "code-blocked" | "code-failed";
+type FileProblem = "save-failed" | "open-failed" | "code-blocked" | "code-failed" | "copy-failed";
 
 /** Why the last action did not change the plan; cleared by the next change. detail is technical. */
 export interface PlanProblem {
@@ -196,8 +196,8 @@ export interface PlanState {
     exportCollection(): Promise<void>;
     /** Saves a text the user asked for (a diagram, a description) through the file dialog. */
     exportText(suggestedName: string, text: string): Promise<void>;
-    /** Saves the plan as code in the language, with the values the preview shows now; a plan with problems is refused. */
-    exportCode(language: CodeLanguage): Promise<void>;
+    /** Puts the plan as code in the language on the clipboard, with the values the preview shows now; false (and a problem) when the plan has problems or the clipboard refuses. */
+    exportCode(language: CodeLanguage, clipboard: SystemClipboard): Promise<boolean>;
     /** Loads the metadata of every card again, for example after the language of the names changed. */
     refreshTables(): Promise<void>;
     /** Replaces the plan with another scenario and loads the metadata of its tables. `source` names the library entry it comes from. */
@@ -579,16 +579,24 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                     fail("save-failed", errorText(error));
                 }
             },
-            async exportCode(language) {
+            async exportCode(language, clipboard) {
                 const { name, scenario, tables, seed } = get();
-                let file: { fileName: string; text: string };
+                let code: string;
                 try {
-                    file = exportCode({ name, scenario, tables }, { language, seed, now: new Date() });
+                    code = exportCode({ name, scenario, tables }, { language, seed, now: new Date() });
                 } catch (error) {
                     fail(error instanceof NotRunnableError ? "code-blocked" : "code-failed", errorText(error));
-                    return;
+                    return false;
                 }
-                await get().exportText(file.fileName, file.text);
+                try {
+                    await clipboard.copyText(code);
+                } catch (error) {
+                    fail("copy-failed", errorText(error));
+                    return false;
+                }
+                // A refusal from before is out of date now.
+                set({ problem: null });
+                return true;
             },
             async importCollection() {
                 let text: string | null;

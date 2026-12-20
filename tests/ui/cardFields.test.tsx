@@ -34,6 +34,7 @@ async function setup() {
     const card = (name: string) => within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Karte ${name}` });
     const exported = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes[0];
     };
     const addField = async (name: string, field: string) =>

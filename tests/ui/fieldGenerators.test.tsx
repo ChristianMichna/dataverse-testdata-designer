@@ -33,6 +33,7 @@ async function setup(table: string) {
     await user.click(await screen.findByRole("button", { name: `${table} zur Fläche hinzufügen` }));
     const exported = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes[0]?.fields;
     };
     const valueOf = async (field: string, label: string) => {
@@ -114,6 +115,7 @@ describe("a multi-select column", () => {
         const box = within(await editCard(user, "Anfrage")).getByRole<HTMLInputElement>("textbox", { name: "Wert für Interessen" });
         await user.type(box, "Beratung; Schulung{Enter}");
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         const fields = (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes[0]?.fields;
         expect(fields).toEqual({ new_interessen: { kind: "fixed", value: "100000000,100000002" } });
         expect(within(screen.getByRole("main", { name: "Plan" })).getByText("Beratung; Schulung")).toBeTruthy();

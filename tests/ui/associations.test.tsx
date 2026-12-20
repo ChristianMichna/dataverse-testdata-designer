@@ -34,6 +34,7 @@ async function setup(openWith: string | null = null, writer = createFakeDatavers
         for (const table of ["Anfrage", "Produkt", "Kontakt"]) await user.click(await screen.findByRole("button", { name: `${table} zur Fläche hinzufügen` }));
     const exported = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.associations;
     };
     return { user, exported };

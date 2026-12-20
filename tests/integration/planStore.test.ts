@@ -8,6 +8,7 @@ import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverse
 import { createPlanStore } from "../../src/app/planStore";
 import { createTableDetails } from "../../src/app/tableDetails";
 import type { FileStore } from "../../src/core/ports";
+import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
 
 function setup(openWith: string | null = null) {
@@ -17,23 +18,44 @@ function setup(openWith: string | null = null) {
 }
 
 describe("plan store: code", () => {
-    it("saves the plan as code under the name of the plan", async () => {
+    it("puts the plan as code on the clipboard and saves no file", async () => {
         const { store, saved } = setup();
+        const { clipboard, copied } = memoryClipboard();
         await store.getState().addTable("contact");
-        await store.getState().exportCode("typescript");
-        expect(saved).toHaveLength(1);
-        expect(saved[0]?.name).toMatch(/\.ts$/);
-        expect(saved[0]?.content).toContain('create("contacts"');
+        expect(await store.getState().exportCode("typescript", clipboard)).toBe(true);
+        expect(copied).toHaveLength(1);
+        expect(copied[0]).toContain('create("contacts"');
+        expect(saved).toEqual([]);
         expect(store.getState().problem).toBeNull();
     });
 
     it("refuses a plan that a run would refuse, and says so", async () => {
-        const { store, saved } = setup();
+        const { store } = setup();
+        const { clipboard, copied } = memoryClipboard();
         // An inquiry needs its customer: unbound, the run would fail on every record.
         await store.getState().addTable("new_anfrage");
-        await store.getState().exportCode("csharp");
-        expect(saved).toEqual([]);
+        expect(await store.getState().exportCode("csharp", clipboard)).toBe(false);
+        expect(copied).toEqual([]);
         expect(store.getState().problem?.code).toBe("code-blocked");
+    });
+
+    it("says so when the clipboard refuses the text", async () => {
+        const { store } = setup();
+        await store.getState().addTable("contact");
+        const refusing = { copyText: () => Promise.reject(new Error("Document is not focused.")) };
+        expect(await store.getState().exportCode("javascript", refusing)).toBe(false);
+        expect(store.getState().problem).toEqual({ code: "copy-failed", detail: "Document is not focused." });
+    });
+});
+
+describe("plan store: code, after a refusal", () => {
+    it("forgets the refusal when the next copy works", async () => {
+        const { store } = setup();
+        await store.getState().addTable("contact");
+        await store.getState().exportCode("javascript", { copyText: () => Promise.reject(new Error("Document is not focused.")) });
+        expect(store.getState().problem?.code).toBe("copy-failed");
+        expect(await store.getState().exportCode("javascript", memoryClipboard().clipboard)).toBe(true);
+        expect(store.getState().problem).toBeNull();
     });
 });
 
