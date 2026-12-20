@@ -112,7 +112,6 @@ export const en = {
         chipSpreadTitle: "Does not change the count: the records of the card this lookup points to are handed out in turn.",
         helpChange: "Change",
         helpChangeLabel: (lookup: string) => `Change ${lookup}: for each or spread`,
-        forEachShared: (cards: readonly string[]) => `Only combinations whose records belong to the same ${listOf(cards)} record are created.`,
         helpEach: (count: number, parent: string, combined: boolean) =>
             combined
                 ? `Creates ${count} ${recordNoun(count)} for every record of ${parent}, in every combination with the other “for each” lookups.`
@@ -240,6 +239,7 @@ export const en = {
             association: (a: string, b: string) => `${a} ↔ ${b}`,
             removeLookup: "Remove link",
             removeAssociation: "Remove link",
+            sharedAncestor: (cards: readonly string[]) => `Only combinations whose records belong to the same ${listOf(cards)} record are created.`,
             question: (child: string, parent: string) => `How many ${child} per ${parent}?`,
             eachTitle: (parent: string, count: number, child: string) => `Every ${parent} gets ${count} × ${child}`,
             eachDetail: (parent: string, count: number, child: string, parents: number) =>

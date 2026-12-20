@@ -99,9 +99,21 @@ describe("the lookup a card is created for each record of", () => {
 
     it("opens the choice from the lookup row of the card", async () => {
         const { user, inspector } = await requests();
-        await user.click(within(await inspector()).getByRole("button", { name: "Kunde ändern: je Datensatz oder verteilt" }));
+        await user.click(within(await inspector()).getByRole("button", { name: "Ansprechpartner ändern: je Datensatz oder verteilt" }));
         const panel = within(screen.getByRole("complementary", { name: "Inspector" }));
-        expect(panel.getByRole("group", { name: "Wie viele Anfrage pro Kunden?" })).toBeTruthy();
+        expect(panel.getByRole("group", { name: "Wie viele Anfrage pro Makler?" })).toBeTruthy();
+        expect(panel.getByText("Anfrage → Makler")).toBeTruthy();
+    });
+
+    it("offers no choice for a lookup to an existing record", async () => {
+        const { user, add } = await setup();
+        await add("Kontakt");
+        await user.click(within(await editCard(user, "Kontakt")).getByRole("checkbox", { name: "Vorhandenen Datensatz verwenden" }));
+        await add("Anfrage");
+        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kontakt");
+        const lookups = within(await editCard(user, "Anfrage")).getByRole("list", { name: "Verweise" });
+        expect(within(lookups).getByText(/→ Kontakt/)).toBeTruthy();
+        expect(within(lookups).queryByRole("button", { name: /ändern/ })).toBeNull();
     });
 
     it("changes the plan and the total when one is switched", async () => {

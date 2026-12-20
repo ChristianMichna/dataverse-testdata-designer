@@ -52,8 +52,7 @@ function Picture({ shares: boxes, parent, parents, ghost }: { shares: readonly n
  * what holds regardless (the result line always shows the real total).
  */
 export function LinkModeChoice({ plan, scenario, edge, child, parent, labels }: LinkModeChoiceProps) {
-    const messages = useMessages();
-    const m = messages.inspector.link;
+    const m = useMessages().inspector.link;
     const name = useId();
     const node = scenario.nodes.find((n) => n.id === edge.from);
     const option = multiplierOptions(scenario, edge.from).find((o) => o.edge.id === edge.id);
@@ -114,7 +113,9 @@ export function LinkModeChoice({ plan, scenario, edge, child, parent, labels }: 
             <p className="mode-result" role="status">
                 <span>{m.creates}</span> <span className="mode-total">{truncated ? m.moreThan(MAX_RECORDS_PER_CARD) : m.recordCount(total)}</span>
             </p>
-            {shared.length > 0 && <p className="inspector-hint">{messages.card.forEachShared(shared.map((id) => labels[id] ?? id))}</p>}
+            {shared.length > 0 && (
+                <p className="inspector-hint">{m.sharedAncestor(shared.map((id) => labels[id] ?? scenario.nodes.find((n) => n.id === id)?.table ?? ""))}</p>
+            )}
         </fieldset>
     );
 }

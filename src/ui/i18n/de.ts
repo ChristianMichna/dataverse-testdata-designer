@@ -104,7 +104,6 @@ export const de: Messages = {
         chipSpreadTitle: "Ändert die Anzahl nicht: die Datensätze der Karte, auf die dieser Verweis zeigt, werden der Reihe nach vergeben.",
         helpChange: "Ändern",
         helpChangeLabel: (lookup) => `${lookup} ändern: je Datensatz oder verteilt`,
-        forEachShared: (cards) => `Es werden nur Kombinationen angelegt, deren Datensätze zum selben Datensatz von ${listOf(cards)} gehören.`,
         helpEach: (count, parent, combined) =>
             combined
                 ? `Legt ${count} ${recordNoun(count)} für jeden Datensatz von ${parent} an, in jeder Kombination mit den anderen „je“-Verweisen.`
@@ -228,6 +227,7 @@ export const de: Messages = {
             association: (a, b) => `${a} ↔ ${b}`,
             removeLookup: "Verweis entfernen",
             removeAssociation: "Verknüpfung entfernen",
+            sharedAncestor: (cards) => `Es werden nur Kombinationen angelegt, deren Datensätze zum selben Datensatz von ${listOf(cards)} gehören.`,
             question: (child, parent) => `Wie viele ${child} pro ${parent}?`,
             eachTitle: (parent, count, child) => `Je ${parent}: ${count} × ${child}`,
             eachDetail: (parent, count, child, parents) =>

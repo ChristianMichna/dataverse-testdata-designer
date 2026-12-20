@@ -1307,6 +1307,130 @@
         font-size: 12px;
     }
 
+    /* The choice on a link between "for each" and "spread": two cards with a picture, and what the plan creates. */
+    .mode-choice {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: 12px 0 0;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+
+        & legend {
+            padding: 0;
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+    }
+
+    .mode-option {
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px;
+        border: 1.5px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        cursor: pointer;
+
+        &.on {
+            border-color: var(--accent);
+            background: var(--accent-tint);
+        }
+
+        &:has(input:focus-visible) {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        & input {
+            flex: none;
+            margin: 2px 0 0;
+            accent-color: var(--accent);
+
+            /* The whole option shows the focus (see above). */
+            &:focus-visible {
+                outline: none;
+            }
+        }
+    }
+
+    .mode-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+
+        & small {
+            color: var(--muted);
+            font-size: 12px;
+        }
+    }
+
+    .mode-title,
+    .mode-total {
+        font-weight: 700;
+    }
+
+    .mode-picture {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 6px;
+    }
+
+    .mode-parent {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 3px;
+        min-width: 92px;
+        padding: 4px 6px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface-2);
+
+        & .mode-parent-name {
+            flex-basis: 100%;
+            font-size: 11px;
+            font-weight: 700;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    .mode-rest {
+        align-self: center;
+        font-size: 11px;
+        color: var(--muted);
+    }
+
+    .mode-record {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        background: var(--accent);
+
+        &.ghost {
+            background: var(--accent-line);
+        }
+    }
+
+    .mode-result {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 2px 0 0;
+        padding: 8px 10px;
+        border-radius: var(--radius);
+        background: var(--surface-2);
+
+        & span:first-child {
+            color: var(--muted);
+        }
+    }
+
     .link-btn {
         padding: 0;
         border: 0;
