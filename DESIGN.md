@@ -231,7 +231,7 @@ the link legend and the empty-canvas hint stand in the free rectangle's corners.
 
 The header band holds three pills: the brand on the left, the plan bar (with the AI banner under it) in the middle and the
 environment, Settings and Start run on the right. The plan bar fills what the other two leave (their widths are measured,
-`useHeaderReserve`). In a window under 1100px there is no room for that: the plan bar gets a row of its own under the
+`useHeaderReserve`). Under 800px the brand shows only its mark (the name stays for screen readers). In a window under 1100px there is no room for that: the plan bar gets a row of its own under the
 band, as wide as the canvas column (52px more at the top of the free rectangle; `headerStacked` in `src/app/responsive.ts`).
 
 ## Elevation & Depth
@@ -246,7 +246,7 @@ hard offset shadows.
 ## Narrow windows
 
 The tool also lives in the PPTB VS Code extension, where the window can be 960 × 640 or less. The layout adapts to the
-width of the window (measured on the workspace with a ResizeObserver, never the screen), as a cascade (chosen 2026-12-17
+width of the window (measured on the workspace's border box, padding included, with a ResizeObserver, never the screen), as a cascade (chosen 2026-12-17
 from the mockups, U01 "A then B"). Narrowness is a derived state: it is never saved, so the layout the user saved in a wide
 window (what is collapsed, how wide) comes back unchanged when the window widens, and a user who collapsed an area stays collapsed.
 The rules are pure functions in `src/app/responsive.ts`. With Soft Studio the cascade below is unchanged, only the look of
