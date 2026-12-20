@@ -71,11 +71,11 @@ export function PlanBar({
         onSelect: () => saveDiagram(kind),
     }));
     /** The first entry of a group gets a line above it. */
-    const groupInFileMenu = (items: MenuItem[]) => items.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
+    const withLineAbove = (items: MenuItem[]) => items.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
     /** The export menu: the collection file first, the diagram after a line. */
     const exportItems: MenuItem[] = [
         { id: "export", label: m.planBar.exportCollection, onSelect: () => void actions.exportCollection() },
-        ...groupInFileMenu(diagramItems),
+        ...withLineAbove(diagramItems),
     ];
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
@@ -195,7 +195,7 @@ export function PlanBar({
                             { id: "import", label: m.planBar.import, onSelect: startImport },
                             { id: "derive", label: m.derive.open, onSelect: () => showDerive.current?.() },
                             ...exportItems,
-                            ...groupInFileMenu(codeItems),
+                            ...withLineAbove(codeItems),
                             { id: "size", label: sizeText, note: true, separated: true },
                         ]}
                     >
