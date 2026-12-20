@@ -115,7 +115,7 @@ describe("tidyUp", () => {
 describe("moveBesidePartner", () => {
     const base = (): Scenario => {
         let s = emptyScenario();
-        for (const [i, table] of ["account", "contact", "opportunity"].entries()) s = addNode(s, table, { x: 40 + i * 300, y: 40 }).scenario;
+        for (const [i, table] of ["account", "contact", "opportunity"].entries()) s = addNode(s, table, { x: 40 + i * 412, y: 40 }).scenario;
         return s;
     };
     const linked = (s: Scenario, from: string, to: string) => {
@@ -129,15 +129,15 @@ describe("moveBesidePartner", () => {
         const moved = moveBesidePartner(s, "n3", "n1");
         const card = moved.nodes.find((n) => n.id === "n3");
         // Right of Account, and below Contact, which stands in the first free place.
-        expect(card?.position.x).toBeGreaterThan(40 + 240);
-        expect(card?.position.x).toBeLessThan(40 + 600);
-        expect(moved.nodes.find((n) => n.id === "n2")?.position).toEqual({ x: 340, y: 40 });
+        expect(card?.position.x).toBeGreaterThan(40 + 300);
+        expect(card?.position.x).toBeLessThan(40 + 700);
+        expect(moved.nodes.find((n) => n.id === "n2")?.position).toEqual({ x: 452, y: 40 });
         expect(card?.position.y).toBeGreaterThan(40);
         expect(card?.placedByHand).toBeUndefined();
     });
 
     it("leaves a card the user placed by hand where it is", () => {
-        const s = linked(moveNode(base(), "n3", { x: 700, y: 60 }), "n3", "n1");
+        const s = linked(moveNode(base(), "n3", { x: 900, y: 60 }), "n3", "n1");
         expect(moveBesidePartner(s, "n3", "n1")).toBe(s);
     });
 

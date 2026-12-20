@@ -69,19 +69,21 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
                 <TableTag logicalName={logicalName} />
                 <div className="card-title">
                     <p className="card-name">{label}</p>
-                    <p className="card-logical">{logicalName}</p>
+                    <div className="card-meta">
+                        <p className="card-logical">{logicalName}</p>
+                        {node.existing ? (
+                            <span className="card-count-badge" title={m.existingTitle}>
+                                <span className="card-count-unit">{node.existing.pool ? m.existingPoolBadge(node.existing.pool.size) : m.existingBadge}</span>
+                            </span>
+                        ) : (
+                            <span className="card-count-badge" title={perParents.length > 0 ? m.countPerTitle(perParents) : m.countTitle}>
+                                <span aria-hidden="true">×</span>
+                                <span className="card-count-value">{node.count}</span>
+                                <span className="card-count-unit">{perParents.length > 0 ? m.countPer(perParents) : m.countTotal(node.count)}</span>
+                            </span>
+                        )}
+                    </div>
                 </div>
-                {node.existing ? (
-                    <span className="card-count-badge" title={m.existingTitle}>
-                        <span className="card-count-unit">{node.existing.pool ? m.existingPoolBadge(node.existing.pool.size) : m.existingBadge}</span>
-                    </span>
-                ) : (
-                    <span className="card-count-badge" title={perParents.length > 0 ? m.countPerTitle(perParents) : m.countTitle}>
-                        <span aria-hidden="true">×</span>
-                        <span className="card-count-value">{node.count}</span>
-                        <span className="card-count-unit">{perParents.length > 0 ? m.countPer(perParents) : m.countTotal(node.count)}</span>
-                    </span>
-                )}
                 <button type="button" className="nodrag icon-btn" aria-label={m.remove} title={m.remove} onClick={() => state.remove(id)}>
                     <Icon name="close" size={14} />
                 </button>

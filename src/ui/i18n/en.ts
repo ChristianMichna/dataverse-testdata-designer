@@ -25,11 +25,12 @@ export const en = {
         open: "Settings",
         title: "Settings",
         language: "Language",
-        appearance: "Appearance",
-        /** Follows the light or dark mode of PPTB. */
-        auto: "Like PPTB",
-        light: "Light",
-        dark: "Dark",
+        /** The light/dark switch; it starts in the host's mode and is the user's choice once it was used. */
+        darkMode: "Dark mode",
+        /** The language of names, cities and the like in generated records; a setting of the open collection, saved with it. */
+        dataLanguage: "Language of the generated values",
+        dataLanguageNote: "Applies to this collection and is saved with it.",
+        dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
         close: "Close",
     },
     /** Names of what a new plan is called until the user renames it. */
@@ -198,8 +199,6 @@ export const en = {
         export: "Export",
         /** The menu that holds import and export in a narrow plan bar. */
         file: "File",
-        dataLocaleLabel: "Language of the generated values",
-        dataLocales: { de: "Deutsch", en: "English", fr: "Français" },
         scaleLabel: "Factor for the number of records",
         edgeCases: "Edge cases",
         edgeCasesTitle:
