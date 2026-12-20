@@ -54,7 +54,7 @@ describe("export of a plan as code", () => {
         expect(copied[0]).toContain("3 records");
     });
 
-    it("saves no file and says that the code is on the clipboard, for a short while", async () => {
+    it("saves no file and says that the code is on the clipboard", async () => {
         const { choose, saved } = await setup();
         await choose("TypeScript-Code kopieren");
         expect(saved).toEqual([]);

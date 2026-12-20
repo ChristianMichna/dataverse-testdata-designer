@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
-import { MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords } from "../../core/plan";
+import { MANY_RECORDS_WARNING_THRESHOLD, MAX_SCALE, planWarnings, totalRecords, type Scenario } from "../../core/plan";
 import { Icon } from "./Icon";
 import type { DeriveStore } from "../../app/deriveStore";
 import type { LibraryStore } from "../../app/libraryStore";
@@ -8,7 +8,6 @@ import type { TableDetails } from "../../app/tableDetails";
 import type { TableSummary } from "../../core/metadata";
 import type { PlanStore } from "../../app/planStore";
 import { CODE_LANGUAGES, type CodeLanguage } from "../../core/export";
-import type { Scenario } from "../../core/plan";
 import { diagramFile, type DiagramKind } from "../diagramExport";
 import { useMessages } from "../i18n/useMessages";
 import { planBarTier } from "../../app/responsive";
