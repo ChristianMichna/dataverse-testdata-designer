@@ -48,7 +48,7 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
     const failed = useStore(plan, (s) => (node ? s.failedTables.includes(node.table) : false));
     const shown = useStore(plan, (s) => (node ? s.shownLookups[node.id] : undefined)) ?? NONE;
 
-    // The model is worked out from the plan (what every "for each" option would make of the total), so it is kept until the plan or the card changes.
+    // The model is worked out from the plan and the table, so it is kept until the plan, the table or the card changes.
     const model = useMemo(() => node && cardModel(scenario, node, table, shown), [scenario, node, table, shown]);
 
     const countHint = useId();
