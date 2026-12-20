@@ -53,7 +53,7 @@ Cleanup happens later through D365 system bulk-delete jobs that match the run pr
 ## Brand Commitments
 
 Name: Dataverse Testdata Designer. Open source under MIT, built in spare time by Christian Michna. Own lean visual
-identity ("Soft Studio", light and graphite, logo "Verweis"), explicitly not Fluent UI and not the look of generic AI-generated dashboards.
+identity ("Soft Studio", light and graphite, logo "Eins wird viele"), explicitly not Fluent UI and not the look of generic AI-generated dashboards.
 
 ## Evidence on Hand
 

@@ -333,22 +333,22 @@ pill label ("each ×2", "spread") at the middle.
 
 ## Logo
 
-"Verweis" (logo 06 of the 2026-12-19 round): a square, the child record, points by an arc to a circle, the parent. It says
-what the tool does, a lookup. Source drawings: `/mnt/project-files/design/redesign/logos/06-verweis-*.svg`; the pull request
-that adds the logo copies the files into the repo, and the geometry below is enough to redraw it.
+"Eins wird viele" (logo 01 of the 2026-12-20 round 3, chosen by the owner after he found the earlier "Verweis" mark with an
+indigo tile weak at 20px and the blue tile unattractive): an orange parent card with three violet child cards behind a
+bus line. It says what a run does, one plan card becomes many records linked by lookups. The repository files `src/ui/brand/mark.svg` and `public/icons/tdg.svg` are the source of truth (the proposal
+drawings were in `design/redesign/logos3/01.svg` of the project library); the geometry below is enough to redraw it.
 
-- **Geometry** (64 × 64 viewBox): the square `x=5 y=24 w=22 h=22`, the arc `M16 24 C16 5 49 5 49 22` (4px line), an arrowhead
-  `M43 15 l6 7 l6 -7` (4px line) and the circle at `cx=49 cy=39 r=10` (5px line, no fill).
-- **The mark is a fixed-colour image file, not a themed element.** Colour rules (`var(--…)` only, raw values only in theme
-  files) cover CSS; the logo is an SVG file, like any image, and keeps its own colours. The header shows the file `src/ui/brand/mark.svg` (mark about 20px inside the 32px tile)
-  (white square and arc, circle in light amber `#ffe29a`; amber on the tile is 4.26:1 in Studio and 3.6:1 in Graphit, fine for a graphic) on a 32px tile that is CSS: background `accent`, 8px radius. The
-  mark is the same in both themes; the tile follows the theme.
-- **App icon** (`public/icons/tdg.svg`, shown by PPTB in its tool list): a rounded square (16 of 64) in `#5b4bff` with the
-  same mark in white and amber, readable down to 24px. It is a fixed file too and looks the same whatever theme the tool is in.
-  A favicon-size (16px) variant draws the arc and the arrowhead with a thicker line.
-- A standalone version on a light or dark ground (square and arc in the ground's text colour, circle in the accent) exists
-  for documents and the README; the app itself does not show it.
-- **Clear space** around the mark is half the side of the square; the minimum size is 16px.
+- **Geometry** (64 × 64 viewBox, corner radius 5; inside every card a white title bar `11.5 × 3.4` at 4px from the left and 4.5px from the top, and a row `15 × 3` in 55% white that starts 6.5px below the top of the bar): the parent card
+  `x=3 y=19 w=23 h=26` in orange `#ff9f1c`; three child cards `x=38 w=23 h=15` at `y=5`, `25` and `45` in violet `#7c6cff`;
+  the bus line `M26 32H33 M33 12.5V52.5 M33 12.5H38 M33 32.5H38 M33 52.5H38` in `#7b80a3`, 3.5px line, round caps and joins.
+- **The mark has no tile.** It stands free in the header at 32px (the brand pill is its ground), so the indigo accent stays
+  for action and selection. It is a fixed-colour image file, not a themed element: colour rules (`var(--…)` only, raw
+  values only in theme files) cover CSS; the logo is an SVG file, like any image, and keeps its own colours, the same in
+  both themes. Contrast against `surface` (white in Studio, `#1c1c20` in Graphit): the line grey `#7b80a3` is 3.9:1 and 4.4:1, the violet
+  `#7c6cff` 3.9:1 and 4.4:1. The orange `#ff9f1c` is 2.1:1 on white, under the 3:1 of a graphic, so it is only used as a large
+  filled card with white bars on it (8.3:1 on Graphit).
+- **App icon** (`public/icons/tdg.svg`, shown by PPTB in its tool list): the same mark at 78% on a white rounded square (16 of 64) with a thin `#d3d6e6` edge, so it reads on a light or a dark tool list. It is a fixed file too.
+- **Clear space** around the mark is a quarter of its width; the minimum size is 16px.
 - The wordmark is "Testdata Designer" in Plus Jakarta Sans 700, never set in the mark's colours.
 
 ## Do's and Don'ts
@@ -356,8 +356,8 @@ that adds the logo copies the files into the repo, and the geometry below is eno
 - Placeholder text uses the `placeholder` role (AA on `bg`, `surface` and `surface-2`, checked by the theme test); the browser's own grey is switched off.
 - Do use role variables only; new colours go into every theme file and `THEME_ROLES`.
 - Do keep UI copy short and concrete in both languages ("Lauf starten" / "Start run", "Erneut laden" / "Reload").
-- Don't add hard offset shadows, gradients, glass or decorative illustrations, and keep the radii to the three steps (10, 16, pill). The only exceptions are the two small marks, the table tag and the
-  header's logo tile (both 8px), and the app icon file, whose corner is proportional (16 of 64).
+- Don't add hard offset shadows, gradients, glass or decorative illustrations, and keep the radii to the three steps (10, 16, pill). The only exceptions are the table tag (8px) and the app icon file,
+  whose corner is proportional (16 of 64).
 - Don't set `muted` text on `accent-tint` (4.46:1 in Studio, no pair covers it); use `ink` or `accent-text` there.
 - Don't use the accent for decoration; it marks action, selection and links. Warnings use `warn`, problems `danger`, always with an icon.
 - Don't crowd the header with status information, and don't put inputs back on the cards: they are the overview, the inspector edits.
