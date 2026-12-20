@@ -36,7 +36,7 @@ function LookupLink({ plan, edge, labels }: { plan: PlanStore; edge: PlanEdge; l
     return (
         <LinkBody plan={plan} name={t.lookup(child, parent)} detail={lookup} remove={t.removeLookup}>
             {/* A lookup to an existing record has no "for each": there is only one record to point to. */}
-            {!to?.existing && <LinkModeChoice plan={plan} scenario={scenario} edge={edge} child={child} parent={parent} />}
+            {!to?.existing && <LinkModeChoice plan={plan} scenario={scenario} edge={edge} child={child} parent={parent} labels={labels} />}
         </LinkBody>
     );
 }
