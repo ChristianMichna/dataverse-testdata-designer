@@ -455,9 +455,9 @@ describe("the plan bar", () => {
             "Als Bild speichern (SVG)",
             "Als Mermaid-Text speichern",
             "Als Beschreibung speichern (Text)",
-            "Als JavaScript speichern",
-            "Als TypeScript speichern",
-            "Als C# speichern",
+            "JavaScript-Code kopieren",
+            "TypeScript-Code kopieren",
+            "C#-Code kopieren",
             "1 Karte · 0 Verweise · 1 Datensatz",
         ]);
         // The focus is on the first command.
@@ -485,7 +485,7 @@ describe("the plan bar", () => {
         // Wraps from the last command to the first: the summary is not a command.
         expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Importieren" }));
         await user.keyboard("{End}");
-        expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Als C# speichern" }));
+        expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "C#-Code kopieren" }));
         await user.keyboard("{Escape}");
         expect(screen.queryByRole("menu")).toBeNull();
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Datei" }));
