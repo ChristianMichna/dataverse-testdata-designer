@@ -35,10 +35,10 @@ describe("areaModes", () => {
 });
 
 describe("planBarTier", () => {
-    it("is full from 960 px, compact from 560 px and minimal below", () => {
+    it("is full from 1040 px, compact from 560 px and minimal below", () => {
         expect(planBarTier(null)).toBe("full");
-        expect(planBarTier(960)).toBe("full");
-        expect(planBarTier(959)).toBe("compact");
+        expect(planBarTier(1040)).toBe("full");
+        expect(planBarTier(1039)).toBe("compact");
         expect(planBarTier(560)).toBe("compact");
         expect(planBarTier(559)).toBe("minimal");
     });

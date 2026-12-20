@@ -11,7 +11,7 @@ const INSPECTOR_DRAWER_BELOW = 1100;
 /** Below this window width the table explorer is a rail too, and opens as a flyout over the canvas. */
 const EXPLORER_FLYOUT_BELOW = 900;
 /** Below this width of the plan bar the numbers become icons and import and export move into the File menu. */
-const PLAN_BAR_COMPACT_BELOW = 960;
+const PLAN_BAR_COMPACT_BELOW = 1040;
 /** Below this width of the plan bar the Save button is an icon and the plan numbers live in the File menu only. */
 const PLAN_BAR_MINIMAL_BELOW = 560;
 /** Window width from which the explorer and the inspector keep their full default width. */

@@ -195,6 +195,7 @@ export const de: Messages = {
         importTitle: "Plan ersetzen?",
         importBody: "Der Plan auf der Fläche hat ungespeicherte Änderungen. Das Importieren einer Datei ersetzt ihn.",
         importDiscard: "Verwerfen und importieren",
+        code: { menu: "Code", javascript: "Als JavaScript speichern", typescript: "Als TypeScript speichern", csharp: "Als C# speichern" },
         diagram: {
             menu: "Diagramm",
             svg: "Als Bild speichern (SVG)",
@@ -404,6 +405,8 @@ export const de: Messages = {
         "invalid-content": "Die Sammlung ist beschädigt und wurde nicht geladen.",
         "save-failed": "Die Datei konnte nicht gespeichert werden.",
         "open-failed": "Die Datei konnte nicht geöffnet werden.",
+        "code-blocked": "Der Plan hat Probleme, die einen Lauf verhindern, und lässt sich deshalb noch nicht als Code speichern. Siehe Probleme.",
+        "code-failed": "Der Code konnte nicht erzeugt werden.",
     },
     run: {
         start: "Lauf starten",
