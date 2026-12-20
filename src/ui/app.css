@@ -153,8 +153,8 @@
         font-size: 15px;
     }
 
-    /* In a narrow window only the mark stays; the name is still there for screen readers. */
-    @media (width < 800px) {
+    /* Below 1280px the plan bar needs the room: only the mark stays; the name is still there for screen readers. */
+    @media (width < 1280px) {
         .brand {
             padding-right: 6px;
         }
@@ -308,6 +308,7 @@
         grid-column: 1;
         grid-row: 1 / -1;
         z-index: 1;
+        position: relative;
         min-height: 0;
         overflow: hidden;
         background: var(--surface);
@@ -1400,6 +1401,7 @@
         grid-column: 5;
         grid-row: 1 / -1;
         z-index: 1;
+        position: relative;
         min-height: 0;
         background: var(--surface);
         border: 1px solid var(--line);
@@ -1778,6 +1780,9 @@
         /* The tab bar is the collapsed height without the top border (see --dock-bar-height). */
         grid-template-rows: calc(var(--dock-bar-height) - 2px) minmax(0, 1fr);
         z-index: 1;
+
+        /* A containing block of its own, so hidden helper text inside it (position: absolute) is clipped here and cannot widen the window. */
+        position: relative;
         min-height: 0;
         overflow: hidden;
         background: var(--surface);

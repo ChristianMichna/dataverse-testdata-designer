@@ -231,7 +231,7 @@ the link legend and the empty-canvas hint stand in the free rectangle's corners.
 
 The header band holds three pills: the brand on the left, the plan bar (with the AI banner under it) in the middle and the
 environment, Settings and Start run on the right. The plan bar fills what the other two leave (their widths are measured,
-`useHeaderReserve`). Under 800px the brand shows only its mark (the name stays for screen readers). In a window under 1100px there is no room for that: the plan bar gets a row of its own under the
+`useHeaderReserve`). Under 1280px the brand shows only its mark (the name stays for screen readers). In a window under 1100px there is no room for that: the plan bar gets a row of its own under the
 band, as wide as the canvas column (52px more at the top of the free rectangle; `headerStacked` in `src/app/responsive.ts`).
 
 ## Elevation & Depth
@@ -263,9 +263,9 @@ gaps cost 64px of canvas width. The narrowest free canvas in each step is: 548px
 | 900 to 1099    | 208            | rail + drawer  | as above                 |                         |
 | under 900      | rail + flyout  | rail + drawer  | as above                 |                         |
 
-- **Plan bar by its own width:** from 960px the numbers read as a sentence and Save, Import and Export are buttons. From 560px
+- **Plan bar by its own width:** from 1040px the numbers read as a sentence and Save, Import and Export are buttons. From 640px
   ("compact") the numbers are icons with their words as tooltip (cards, links, records), Save keeps its icon and word, and Import
-  and Export move into a "File" menu ("Datei"; its last row repeats the numbers as a sentence). Under 560px ("minimal") Save is an
+  and Export move into a "File" menu ("Datei"; its last row repeats the numbers as a sentence). Under 640px ("minimal") Save is an
   icon button, the File menu a "⋯" button, and only the record count stays. The unsaved dot and the 1,000-record warning
   (icon, `warn`, "Warning:" for screen readers) stay in every form; numbers are never cut off, the name gives way first (not under 88px).
 - **Inspector drawer** (under 1100px): the inspector is a 36px rail whose button says "Inspector (Ctrl+Alt+B)" with

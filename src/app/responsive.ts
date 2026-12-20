@@ -15,7 +15,7 @@ const HEADER_STACKED_BELOW = 1100;
 /** Below this width of the plan bar the numbers become icons and import and export move into the File menu. */
 const PLAN_BAR_COMPACT_BELOW = 1040;
 /** Below this width of the plan bar the Save button is an icon and the plan numbers live in the File menu only. */
-const PLAN_BAR_MINIMAL_BELOW = 560;
+const PLAN_BAR_MINIMAL_BELOW = 640;
 /** Window width from which the explorer and the inspector keep their full default width. */
 const FULL_SIZE_FROM = 1280;
 
