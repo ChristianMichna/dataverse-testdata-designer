@@ -267,7 +267,7 @@ gaps cost 64px of canvas width. The narrowest free canvas in each step is: 548px
   ("compact") the numbers are icons with their words as tooltip (cards, links, records), Save keeps its icon and word, and Import
   and Export move into a "File" menu ("Datei"; its last row repeats the numbers as a sentence). Under 640px ("minimal") Save is an
   icon button, the File menu a "⋯" button, and only the record count stays. The unsaved dot and the 1,000-record warning
-  (icon, `warn`, "Warning:" for screen readers) stay in every form; numbers are never cut off, the name gives way first (not under 88px).
+  (icon, `warn`, "Warning:" for screen readers) stay in every form; numbers are never cut off, the name gives way first (not under 88px). The tier follows the bar's own width, which is not monotonic in the window width: in the header band (1100px and wider) the bar is narrower than in the stacked row just below 1100px, so windows of 1100 to about 1160 and 1280 to about 1340 show the minimal form.
 - **Inspector drawer** (under 1100px): the inspector is a 36px rail whose button says "Inspector (Ctrl+Alt+B)" with
   `aria-expanded` and `aria-controls`, and whose vertical title names the selected card. A click on a card (without
   Ctrl, Cmd or Shift), Enter on a card, the rail button, Ctrl+Alt+B or F6 open the content as a drawer over the right edge of
