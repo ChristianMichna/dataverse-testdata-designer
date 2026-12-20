@@ -259,7 +259,10 @@ export const en = {
             eachTitle: (parent: string, count: number, child: string) => `Every ${parent} gets ${count} × ${child}`,
             eachDetail: (parent: string, count: number, child: string, parents: number) =>
                 `${count} × ${child} for each ${parent} record (${parents.toLocaleString("en-US")} in the plan).`,
+            eachDetailCombined: (parent: string, count: number, child: string) =>
+                `${count} × ${child} for each ${parent} record, in every combination with the other “for each” links.`,
             spreadTitle: (count: number, child: string) => `${count} × ${child} in total, shared out`,
+            spreadTitleOpen: (child: string) => `${child} shared out`,
             spreadDetail: (parent: string, parents: number) =>
                 `They take turns over the ${parents.toLocaleString("en-US")} ${recordNoun(parents)} of ${parent}.`,
             creates: "Creates",

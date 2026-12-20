@@ -6,7 +6,7 @@ import { LABEL_STEP, LANES } from "./linkLayout";
 const PREFIX = "association-";
 
 /** The id of the canvas edge that draws a many-to-many link. */
-export const associationEdgeId = (associationId: string) => `${PREFIX}${associationId}`;
+const associationEdgeId = (associationId: string) => `${PREFIX}${associationId}`;
 
 /** The many-to-many link a canvas edge draws; null for the edge of a lookup. */
 export const associationIdOf = (edgeId: string): string | null => (edgeId.startsWith(PREFIX) ? edgeId.slice(PREFIX.length) : null);

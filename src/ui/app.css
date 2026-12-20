@@ -1389,6 +1389,11 @@
         }
     }
 
+    .mode-title,
+    .mode-total {
+        font-weight: 700;
+    }
+
     .mode-picture {
         display: flex;
         flex-wrap: wrap;
@@ -1407,21 +1412,20 @@
         border-radius: 8px;
         background: var(--surface-2);
 
-        & i {
+        & .mode-parent-name {
             flex-basis: 100%;
-            font-style: normal;
             font-size: 11px;
             font-weight: 700;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+    }
 
-        & u {
-            text-decoration: none;
-            font-size: 11px;
-            color: var(--muted);
-        }
+    .mode-rest {
+        align-self: center;
+        font-size: 11px;
+        color: var(--muted);
     }
 
     .mode-record {
@@ -1435,12 +1439,6 @@
         }
     }
 
-    .mode-more {
-        align-self: center;
-        font-size: 11px;
-        color: var(--muted);
-    }
-
     .mode-result {
         display: flex;
         align-items: center;
@@ -1450,7 +1448,7 @@
         border-radius: var(--radius);
         background: var(--surface-2);
 
-        & span {
+        & span:first-child {
             color: var(--muted);
         }
     }

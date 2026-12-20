@@ -9,7 +9,7 @@ import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
 import { App } from "../../src/ui/App";
-import { editCard } from "../support/inspector";
+import { editCard, focusCard } from "../support/inspector";
 import { pick } from "../support/pick";
 import { bindLookup } from "../support/lookups";
 import { memoryClipboard } from "../support/memoryClipboard";
@@ -45,7 +45,7 @@ async function setup() {
     const link = () => within(canvas()).findByRole("group", { name: "Verweis Anfrage → Kontakt (Kunde)" });
     const cards = () => within(canvas()).queryAllByRole("group", { name: /^Karte/ });
     const anfrage = () => within(canvas()).getByRole("group", { name: "Karte Anfrage" });
-    return { user, link, cards, anfrage };
+    return { user, add, link, cards, anfrage, remeasure: measure.remeasure };
 }
 
 describe("selecting a link", () => {
@@ -67,7 +67,7 @@ describe("selecting a link", () => {
         expect(within(anfrage()).getByText("→ Kontakt")).toBeTruthy();
     });
 
-    it("works from the keyboard: Tab to the link, Enter, Delete", async () => {
+    it("works from the keyboard: Enter on the focused link, then Delete", async () => {
         const { user, link, anfrage } = await setup();
         (await link()).focus();
         await user.keyboard("{Enter}");
@@ -75,14 +75,11 @@ describe("selecting a link", () => {
         await waitFor(() => expect(within(anfrage()).queryByText("→ Kontakt")).toBeNull());
     });
 
-    it("leaves the cards alone: Delete after a card was selected removes the card, not the link", async () => {
+    it("removes the card, not the link, when a card was picked after the link", async () => {
         const { user, link, cards, anfrage } = await setup();
         await user.click(await link());
         await editCard(user, "Kontakt");
-        within(screen.getByRole("main", { name: "Plan" }))
-            .getByRole("group", { name: "Karte Kontakt" })
-            .closest<HTMLElement>("[tabindex]")
-            ?.focus();
+        focusCard("Kontakt");
         await user.keyboard("{Delete}");
         expect(cards()).toHaveLength(1);
         expect(within(anfrage()).queryByText("→ Kontakt")).toBeNull();
@@ -135,7 +132,7 @@ describe("choosing for each or spread on the link", () => {
 
     it("offers two plain choices and shows what each creates", async () => {
         const { inspector } = await counted();
-        const group = within(inspector).getByRole("radiogroup", { name: "Wie viele Anfrage pro Kontakt?" });
+        const group = within(inspector).getByRole("group", { name: "Wie viele Anfrage pro Kontakt?" });
         const each = within(group).getByRole<HTMLInputElement>("radio", { name: "Je Kontakt: 3 × Anfrage" });
         const spread = within(group).getByRole<HTMLInputElement>("radio", { name: "3 × Anfrage insgesamt, verteilt" });
         expect(each.checked).toBe(true);
@@ -154,6 +151,32 @@ describe("choosing for each or spread on the link", () => {
         await user.click(within(inspector).getByRole("radio", { name: "Je Kontakt: 3 × Anfrage" }));
         expect(within(inspector).getByRole("status").textContent).toContain("6 Datensätze");
         expect(within(anfrage()).getByText("je")).toBeTruthy();
+    });
+
+    it("keeps the link picked through undo and redo of the choice", async () => {
+        const { user, inspector } = await counted();
+        await user.click(within(inspector).getByRole("radio", { name: "3 × Anfrage insgesamt, verteilt" }));
+        await user.click(screen.getByRole("button", { name: "Rückgängig" }));
+        expect(within(inspector).getByRole<HTMLInputElement>("radio", { name: "Je Kontakt: 3 × Anfrage" }).checked).toBe(true);
+        await user.click(screen.getByRole("button", { name: "Wiederholen" }));
+        expect(within(inspector).getByRole<HTMLInputElement>("radio", { name: "3 × Anfrage insgesamt, verteilt" }).checked).toBe(true);
+    });
+
+    it("does not claim a total for spread when the card has another for-each lookup", async () => {
+        const { user, add, remeasure } = await setup();
+        await add("Kontakt");
+        await bindLookup(user, await editCard(user, "Anfrage"), "Vermittler", "Kontakt (2)");
+        remeasure();
+        // Both lookups multiply now: the count is per combination.
+        const vermittler = await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Verweis Anfrage → Kontakt (2) (Vermittler)" });
+        await user.click(vermittler);
+        const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+        await user.click(within(inspector).getByRole("radio", { name: /^Je Kontakt \(2\)/ }));
+        await user.click(await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: "Verweis Anfrage → Kontakt (1) (Kunde)" }));
+        const group = within(await screen.findByRole("complementary", { name: "Inspector" })).getByRole("group");
+        expect(within(group).getByRole("radio", { name: "Anfrage verteilt" })).toBeTruthy();
+        expect(within(group).queryByRole("radio", { name: /insgesamt/ })).toBeNull();
+        expect(within(group).getByText(/in jeder Kombination/)).toBeTruthy();
     });
 
     it("is one step of the history", async () => {

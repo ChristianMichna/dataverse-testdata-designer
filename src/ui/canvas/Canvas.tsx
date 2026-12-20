@@ -7,7 +7,6 @@ import {
     ReactFlowProvider,
     useReactFlow,
     type Edge,
-    type EdgeChangeset,
     type FitViewOptions,
     type NodeChangeset,
 } from "@xyflow/react";
@@ -27,7 +26,7 @@ import { useMessages } from "../i18n/useMessages";
 import { focusArea } from "../focusAreas";
 import { motionDuration } from "../motion";
 import { useCanvasMenuKey, useCardShortcuts, useDeleteShortcut, useTidyShortcut, useUndoShortcuts } from "./cardShortcuts";
-import { associationEdgeId, associationEdges, associationIdOf } from "./associationEdges";
+import { associationEdges, associationIdOf } from "./associationEdges";
 import { LABEL_STEP, LANES } from "./linkLayout";
 import { LinkEdge } from "./LinkEdge";
 import { orderedSelection } from "./orderedSelection";
@@ -133,8 +132,6 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
     useViewFollowsPlan(stage, scenario.nodes, revision, fitOptions, insets);
     const selectedId = useStore(store, (s) => s.selected);
     const link = useStore(store, (s) => s.link);
-    /** The canvas edge the picked link is drawn as. */
-    const pickedEdge = link === null ? null : link.kind === "lookup" ? link.edgeId : associationEdgeId(link.id);
     useRevealInFreeArea(stage, selectedId, insets, drawerOpen);
     const labels = useMemo(() => cardLabels(scenario, displayName), [scenario, displayName]);
 
@@ -235,13 +232,11 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
         return [...lookups, ...associations];
     }, [scenario, tables, card, associationModes, labels, link]);
 
-    // A click on a link, or Enter on a focused one, picks it. Letting go is the plan's business: the cards or the empty canvas
-    // being picked, so only the picking is taken from React Flow here.
-    const onEdgesChange = (changes: EdgeChangeset<Edge>) => {
-        const picked = changes.applyTo(edges).find((e) => e.selected && e.id !== pickedEdge);
-        if (!picked) return;
-        const association = associationIdOf(picked.id);
-        store.getState().selectLink(association !== null ? { kind: "association", id: association } : { kind: "lookup", edgeId: picked.id });
+    // A click on a link, or Enter or Space on a focused one, picks it. Only these gestures do: React Flow also reports every
+    // link between cards that a dragged box selected, and those are not what the user picked.
+    const pickLink = (edgeId: string) => {
+        const association = associationIdOf(edgeId);
+        store.getState().selectLink(association !== null ? { kind: "association", id: association } : { kind: "lookup", edgeId });
     };
 
     const hasLookups = scenario.edges.length > 0;
@@ -274,7 +269,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
+            onEdgeClick={(_, edge) => pickLink(edge.id)}
             onNodeDragStop={(_, __, dragged) => moveDragged(dragged)}
             onSelectionDragStop={(_, dragged) => moveDragged(dragged)}
             onMouseMove={(e) => {
@@ -296,8 +291,14 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
             onNodeClick={(e) => {
                 if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onCardOpen?.();
             }}
-            // Enter on a focused card selects it (React Flow does that first) and moves on to the inspector, where it is edited.
+            // Enter on a focused link picks it. Enter on a focused card selects it (React Flow does that first) and moves on to the inspector, where it is edited.
             onKeyDown={(e) => {
+                const edge = e.target instanceof Element ? e.target.closest<SVGElement>(".react-flow__edge") : null;
+                if (edge && (e.key === "Enter" || e.key === " ") && edge.dataset.id) {
+                    e.preventDefault();
+                    pickLink(edge.dataset.id);
+                    return;
+                }
                 if (e.key !== "Enter" || !(e.target instanceof HTMLElement) || !e.target.classList.contains("react-flow__node")) return;
                 // The inspector shows the card after this event has been handled.
                 setTimeout(() => focusArea("inspector"), 0);

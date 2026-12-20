@@ -240,7 +240,10 @@ export const de: Messages = {
             eachTitle: (parent, count, child) => `Je ${parent}: ${count} × ${child}`,
             eachDetail: (parent, count, child, parents) =>
                 `${count} × ${child} für jeden Datensatz von ${parent} (${parents.toLocaleString("de-DE")} im Plan).`,
+            eachDetailCombined: (parent, count, child) =>
+                `${count} × ${child} für jeden Datensatz von ${parent}, in jeder Kombination mit den anderen „je“-Verweisen.`,
             spreadTitle: (count, child) => `${count} × ${child} insgesamt, verteilt`,
+            spreadTitleOpen: (child) => `${child} verteilt`,
             spreadDetail: (parent, parents) =>
                 `Sie verteilen sich der Reihe nach auf die ${parents.toLocaleString("de-DE")} ${recordNoun(parents)} von ${parent}.`,
             creates: "Erzeugt",

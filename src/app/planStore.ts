@@ -282,7 +282,9 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             set((s) => {
                 const patch = update(s);
                 const changes = patch.scenario !== undefined && JSON.stringify(patch.scenario) !== JSON.stringify(s.scenario);
-                const base: Partial<PlanState> = { removed: null, ...patch };
+                // A picked link that this change took off the plan is not picked any more.
+                const stale = patch.scenario !== undefined && patch.link === undefined && s.link !== null && !linkExists(patch.scenario, s.link);
+                const base: Partial<PlanState> = { removed: null, ...(stale ? { link: null } : {}), ...patch };
                 return changes ? { ...base, past: [...s.past, s.scenario].slice(-HISTORY_LIMIT), future: [] } : base;
             });
         }
