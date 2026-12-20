@@ -133,6 +133,8 @@ export const de: Messages = {
         legendAssociation: "Mehrfach-Verknüpfung",
         legendAssociationText: "Datensätze zweier Karten sind über eine eigene Beziehung verknüpft, als gepunktete Linie.",
         edgeEach: (count) => (count === null ? "je" : `je ×${count}`),
+        edgeAria: (child, parent, lookup) => `Verweis ${child} → ${parent} (${lookup})`,
+        associationAria: (a, b, relationship) => `N:N-Verknüpfung ${a} ↔ ${b} (${relationship})`,
         edgeSpread: "verteilt",
         unlink: (lookup) => `Verweis ${lookup} lösen`,
         unlinkTitle: "Verweis lösen",
@@ -236,6 +238,27 @@ export const de: Messages = {
         lookups: "Verweise",
         noLookups: "Diese Tabelle hat keine Verweise.",
         fields: "Felder",
+        link: {
+            lookup: (child, parent) => `${child} → ${parent}`,
+            association: (a, b) => `${a} ↔ ${b}`,
+            removeLookup: "Verweis entfernen",
+            removeAssociation: "Verknüpfung entfernen",
+            question: (child, parent) => `Wie viele ${child} pro ${parent}?`,
+            eachTitle: (parent, count, child) => `Je ${parent}: ${count} × ${child}`,
+            eachDetail: (parent, count, child, parents) =>
+                `${count} × ${child} für jeden Datensatz von ${parent} (${parents.toLocaleString("de-DE")} im Plan).`,
+            eachDetailCombined: (parent, count, child) =>
+                `${count} × ${child} für jeden Datensatz von ${parent}, in jeder Kombination mit den anderen „je“-Verweisen.`,
+            spreadTitle: (count, child) => `${count} × ${child} insgesamt, verteilt`,
+            spreadTitleOpen: (child) => `${child} verteilt`,
+            spreadDetail: (parent, parents) =>
+                `Sie verteilen sich der Reihe nach auf die ${parents.toLocaleString("de-DE")} ${recordNoun(parents)} von ${parent}.`,
+            creates: "Erzeugt",
+            recordCount: (n) => `${n.toLocaleString("de-DE")} ${recordNoun(n)}`,
+            moreThan: (n) => `mehr als ${n.toLocaleString("de-DE")} Datensätze`,
+            pictureParent: (parent, index) => `${parent} ${index}`,
+            removeHint: (label) => `${label} (Entf auf der Fläche)`,
+        },
     },
     associations: {
         section: "N:N-Verknüpfungen",

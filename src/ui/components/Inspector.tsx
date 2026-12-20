@@ -11,6 +11,7 @@ import { DraftInput } from "./DraftInput";
 import { FieldValue } from "./FieldValue";
 import { ForEachChoice } from "./ForEachChoice";
 import { Icon } from "./Icon";
+import { LinkInspector } from "./LinkInspector";
 import { RequiredMark } from "./RequiredMark";
 import { Select } from "./Select";
 
@@ -41,6 +42,7 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
     const scenario = useStore(plan, (s) => s.scenario);
     const selected = useStore(plan, (s) => s.selected);
     const selection = useStore(plan, (s) => s.selection);
+    const link = useStore(plan, (s) => s.link);
     const node = scenario.nodes.find((n) => n.id === selected);
     const selectedName = node ? (labels[node.id] ?? node.table) : null;
     const table = useStore(plan, (s) => (node ? s.tables[node.table] : undefined));
@@ -135,7 +137,9 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
                         <Icon name="panelRight" size={16} />
                     </button>
                 </div>
-                {!node || !model || !addable ? (
+                {link && !node ? (
+                    <LinkInspector plan={plan} link={link} labels={labels} />
+                ) : !node || !model || !addable ? (
                     <p className="inspector-note">{t.empty}</p>
                 ) : (
                     <div className="inspector-body" key={node.id}>

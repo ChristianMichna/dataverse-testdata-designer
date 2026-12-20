@@ -149,6 +149,8 @@ export const en = {
         legendAssociationText: "records of two cards are linked through a relationship of their own, in a dotted line.",
         /** The label of a link on the canvas; the lookup's name is on the card row the link starts at. */
         edgeEach: (count: number | null) => (count === null ? "for each" : `for each ×${count}`),
+        edgeAria: (child: string, parent: string, lookup: string) => `Link ${child} → ${parent} (${lookup})`,
+        associationAria: (a: string, b: string, relationship: string) => `Many-to-many link ${a} ↔ ${b} (${relationship})`,
         edgeSpread: "spread",
         unlink: (lookup: string) => `Remove lookup ${lookup}`,
         unlinkTitle: "Remove lookup",
@@ -255,6 +257,27 @@ export const en = {
         lookups: "Lookups",
         noLookups: "This table has no lookups.",
         fields: "Fields",
+        link: {
+            lookup: (child: string, parent: string) => `${child} → ${parent}`,
+            association: (a: string, b: string) => `${a} ↔ ${b}`,
+            removeLookup: "Remove link",
+            removeAssociation: "Remove link",
+            question: (child: string, parent: string) => `How many ${child} per ${parent}?`,
+            eachTitle: (parent: string, count: number, child: string) => `Every ${parent} gets ${count} × ${child}`,
+            eachDetail: (parent: string, count: number, child: string, parents: number) =>
+                `${count} × ${child} for each ${parent} record (${parents.toLocaleString("en-US")} in the plan).`,
+            eachDetailCombined: (parent: string, count: number, child: string) =>
+                `${count} × ${child} for each ${parent} record, in every combination with the other “for each” links.`,
+            spreadTitle: (count: number, child: string) => `${count} × ${child} in total, shared out`,
+            spreadTitleOpen: (child: string) => `${child} shared out`,
+            spreadDetail: (parent: string, parents: number) =>
+                `They take turns over the ${parents.toLocaleString("en-US")} ${recordNoun(parents)} of ${parent}.`,
+            creates: "Creates",
+            recordCount: (n: number) => `${n.toLocaleString("en-US")} ${recordNoun(n)}`,
+            moreThan: (n: number) => `more than ${n.toLocaleString("en-US")} records`,
+            pictureParent: (parent: string, index: number) => `${parent} ${index}`,
+            removeHint: (label: string) => `${label} (Delete on the canvas)`,
+        },
     },
     associations: {
         section: "Many-to-many links",

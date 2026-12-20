@@ -86,6 +86,8 @@ export interface PlanState {
     selected: string | null;
     /** Every selected card, in the order they were selected. */
     selection: string[];
+    /** The link picked on the canvas, if any. Cards and a link are never selected together: picking one drops the other. */
+    link: LinkRef | null;
     /** What was copied last; pasting can be repeated, each time a bit further away. Dropped when another plan is opened. */
     clipboard: Clipboard | null;
     /**
@@ -128,6 +130,10 @@ export interface PlanState {
     select(nodeId: string | null): void;
     /** Selects several cards; the last one becomes `selected`. */
     setSelection(nodeIds: readonly string[]): void;
+    /** Picks a link (and drops the card selection), or with null lets go of it. */
+    selectLink(link: LinkRef | null): void;
+    /** Takes the picked link off the plan (as one step of the history); nothing happens if it is gone already. */
+    removeLink(): void;
     /** A card was dragged to `position`: it counts as placed by hand from now on. */
     move(nodeId: string, position: Position): void;
     /** Moves several cards in one change, for example after a selected group was dragged. */
@@ -204,6 +210,9 @@ export interface PlanState {
     importCollection(): Promise<void>;
 }
 
+/** A link on the canvas: a lookup (by the id of its edge in the plan) or a many-to-many link (by its id). */
+export type LinkRef = { kind: "lookup"; edgeId: string } | { kind: "association"; id: string };
+
 export type PlanStore = ReturnType<typeof createPlanStore>;
 
 const CARD_SPACING = { x: 300, y: 180 };
@@ -217,10 +226,14 @@ function freeSlot(scenario: Scenario): Position {
     return { x: 40 + (index % 4) * CARD_SPACING.x, y: 40 + Math.floor(index / 4) * CARD_SPACING.y };
 }
 
+const linkExists = (scenario: Scenario, link: LinkRef) =>
+    link.kind === "lookup" ? scenario.edges.some((e) => e.id === link.edgeId) : (scenario.associations ?? []).some((a) => a.id === link.id);
+
 /** The record without one key. */
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 
-const selectionOf = (ids: readonly string[]) => ({ selection: [...ids], selected: ids[ids.length - 1] ?? null });
+/** Picking cards lets go of the link. */
+const selectionOf = (ids: readonly string[]) => ({ selection: [...ids], selected: ids[ids.length - 1] ?? null, link: null });
 
 /** The top left corner of the group of cards. */
 const corner = (nodes: ReadonlyArray<{ position: Position }>): Position => ({
@@ -269,7 +282,9 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             set((s) => {
                 const patch = update(s);
                 const changes = patch.scenario !== undefined && JSON.stringify(patch.scenario) !== JSON.stringify(s.scenario);
-                const base: Partial<PlanState> = { removed: null, ...patch };
+                // A picked link that this change took off the plan is not picked any more.
+                const stale = patch.scenario !== undefined && patch.link === undefined && s.link !== null && !linkExists(patch.scenario, s.link);
+                const base: Partial<PlanState> = { removed: null, ...(stale ? { link: null } : {}), ...patch };
                 return changes ? { ...base, past: [...s.past, s.scenario].slice(-HISTORY_LIMIT), future: [] } : base;
             });
         }
@@ -291,6 +306,8 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
                     [to]: [...s[to], s.scenario],
                     // Bringing a card back selects it, so the user sees what came back.
                     ...selectionOf(restored.length > 0 ? restored : still),
+                    // A picked link stays picked while the step leaves it on the plan, so a change to it can be undone and redone in place.
+                    ...(restored.length === 0 && still.length === 0 && s.link !== null && linkExists(target, s.link) ? { link: s.link } : {}),
                     removed: null,
                     problem: null,
                 };
@@ -355,6 +372,7 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             source: null,
             selected: null,
             selection: [],
+            link: null,
             clipboard: null,
             shownLookups: {},
             cardSizes: {},
@@ -386,6 +404,19 @@ export function createPlanStore(details: TableDetails, files: FileStore, initial
             },
             setSelection(nodeIds) {
                 set(selectionOf(nodeIds));
+            },
+            selectLink(link) {
+                set({ ...selectionOf([]), link });
+            },
+            removeLink() {
+                const { link, scenario } = get();
+                if (link === null) return;
+                if (link.kind === "association") {
+                    edit(() => ({ scenario: disassociate(scenario, link.id), link: null, problem: null }));
+                    return;
+                }
+                const edge = scenario.edges.find((e) => e.id === link.edgeId);
+                if (edge) edit(() => ({ scenario: disconnect(scenario, edge.from, edge.column), link: null, problem: null }));
             },
             move(nodeId, position) {
                 change(moveNode(get().scenario, nodeId, position));

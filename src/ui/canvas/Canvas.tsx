@@ -26,7 +26,7 @@ import { useMessages } from "../i18n/useMessages";
 import { focusArea } from "../focusAreas";
 import { motionDuration } from "../motion";
 import { useCanvasMenuKey, useCardShortcuts, useDeleteShortcut, useTidyShortcut, useUndoShortcuts } from "./cardShortcuts";
-import { associationEdges } from "./associationEdges";
+import { associationEdges, associationIdOf } from "./associationEdges";
 import { LABEL_STEP, LANES } from "./linkLayout";
 import { LinkEdge } from "./LinkEdge";
 import { orderedSelection } from "./orderedSelection";
@@ -131,6 +131,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
     useDeleteShortcut(store);
     useViewFollowsPlan(stage, scenario.nodes, revision, fitOptions, insets);
     const selectedId = useStore(store, (s) => s.selected);
+    const link = useStore(store, (s) => s.link);
     useRevealInFreeArea(stage, selectedId, insets, drawerOpen);
     const labels = useMemo(() => cardLabels(scenario, displayName), [scenario, displayName]);
 
@@ -188,8 +189,9 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
         const tableOf = (nodeId: string) => scenario.nodes.find((n) => n.id === nodeId)?.table ?? "";
         const existing = new Set(scenario.nodes.filter((n) => n.existing).map((n) => n.id));
         const each = new Set(scenario.nodes.flatMap((n) => multipliersOf(scenario, n.id).map((e) => e.id)));
+        const lookupName = (e: PlanEdge) => tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column;
         const edgeLabel = (e: PlanEdge) => {
-            const lookup = tables[tableOf(e.from)]?.lookups.find((l) => l.column === e.column)?.displayName ?? e.column;
+            const lookup = lookupName(e);
             // A lookup to an existing record is neither: there is only one record to point to.
             if (existing.has(e.to)) return lookup;
             if (!each.has(e.id)) return card.edgeSpread;
@@ -210,14 +212,32 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
             data: { lane: index % LANES, labelShift: labelShift(e) },
             // The arrow ends at the card the lookup points to; its colour comes from CSS (--xy-edge-stroke, see app.css).
             markerEnd: { type: MarkerType.ArrowClosed, width: 36, height: 36, markerUnits: "userSpaceOnUse" },
+            selected: link?.kind === "lookup" && link.edgeId === e.id,
+            ariaLabel: card.edgeAria(labels[e.from] ?? tableOf(e.from), labels[e.to] ?? tableOf(e.to), lookupName(e)),
             // A wider invisible hit area, so a thin link is easy to hover and focus with the mouse.
             interactionWidth: 24,
             label: edgeLabel(e),
             // Solid and dark: "for each". Dashed and muted: "spread across" (the dash is in app.css). The words in the label and the legend say the same, so it is not told by line alone.
             className: each.has(e.id) ? "edge-per-parent" : "edge-assign",
         }));
-        return [...lookups, ...associationEdges(scenario, (link) => `${link.relationship}, ${associationModes[link.mode]}`)];
-    }, [scenario, tables, card, associationModes]);
+        const associations = associationEdges(scenario, (a) => `${a.relationship}, ${associationModes[a.mode]}`).map((edge) => {
+            const id = associationIdOf(edge.id);
+            const a = scenario.associations?.find((o) => o.id === id);
+            return {
+                ...edge,
+                selected: link?.kind === "association" && link.id === id,
+                ariaLabel: a ? card.associationAria(labels[a.from] ?? tableOf(a.from), labels[a.to] ?? tableOf(a.to), a.relationship) : undefined,
+            };
+        });
+        return [...lookups, ...associations];
+    }, [scenario, tables, card, associationModes, labels, link]);
+
+    // A click on a link, or Enter or Space on a focused one, picks it. Only these gestures do: React Flow also reports every
+    // link between cards that a dragged box selected, and those are not what the user picked.
+    const pickLink = (edgeId: string) => {
+        const association = associationIdOf(edgeId);
+        store.getState().selectLink(association !== null ? { kind: "association", id: association } : { kind: "lookup", edgeId });
+    };
 
     const hasLookups = scenario.edges.length > 0;
     const hasAssociations = (scenario.associations?.length ?? 0) > 0;
@@ -249,6 +269,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
+            onEdgeClick={(_, edge) => pickLink(edge.id)}
             onNodeDragStop={(_, __, dragged) => moveDragged(dragged)}
             onSelectionDragStop={(_, dragged) => moveDragged(dragged)}
             onMouseMove={(e) => {
@@ -270,8 +291,14 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, insets = NO_INSETS
             onNodeClick={(e) => {
                 if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onCardOpen?.();
             }}
-            // Enter on a focused card selects it (React Flow does that first) and moves on to the inspector, where it is edited.
+            // Enter on a focused link picks it. Enter on a focused card selects it (React Flow does that first) and moves on to the inspector, where it is edited.
             onKeyDown={(e) => {
+                const edge = e.target instanceof Element ? e.target.closest<SVGElement>(".react-flow__edge") : null;
+                if (edge && (e.key === "Enter" || e.key === " ") && edge.dataset.id) {
+                    e.preventDefault();
+                    pickLink(edge.dataset.id);
+                    return;
+                }
                 if (e.key !== "Enter" || !(e.target instanceof HTMLElement) || !e.target.classList.contains("react-flow__node")) return;
                 // The inspector shows the card after this event has been handled.
                 setTimeout(() => focusArea("inspector"), 0);

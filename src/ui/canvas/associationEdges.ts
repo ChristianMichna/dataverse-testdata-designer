@@ -3,6 +3,14 @@ import type { PlanAssociation, Scenario } from "../../core/plan";
 
 import { LABEL_STEP, LANES } from "./linkLayout";
 
+const PREFIX = "association-";
+
+/** The id of the canvas edge that draws a many-to-many link. */
+const associationEdgeId = (associationId: string) => `${PREFIX}${associationId}`;
+
+/** The many-to-many link a canvas edge draws; null for the edge of a lookup. */
+export const associationIdOf = (edgeId: string): string | null => (edgeId.startsWith(PREFIX) ? edgeId.slice(PREFIX.length) : null);
+
 /**
  * The many-to-many links of a plan as canvas edges. A link has no direction of its own, so it is drawn like a lookup: out
  * of the left port of the card on the right into the right port of the card on the left. A card for an existing record has
@@ -21,7 +29,7 @@ export function associationEdges(scenario: Scenario, label: (link: PlanAssociati
         const group = links.filter((o) => pairOf(o) === pairOf(link));
         return [
             {
-                id: `association-${link.id}`,
+                id: associationEdgeId(link.id),
                 source: source.id,
                 target: target.id,
                 sourceHandle: "out",

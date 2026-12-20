@@ -327,4 +327,42 @@ describe("plan store", () => {
         expect(store.getState().scenario.nodes[0]?.fields).toEqual({ lastname: { kind: "fixed", value: "Müller" } });
         expect(store.getState().problem).toBeNull();
     });
+
+    describe("a picked link", () => {
+        async function withLink() {
+            const { store } = setup();
+            await store.getState().addTable("contact");
+            await store.getState().addTable("new_anfrage");
+            store.getState().connect("n2", "new_kundeid", "n1");
+            const edge = store.getState().scenario.edges[0];
+            if (!edge) throw new Error("no link");
+            store.getState().selectLink({ kind: "lookup", edgeId: edge.id });
+            return store;
+        }
+
+        it("is dropped when a card is picked, and removing it is one step of the history", async () => {
+            const store = await withLink();
+            expect(store.getState().selection).toEqual([]);
+            store.getState().removeLink();
+            expect(store.getState().scenario.edges).toEqual([]);
+            expect(store.getState().link).toBeNull();
+            store.getState().undo();
+            expect(store.getState().scenario.edges).toHaveLength(1);
+            store.getState().select("n1");
+            expect(store.getState().link).toBeNull();
+        });
+
+        it("is dropped when another change takes the link off the plan", async () => {
+            const store = await withLink();
+            store.getState().hideLookup("n2", "new_kundeid");
+            expect(store.getState().scenario.edges).toEqual([]);
+            expect(store.getState().link).toBeNull();
+        });
+
+        it("stays picked through changes that leave it on the plan", async () => {
+            const store = await withLink();
+            store.getState().setCount("n2", 4);
+            expect(store.getState().link).not.toBeNull();
+        });
+    });
 });
