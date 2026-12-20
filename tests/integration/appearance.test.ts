@@ -28,9 +28,9 @@ describe("chooseAppearance", () => {
 
 describe("themeFor", () => {
     it("takes the host's mode for auto and the chosen mode otherwise", () => {
-        expect(themeFor("auto", "dark")).toBe("werkbank-abend");
-        expect(themeFor("auto", "light")).toBe("werkbank");
-        expect(themeFor("light", "dark")).toBe("werkbank");
-        expect(themeFor("dark", "light")).toBe("werkbank-abend");
+        expect(themeFor("auto", "dark")).toBe("studio-graphit");
+        expect(themeFor("auto", "light")).toBe("studio");
+        expect(themeFor("light", "dark")).toBe("studio");
+        expect(themeFor("dark", "light")).toBe("studio-graphit");
     });
 });

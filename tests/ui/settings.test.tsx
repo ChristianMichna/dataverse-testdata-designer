@@ -81,19 +81,19 @@ describe("settings", () => {
 
     it("follows the host's light or dark mode until the user chooses", async () => {
         const { user, theme, saved, openSettings } = setup({ hostMode: "dark" });
-        expect(theme()).toBe("werkbank-abend");
+        expect(theme()).toBe("studio-graphit");
 
         const dialog = await openSettings();
         expect(within(dialog).getByRole("radio", { name: "Like PPTB" })).toHaveProperty("checked", true);
         await user.click(within(dialog).getByRole("radio", { name: "Light" }));
-        expect(theme()).toBe("werkbank");
+        expect(theme()).toBe("studio");
         expect(saved.get("appearance")).toBe("light");
         await user.click(within(dialog).getByRole("radio", { name: "Dark" }));
-        expect(theme()).toBe("werkbank-abend");
+        expect(theme()).toBe("studio-graphit");
     });
 
     it("starts with the appearance the user chose, whatever the host says", () => {
         const { theme } = setup({ hostMode: "dark", appearance: "light" });
-        expect(theme()).toBe("werkbank");
+        expect(theme()).toBe("studio");
     });
 });

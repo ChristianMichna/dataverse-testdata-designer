@@ -11,7 +11,7 @@ Steps:
 
 1. Run `npm run design:scan` and include real findings. The canvas grid background is intentional (DESIGN.md).
 2. If a dev server is running (`npm run dev`), inspect it with the chrome-devtools MCP: layout at 1280x800 and
-   960x640, keyboard focus order, focus visibility, both themes (`data-theme="werkbank"` and `"werkbank-abend"`).
+   960x640, keyboard focus order, focus visibility, both themes (`data-theme="studio"` and `"studio-graphit"`).
 3. Check against DESIGN.md: radius 0, hard offset shadows only on cards, condensed headings, mono for technical
    names, accent used sparingly for action and selection, dense but calm layout, no decorative gradients or glass.
 4. Check accessibility: roles and names, contrast (the theme test covers tokens, you cover their use), hit targets,

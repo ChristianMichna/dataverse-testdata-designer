@@ -5,6 +5,7 @@ import { multipliersOf } from "../../core/plan";
 import { cardModel } from "../cardModel";
 import { Icon } from "../components/Icon";
 import { RequiredMark } from "../components/RequiredMark";
+import { TableTag } from "../components/TableTag";
 import { isChosen, settingText } from "../fieldFormat";
 import { useMessages } from "../i18n/useMessages";
 
@@ -65,6 +66,7 @@ export function TableCard({ id, data, selected }: NodeProps<TableCardNode>) {
             <Handle type="target" position={Position.Right} id="in" className="port port-in" title={m.dragPortTitle} role="img" aria-label={m.portIn(label)} />
             {!node.existing && <Handle type="source" position={Position.Left} id="out" className="port port-out" role="img" aria-label={m.portOut(label)} />}
             <header className="card-head">
+                <TableTag logicalName={logicalName} />
                 <div className="card-title">
                     <p className="card-name">{label}</p>
                     <p className="card-logical">{logicalName}</p>

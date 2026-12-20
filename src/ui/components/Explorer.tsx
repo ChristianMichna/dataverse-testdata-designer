@@ -1,19 +1,13 @@
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
 import { tableCounts, visibleTables, type ExplorerStore } from "../../app/explorerStore";
-import type { TableSummary } from "../../core/metadata";
 import { useMessages } from "../i18n/useMessages";
 import { rovingTarget } from "../roving";
 import { useCollapseFocus } from "../useCollapseFocus";
 import { useWindowedRows } from "../useWindowedRows";
+import { TableTag } from "./TableTag";
 import { Icon } from "./Icon";
 import { Select } from "./Select";
-
-function iconFor(table: TableSummary) {
-    if (table.isActivity) return "activity" as const;
-    if (table.isCustom) return "custom" as const;
-    return "table" as const;
-}
 
 /** The drag format a table row puts on the clipboard; the canvas reads it on drop. */
 export const TABLE_DRAG_TYPE = "application/x-tdg-table";
@@ -281,7 +275,7 @@ export function Explorer({ store, onAdd, open, flyout = false, onToggle, onDragF
                                         onClick={() => void state.select(t.logicalName)}
                                         onDoubleClick={() => onAdd(t.logicalName)}
                                     >
-                                        <Icon name={iconFor(t)} />
+                                        <TableTag logicalName={t.logicalName} />
                                         <span className="name">{t.displayName}</span>
                                         <span className="logical">{t.logicalName}</span>
                                     </button>

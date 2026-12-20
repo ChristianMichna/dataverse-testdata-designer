@@ -1,0 +1,51 @@
+/* Soft Studio, dark (palette A, "Graphit"). */
+@layer tokens {
+    [data-theme="studio-graphit"] {
+        color-scheme: dark;
+
+        --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+        --font-head: "Plus Jakarta Sans", system-ui, sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+        --bg: #121214;
+        --surface: #1c1c20;
+        --surface-2: #25252a;
+        --line: #41414d;
+        --line-2: #2f2f38;
+        --ink: #ededf0;
+        --muted: #a3a3ae;
+        --placeholder: #8e8e9a;
+        --accent: #6c5cff;
+        --accent-ink: #fff;
+        --accent-tint: #2c2850;
+        --accent-text: #c4bbff;
+        --accent-line: #9a8cff;
+        --ok: #4fd18b;
+        --ok-tint: #1d3328;
+        --warn: #ffb84d;
+        --warn-text: #ffc977;
+        --warn-tint: #403527;
+        --danger: #ff7a70;
+        --danger-text: #ffa39c;
+        --danger-tint: #402b2d;
+        --tag-1: #313748;
+        --tag-1-ink: #8fb4ff;
+        --tag-2: #45333c;
+        --tag-2-ink: #ff9bbd;
+        --tag-3: #2b3f38;
+        --tag-3-ink: #6fe0a3;
+        --tag-4: #453b30;
+        --tag-4-ink: #ffc977;
+        --tag-5: #2b3d41;
+        --tag-5-ink: #6fd6d6;
+        --tag-6: #3a3848;
+        --tag-6-ink: #c4b5ff;
+        --lane: #17171a;
+        --grid: #46464c;
+        --radius: 10px;
+        --radius-card: 16px;
+        --radius-pill: 999px;
+        --shadow-card: 0 1px 0 rgb(255 255 255 / 7%) inset, 0 10px 30px rgb(0 0 0 / 50%);
+        --shadow-selected: 0 0 0 5px rgb(154 140 255 / 22%), var(--shadow-card);
+        --scrim: rgb(0 0 0 / 60%);
+    }
+}

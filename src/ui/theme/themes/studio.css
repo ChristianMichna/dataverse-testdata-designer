@@ -1,0 +1,52 @@
+/* Soft Studio, light. The default theme. */
+@layer tokens {
+    :root,
+    [data-theme="studio"] {
+        color-scheme: light;
+
+        --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+        --font-head: "Plus Jakarta Sans", system-ui, sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+        --bg: #f2f3f9;
+        --surface: #fff;
+        --surface-2: #f6f7fc;
+        --line: #e7e9f4;
+        --line-2: #eef0f8;
+        --ink: #1c1e33;
+        --muted: #666b88;
+        --placeholder: #626783;
+        --accent: #5b4bff;
+        --accent-ink: #fff;
+        --accent-tint: #edebff;
+        --accent-text: #3f33d6;
+        --accent-line: #6f63ff;
+        --ok: #16773f;
+        --ok-tint: #e3f7ec;
+        --warn: #b36b00;
+        --warn-text: #7a4b00;
+        --warn-tint: #fff1d6;
+        --danger: #c4261d;
+        --danger-text: #a01c14;
+        --danger-tint: #fdeceb;
+        --tag-1: #e5efff;
+        --tag-1-ink: #1d4fc4;
+        --tag-2: #ffe8f0;
+        --tag-2-ink: #b8265c;
+        --tag-3: #e3f7ec;
+        --tag-3-ink: #16773f;
+        --tag-4: #fff1d6;
+        --tag-4-ink: #8f5700;
+        --tag-5: #dcf4f3;
+        --tag-5-ink: #0f6b6b;
+        --tag-6: #ece8ff;
+        --tag-6-ink: #4c3fd0;
+        --lane: #eceef7;
+        --grid: #d4d7e8;
+        --radius: 10px;
+        --radius-card: 16px;
+        --radius-pill: 999px;
+        --shadow-card: 0 1px 2px rgb(28 30 51 / 6%), 0 8px 24px rgb(60 64 120 / 10%);
+        --shadow-selected: 0 0 0 5px rgb(111 99 255 / 14%), var(--shadow-card);
+        --scrim: rgb(28 30 51 / 40%);
+    }
+}
