@@ -110,30 +110,8 @@ export const en = {
         chipEachTitle: "Creates records for each record of the card this lookup points to.",
         chipSpread: "spread",
         chipSpreadTitle: "Does not change the count: the records of the card this lookup points to are handed out in turn.",
-        forEachLabel: "Created for each",
-        forEachHint: "Tick the lookups this card creates its records for each record of. The others spread their records across this card's records in turn.",
-        forEachOption: (parent: string, lookup: string) => `${parent} · ${lookup}`,
-        /** What the card would create in total if this option were switched. */
-        forEachIf: (total: number, truncated: boolean) =>
-            truncated ? `→ more than ${MAX_RECORDS_PER_CARD.toLocaleString("en-US")} records` : `→ ${total.toLocaleString("en-US")} ${recordNoun(total)}`,
-        forEachResultLabel: "Result",
-        forEachResultNone: (total: number) => `Nothing is ticked: a fixed count of ${total.toLocaleString("en-US")} ${recordNoun(total)}.`,
-        forEachResult: (
-            parents: ReadonlyArray<{ label: string; total: number }>,
-            count: number,
-            combinations: number,
-            total: number,
-            matching: boolean,
-            truncated: boolean,
-        ) => {
-            const sum = parents.map((p) => `${p.label} (${p.total.toLocaleString("en-US")})`).join(" × ");
-            const n = (v: number) => v.toLocaleString("en-US");
-            // The number is only a lower bound: the tool stops counting once the card is over the limit.
-            if (truncated) return `${sum}${matching ? ", only matching ones" : ""}: more than ${n(MAX_RECORDS_PER_CARD)} records`;
-            return matching
-                ? `${sum}, only matching ones: ${n(combinations)} ${plural(combinations, "combination", "combinations")} × ${n(count)} = ${n(total)} ${recordNoun(total)}`
-                : `${sum} × ${n(count)} = ${n(total)} ${recordNoun(total)}`;
-        },
+        helpChange: "Change",
+        helpChangeLabel: (lookup: string) => `Change ${lookup}: for each or spread`,
         forEachShared: (cards: readonly string[]) => `Only combinations whose records belong to the same ${listOf(cards)} record are created.`,
         helpEach: (count: number, parent: string, combined: boolean) =>
             combined

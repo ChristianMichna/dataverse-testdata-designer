@@ -1,10 +1,11 @@
 /**
- * "Created for each": the inspector says which lookups multiply a card's records, what each choice would make of the
- * total and what every lookup does, in words. German texts; the plan is built through the same controls a user has.
+ * "For each" or "spread": the choice on a link says which lookups multiply a card's records, what that makes of the
+ * total, and the card's lookup rows say in words what each lookup does. German texts; the plan is built through the
+ * same controls a user has.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createNoInvocation } from "../../src/adapters/browser/noInvocation";
 import { createFakeDataverseClient } from "../../src/adapters/fake/fakeDataverseClient";
 import { createFakeDataverseWriter } from "../../src/adapters/fake/fakeDataverseWriter";
@@ -14,8 +15,14 @@ import { bindLookup } from "../support/lookups";
 import { editCard } from "../support/inspector";
 import { memoryClipboard } from "../support/memoryClipboard";
 import { memoryFiles } from "../support/memoryFiles";
+import { installRemeasure } from "../support/remeasure";
+
+let restore = () => {};
+afterEach(() => restore());
 
 async function setup() {
+    const measure = installRemeasure();
+    restore = measure.restore;
     const user = userEvent.setup();
     const { files, saved } = memoryFiles();
     render(
@@ -48,8 +55,17 @@ async function setup() {
         await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.edges.map((e) => [e.column, e.mode]);
     };
-    return { user, add, card, addCard, planSize, exportedEdges };
+    /** Picks the link of a lookup on the canvas and returns what the inspector shows for it. */
+    const pickLink = async (child: string, parent: string, lookup: string) => {
+        measure.remeasure();
+        await user.click(await within(screen.getByRole("main", { name: "Plan" })).findByRole("group", { name: `Verweis ${child} → ${parent} (${lookup})` }));
+        return screen.findByRole("complementary", { name: "Inspector" });
+    };
+    return { user, add, card, addCard, planSize, exportedEdges, pickLink };
 }
+
+/** The radio of a link's choice by its name, in the inspector element. */
+const radio = (panel: HTMLElement, name: string) => within(panel).getByRole<HTMLInputElement>("radio", { name });
 
 describe("the lookup a card is created for each record of", () => {
     async function requests() {
@@ -62,13 +78,8 @@ describe("the lookup a card is created for each record of", () => {
         return { ...s, inspector: () => editCard(s.user, "Anfrage") };
     }
 
-    it("makes the first bound lookup visible as the one the card is created for each record of, and the others as spread across", async () => {
-        const { inspector } = await requests();
-        const group = within(await inspector()).getByRole("group", { name: "Angelegt für jeden" });
-        expect(within(group).getByRole<HTMLInputElement>("checkbox", { name: "Kunden · Kunde" }).checked).toBe(true);
-        expect(within(group).getByRole<HTMLInputElement>("checkbox", { name: "Makler · Ansprechpartner" }).checked).toBe(false);
-        expect(group.textContent).toContain("Ergebnis Kunden (2) × 1 = 2 Datensätze");
-
+    it("makes the first bound lookup the one the card is created for each record of, and the others spread across", async () => {
+        const { inspector, pickLink } = await requests();
         const lookups = within(await inspector()).getByRole("list", { name: "Verweise" });
         const row = (name: string) =>
             within(lookups)
@@ -78,21 +89,27 @@ describe("the lookup a card is created for each record of", () => {
         expect(row("Kunde")?.textContent).toContain("je");
         expect(row("Ansprechpartner")?.textContent).toContain("Die Datensätze nutzen die 3 Datensätze von Makler der Reihe nach.");
         expect(row("Ansprechpartner")?.textContent).toContain("verteilt");
+
+        const kunde = await pickLink("Anfrage", "Kunden", "Kunde");
+        expect(radio(kunde, "Je Kunden: 1 × Anfrage").checked).toBe(true);
+        expect(within(kunde).getByRole("status").textContent).toContain("Erzeugt 2 Datensätze");
+        const makler = await pickLink("Anfrage", "Makler", "Ansprechpartner");
+        expect(radio(makler, "Anfrage verteilt").checked).toBe(true);
     });
 
-    it("shows what each option would make of the total, and changes the plan when one is switched", async () => {
-        const { user, inspector, planSize, card } = await requests();
-        expect(planSize()).toContain("7 Datensätze");
-        const group = () => within(screen.getByRole("complementary", { name: "Inspector" })).getByRole("group", { name: "Angelegt für jeden" });
-        // Switching to the brokers instead: 3 requests; ticking both: 2 * 3.
-        const makler = within(group()).getByRole("checkbox", { name: "Makler · Ansprechpartner" });
-        expect(makler.getAttribute("aria-describedby")).toBeTruthy();
-        expect(document.getElementById(makler.getAttribute("aria-describedby") ?? "")?.textContent).toBe("→ 6 Datensätze");
-        const kunden = within(group()).getByRole("checkbox", { name: "Kunden · Kunde" });
-        expect(document.getElementById(kunden.getAttribute("aria-describedby") ?? "")?.textContent).toBe("→ 1 Datensatz");
+    it("opens the choice from the lookup row of the card", async () => {
+        const { user, inspector } = await requests();
+        await user.click(within(await inspector()).getByRole("button", { name: "Kunde ändern: je Datensatz oder verteilt" }));
+        const panel = within(screen.getByRole("complementary", { name: "Inspector" }));
+        expect(panel.getByRole("group", { name: "Wie viele Anfrage pro Kunden?" })).toBeTruthy();
+    });
 
-        await user.click(makler);
-        expect(group().textContent).toContain("Kunden (2) × Makler (3) × 1 = 6 Datensätze");
+    it("changes the plan and the total when one is switched", async () => {
+        const { user, inspector, planSize, card, pickLink } = await requests();
+        expect(planSize()).toContain("7 Datensätze");
+        // Both multiply: 2 * 3.
+        await user.click(radio(await pickLink("Anfrage", "Makler", "Ansprechpartner"), "Je Makler: 1 × Anfrage"));
+        expect(within(screen.getByRole("complementary", { name: "Inspector" })).getByRole("status").textContent).toContain("Erzeugt 6 Datensätze");
         expect(planSize()).toContain("11 Datensätze");
         expect(within(await card("Anfrage")).getByTitle("Legt Datensätze für jede Kombination aus Kunden und Makler an.").textContent).toBe(
             "×1je Kunden × Makler",
@@ -101,17 +118,15 @@ describe("the lookup a card is created for each record of", () => {
             within(await inspector()).getByText("Legt 1 Datensatz für jeden Datensatz von Makler an, in jeder Kombination mit den anderen „je“-Verweisen."),
         ).toBeTruthy();
 
-        await user.click(within(group()).getByRole("checkbox", { name: "Kunden · Kunde" }));
-        expect(group().textContent).toContain("Makler (3) × 1 = 3 Datensätze");
+        // Only the brokers: 3.
+        await user.click(radio(await pickLink("Anfrage", "Kunden", "Kunde"), "Anfrage verteilt"));
         expect(planSize()).toContain("8 Datensätze");
+        expect(within(screen.getByRole("complementary", { name: "Inspector" })).getByRole("status").textContent).toContain("Erzeugt 3 Datensätze");
     });
 
     it("lets the user choose none: the count is a fixed total and every lookup spreads", async () => {
-        const { user, inspector, planSize, card, exportedEdges } = await requests();
-        await user.click(within(await inspector()).getByRole("checkbox", { name: "Kunden · Kunde" }));
-        expect(within(await inspector()).getByRole("group", { name: "Angelegt für jeden" }).textContent).toContain(
-            "Nichts ist angehakt: feste Anzahl von 1 Datensatz.",
-        );
+        const { user, planSize, card, exportedEdges, pickLink } = await requests();
+        await user.click(radio(await pickLink("Anfrage", "Kunden", "Kunde"), "1 × Anfrage insgesamt, verteilt"));
         expect(planSize()).toContain("6 Datensätze");
         expect(within(await card("Anfrage")).getByTitle("Wie viele Datensätze diese Karte anlegt.").textContent).toBe("×1Datensatz");
         expect(await exportedEdges()).toEqual([
@@ -121,23 +136,12 @@ describe("the lookup a card is created for each record of", () => {
     });
 
     it("saves several choices in the collection file as the modes of the edges", async () => {
-        const { user, inspector, exportedEdges } = await requests();
-        await user.click(within(await inspector()).getByRole("checkbox", { name: "Makler · Ansprechpartner" }));
+        const { user, exportedEdges, pickLink } = await requests();
+        await user.click(radio(await pickLink("Anfrage", "Makler", "Ansprechpartner"), "Je Makler: 1 × Anfrage"));
         expect(await exportedEdges()).toEqual([
             ["new_kundeid", "perParent"],
             ["new_ansprechpartnerid", "perParent"],
         ]);
-    });
-
-    it("comes after count, label and status, so Enter on a card still lands on the count", async () => {
-        const { inspector } = await requests();
-        const panel = await inspector();
-        await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole("spinbutton", { name: "Anzahl" })));
-        const group = within(panel).getByRole("group", { name: "Angelegt für jeden" });
-        const follows = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-        for (const control of [within(panel).getByRole("spinbutton", { name: "Anzahl" }), within(panel).getByRole("combobox", { name: "Status" })]) {
-            expect(follows(control, group)).toBe(true);
-        }
     });
 
     it("explains the two kinds of link in a legend once the plan has a link", async () => {
@@ -154,41 +158,31 @@ describe("the lookup a card is created for each record of", () => {
 });
 
 describe('several "for each" lookups whose parents share an ancestor', () => {
-    it("says that only matching combinations are created, and shows their real number", async () => {
-        const { user, addCard, add, planSize } = await setup();
-        await addCard("Firma", 2, "Firmen");
-        await addCard("Kontakt", 2, "Kunden");
-        await bindLookup(user, await editCard(user, "Kunden"), "Firmenname", "Firmen");
-        await addCard("Kontakt", 3, "Makler");
-        await bindLookup(user, await editCard(user, "Makler"), "Firmenname", "Firmen");
-        await add("Anfrage");
-        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kunden");
-        await bindLookup(user, await editCard(user, "Anfrage"), "Ansprechpartner", "Makler");
-        await user.click(within(await editCard(user, "Anfrage")).getByRole("checkbox", { name: "Makler · Ansprechpartner" }));
+    async function shared(count: number) {
+        const s = await setup();
+        await s.addCard("Firma", 2, "Firmen");
+        await s.addCard("Kontakt", count, "Kunden");
+        await bindLookup(s.user, await editCard(s.user, "Kunden"), "Firmenname", "Firmen");
+        await s.addCard("Kontakt", count === 2 ? 3 : count, "Makler");
+        await bindLookup(s.user, await editCard(s.user, "Makler"), "Firmenname", "Firmen");
+        await s.add("Anfrage");
+        await bindLookup(s.user, await editCard(s.user, "Anfrage"), "Kunde", "Kunden");
+        await bindLookup(s.user, await editCard(s.user, "Anfrage"), "Ansprechpartner", "Makler");
+        await s.user.click(radio(await s.pickLink("Anfrage", "Makler", "Ansprechpartner"), "Je Makler: 1 × Anfrage"));
+        return { ...s, panel: within(screen.getByRole("complementary", { name: "Inspector" })) };
+    }
 
-        const group = within(await editCard(user, "Anfrage")).getByRole("group", { name: "Angelegt für jeden" });
+    it("says that only matching combinations are created, and shows their real number", async () => {
+        const { panel, planSize } = await shared(2);
         // 2 firms with 2 customers and 3 brokers each: 2 * 2 * 3 = 12 matching combinations, not 4 * 6 = 24.
-        expect(group.textContent).toContain("Kunden (4) × Makler (6), nur passende: 12 Kombinationen × 1 = 12 Datensätze");
-        expect(group.textContent).toContain("Es werden nur Kombinationen angelegt, deren Datensätze zum selben Datensatz von Firmen gehören.");
+        expect(panel.getByRole("status").textContent).toContain("Erzeugt 12 Datensätze");
+        expect(panel.getByText("Es werden nur Kombinationen angelegt, deren Datensätze zum selben Datensatz von Firmen gehören.")).toBeTruthy();
         expect(planSize()).toContain(`${String(2 + 4 + 6 + 12)} Datensätze`);
     });
 
     it('says "more than" instead of a number once the card is over the limit per card', async () => {
-        const { user, addCard, add } = await setup();
-        await addCard("Firma", 2, "Firmen");
-        await addCard("Kontakt", 1000, "Kunden");
-        await bindLookup(user, await editCard(user, "Kunden"), "Firmenname", "Firmen");
-        await addCard("Kontakt", 1000, "Makler");
-        await bindLookup(user, await editCard(user, "Makler"), "Firmenname", "Firmen");
-        await add("Anfrage");
-        await bindLookup(user, await editCard(user, "Anfrage"), "Kunde", "Kunden");
-        await bindLookup(user, await editCard(user, "Anfrage"), "Ansprechpartner", "Makler");
-
-        const maklerOption = within(await editCard(user, "Anfrage")).getByRole("checkbox", { name: "Makler · Ansprechpartner" });
+        const { panel } = await shared(1000);
         // 2 firms with 1,000 customers and 1,000 brokers each would match 2,000,000 times.
-        expect(document.getElementById(maklerOption.getAttribute("aria-describedby") ?? "")?.textContent).toBe("→ mehr als 10.000 Datensätze");
-        await user.click(maklerOption);
-        const group = within(await editCard(user, "Anfrage")).getByRole("group", { name: "Angelegt für jeden" });
-        expect(group.textContent).toContain("Kunden (2.000) × Makler (2.000), nur passende: mehr als 10.000 Datensätze");
+        expect(panel.getByRole("status").textContent).toContain("Erzeugt mehr als 10.000 Datensätze");
     });
 });

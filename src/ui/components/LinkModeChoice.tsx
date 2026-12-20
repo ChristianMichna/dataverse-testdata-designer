@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { PlanStore } from "../../app/planStore";
-import { MAX_RECORDS_PER_CARD, multiplierOptions, multipliersOf, planStructure, type PlanEdge, type Scenario } from "../../core/plan";
+import { MAX_RECORDS_PER_CARD, multiplierOptions, multipliersOf, planStructure, sharedAncestors, type PlanEdge, type Scenario } from "../../core/plan";
 import { useMessages } from "../i18n/useMessages";
 
 /** How many records a picture shows in one box; more are written as "+ n". */
@@ -15,6 +15,8 @@ interface LinkModeChoiceProps {
     /** The canvas names of the card that holds the lookup (the child) and of the card it points to (the parent). */
     child: string;
     parent: string;
+    /** Card labels by node id. */
+    labels: Record<string, string>;
 }
 
 /** The records that go to each of the first parent records: `count` each, or the count shared out in turn. */
@@ -49,8 +51,9 @@ function Picture({ shares: boxes, parent, parents, ghost }: { shares: readonly n
  * and with a scale factor the total of a spread card is a multiple of the count, so the words and pictures fall back to
  * what holds regardless (the result line always shows the real total).
  */
-export function LinkModeChoice({ plan, scenario, edge, child, parent }: LinkModeChoiceProps) {
-    const m = useMessages().inspector.link;
+export function LinkModeChoice({ plan, scenario, edge, child, parent, labels }: LinkModeChoiceProps) {
+    const messages = useMessages();
+    const m = messages.inspector.link;
     const name = useId();
     const node = scenario.nodes.find((n) => n.id === edge.from);
     const option = multiplierOptions(scenario, edge.from).find((o) => o.edge.id === edge.id);
@@ -61,6 +64,8 @@ export function LinkModeChoice({ plan, scenario, edge, child, parent }: LinkMode
     const truncated = structure.truncated.has(edge.from);
     const chosen = multipliersOf(scenario, edge.from).map((e) => e.column);
     const combined = chosen.some((c) => c !== edge.column);
+    // Parents that descend from the same card only make the combinations that agree there; the choice says so.
+    const shared = chosen.length > 1 ? sharedAncestors(scenario, edge.from) : [];
     const countsAsShown = !combined && (scenario.scale ?? 1) === 1;
     const choices = [
         {
@@ -107,9 +112,9 @@ export function LinkModeChoice({ plan, scenario, edge, child, parent }: LinkMode
                 </label>
             ))}
             <p className="mode-result" role="status">
-                <span>{m.creates}</span>
-                <span className="mode-total">{truncated ? m.moreThan(MAX_RECORDS_PER_CARD) : m.recordCount(total)}</span>
+                <span>{m.creates}</span> <span className="mode-total">{truncated ? m.moreThan(MAX_RECORDS_PER_CARD) : m.recordCount(total)}</span>
             </p>
+            {shared.length > 0 && <p className="inspector-hint">{messages.card.forEachShared(shared.map((id) => labels[id] ?? id))}</p>}
         </fieldset>
     );
 }

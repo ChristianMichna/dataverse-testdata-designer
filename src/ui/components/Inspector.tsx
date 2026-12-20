@@ -3,13 +3,12 @@ import { useStore } from "zustand";
 import type { PlanStore } from "../../app/planStore";
 import type { TableDetail } from "../../core/metadata";
 import { clampCount, MAX_COUNT, MAX_POOL, MIN_COUNT, multipliersOf, recordTotals, type ExistingRecord } from "../../core/plan";
-import { addableOf, cardModel, findableColumns, forEachModel } from "../cardModel";
+import { addableOf, cardModel, findableColumns } from "../cardModel";
 import { useMessages } from "../i18n/useMessages";
 import { useCollapseFocus } from "../useCollapseFocus";
 import { Associations } from "./Associations";
 import { DraftInput } from "./DraftInput";
 import { FieldValue } from "./FieldValue";
-import { ForEachChoice } from "./ForEachChoice";
 import { Icon } from "./Icon";
 import { LinkInspector } from "./LinkInspector";
 import { RequiredMark } from "./RequiredMark";
@@ -51,7 +50,6 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
 
     // The model is worked out from the plan (what every "for each" option would make of the total), so it is kept until the plan or the card changes.
     const model = useMemo(() => node && cardModel(scenario, node, table, shown), [scenario, node, table, shown]);
-    const forEach = useMemo(() => (node && !node.existing ? forEachModel(scenario, node, model?.rows ?? []) : null), [scenario, node, model]);
 
     const countHint = useId();
     /** The last count typed and committed on a card; the hint below is derived from it (see `clamped`). */
@@ -115,7 +113,8 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
             : null;
     const addable = node && model && addableOf(node, table, model.rows);
     // The cards this card is created for each record of: its count is per record (or combination of records) of them.
-    const perParents = node ? multipliersOf(scenario, node.id).map((e) => labels[e.to] ?? "") : [];
+    const multipliers = node ? multipliersOf(scenario, node.id) : [];
+    const perParents = multipliers.map((e) => labels[e.to] ?? "");
     const totals = recordTotals(scenario);
     const id = node?.id ?? "";
 
@@ -209,7 +208,6 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
                                     />
                                 </div>
                             )}
-                            {forEach && <ForEachChoice plan={plan} node={node} model={forEach} labels={labels} />}
                             <label className="inspector-row inspector-existing" title={m.existingTitle}>
                                 <span>{m.existingToggle}</span>
                                 <input type="checkbox" checked={node.existing !== undefined} onChange={(e) => state.useExisting(id, e.target.checked)} />
@@ -229,7 +227,9 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
                                             const name = row.lookup?.displayName ?? row.column;
                                             const unknown = table?.lookups !== undefined && row.lookup === null;
                                             const edge = row.current;
-                                            const option = edge ? forEach?.options.find((o) => o.edge.id === edge.id) : undefined;
+                                            // A lookup to an existing record has no "for each": there is only one record to point to.
+                                            const choosable = edge !== null && !scenario.nodes.find((n) => n.id === edge.to)?.existing;
+                                            const each = edge !== null && multipliers.some((e) => e.id === edge.id);
                                             return (
                                                 <li key={row.column} data-lookup={row.column} className="inspector-item">
                                                     <span className="inspector-name" title={name}>
@@ -239,12 +239,12 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
                                                     {edge ? (
                                                         <span className="inspector-value" title={`→ ${labels[edge.to] ?? ""}`}>
                                                             → {labels[edge.to]}
-                                                            {option && (
+                                                            {choosable && (
                                                                 <span
-                                                                    className={`lookup-mode ${option.checked ? "each" : "spread"}`}
-                                                                    title={option.checked ? m.chipEachTitle : m.chipSpreadTitle}
+                                                                    className={`lookup-mode ${each ? "each" : "spread"}`}
+                                                                    title={each ? m.chipEachTitle : m.chipSpreadTitle}
                                                                 >
-                                                                    {option.checked ? m.chipEach : m.chipSpread}
+                                                                    {each ? m.chipEach : m.chipSpread}
                                                                 </span>
                                                             )}
                                                         </span>
@@ -288,11 +288,19 @@ export function Inspector({ plan, labels, displayName, open, drawer = false, onT
                                                             <Icon name="close" size={12} />
                                                         </button>
                                                     )}
-                                                    {edge && option && (
+                                                    {edge && choosable && (
                                                         <p className="lookup-help">
-                                                            {option.checked
-                                                                ? m.helpEach(node.count, labels[edge.to] ?? "", (forEach?.parents.length ?? 0) > 1)
-                                                                : m.helpSpread(labels[edge.to] ?? "", totals.get(edge.to) ?? 0)}
+                                                            {each
+                                                                ? m.helpEach(node.count, labels[edge.to] ?? "", multipliers.length > 1)
+                                                                : m.helpSpread(labels[edge.to] ?? "", totals.get(edge.to) ?? 0)}{" "}
+                                                            <button
+                                                                type="button"
+                                                                className="link-btn"
+                                                                aria-label={m.helpChangeLabel(name)}
+                                                                onClick={() => state.selectLink({ kind: "lookup", edgeId: edge.id })}
+                                                            >
+                                                                {m.helpChange}
+                                                            </button>
                                                         </p>
                                                     )}
                                                 </li>
