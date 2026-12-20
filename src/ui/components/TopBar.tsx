@@ -7,7 +7,7 @@ import { useMessages } from "../i18n/useMessages";
 function Logo() {
     return (
         <span className="logo" aria-hidden="true">
-            <img src={markUrl} alt="" width={20} height={20} />
+            <img src={markUrl} alt="" width={32} height={32} />
         </span>
     );
 }
