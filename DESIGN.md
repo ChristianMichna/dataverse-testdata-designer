@@ -84,10 +84,6 @@ the format does not know). The table "Roles and values" under "Colors" is the so
 
 ## Overview
 
-> Status 2026-12-19 (remove this note with the layout pull request): this document describes the target. The themes and
-> the logo follow in a second pull request and the floating layout in a third; until they are merged the app still shows
-> Werkbank Kompakt.
-
 "Soft Studio" (chosen 2026-12-19 from the mockups, direction B; it replaces "Werkbank Kompakt"): a calm, rounded workspace
 for experts who spend hours in it. The canvas is a dotted work surface that fills the whole window; the table explorer, the
 inspector and the bottom dock float over it as rounded panels with soft shadows, and the cards sit on it like labelled parts.
@@ -226,10 +222,17 @@ window edge and keep a 16px gap to each other and to the header pills. The canva
 only background texture; it is a real measuring surface for placing nodes (this is deliberate; the impeccable advisory
 about grid backgrounds does not apply here).
 
-The canvas runs under the panels. That is new in the layout pull request: today the canvas has its own grid column. From then
-on, fitting the view and panning a card into sight must use the free rectangle between the panels. The hook
-`useRevealBesideDrawer` knows only the right edge today (one number, `coveredRight`); the layout pull request generalises it
-to the free rectangle, bounded by the panels on the left, at the bottom and below the header. Dense lists use 28 to 36px rows.
+The canvas runs under the panels (and under the header band, 76px: 16 inset, 44px pills, 16 gap). Fitting the view and panning
+a card into sight therefore use the free rectangle between the panels: `freeInsets` in `src/app/floatingLayout.ts` says how
+much each edge is covered, the canvas pads its fit by that plus 24px of air, and `useRevealInFreeArea` keeps the selected
+card inside it (selecting a card or opening a drawer pans just far enough; resizing or collapsing a panel does not pan).
+The numbers there must match the CSS (`--panel-gap`, `--header-band`, the grid of `.workspace`). The "Canvas tools" strip,
+the link legend and the empty-canvas hint stand in the free rectangle's corners. Dense lists use 28 to 36px rows.
+
+The header band holds three pills: the brand on the left, the plan bar (with the AI banner under it) in the middle and the
+environment, Settings and Start run on the right. The plan bar fills what the other two leave (their widths are measured,
+`useHeaderReserve`). Under 1280px the brand shows only its mark (the name stays for screen readers). In a window under 1100px there is no room for that: the plan bar gets a row of its own under the
+band, as wide as the canvas column (52px more at the top of the free rectangle; `headerStacked` in `src/app/responsive.ts`).
 
 ## Elevation & Depth
 
@@ -243,7 +246,7 @@ hard offset shadows.
 ## Narrow windows
 
 The tool also lives in the PPTB VS Code extension, where the window can be 960 × 640 or less. The layout adapts to the
-width of the window (measured on the workspace with a ResizeObserver, never the screen), as a cascade (chosen 2026-12-17
+width of the window (measured on the workspace's border box, padding included, with a ResizeObserver, never the screen), as a cascade (chosen 2026-12-17
 from the mockups, U01 "A then B"). Narrowness is a derived state: it is never saved, so the layout the user saved in a wide
 window (what is collapsed, how wide) comes back unchanged when the window widens, and a user who collapsed an area stays collapsed.
 The rules are pure functions in `src/app/responsive.ts`. With Soft Studio the cascade below is unchanged, only the look of
@@ -251,7 +254,7 @@ its steps is new: the explorer floats as a panel down to 900px, the inspector do
 rails (36px wide) that open as drawers and flyouts (panels with the panel shadow) over the canvas. The floating insets and
 gaps cost 64px of canvas width. The narrowest free canvas in each step is: 548px at a 1100px window (16 + 208 + 16 + canvas +
 16 + 280 + 16 = 1100; it was 612px before), 592px at 900px (explorer floating, inspector as a rail: 16 + 208 + 16 + canvas +
-16 + 36 + 16) and about 564px at 700px (two 36px rails). The layout pull request checks these three states in headless Chromium.
+16 + 36 + 16) and about 564px at 700px (two 36px rails). These three states were checked in headless Chromium (screenshots in the pull request).
 
 | Window width   | Explorer       | Inspector      | Dock                     | Plan bar                |
 | -------------- | -------------- | -------------- | ------------------------ | ----------------------- |
@@ -260,11 +263,11 @@ gaps cost 64px of canvas width. The narrowest free canvas in each step is: 548px
 | 900 to 1099    | 208            | rail + drawer  | as above                 |                         |
 | under 900      | rail + flyout  | rail + drawer  | as above                 |                         |
 
-- **Plan bar by its own width:** from 960px the numbers read as a sentence and Save, Import and Export are buttons. From 560px
+- **Plan bar by its own width:** from 1040px the numbers read as a sentence and Save, Import and Export are buttons. From 640px
   ("compact") the numbers are icons with their words as tooltip (cards, links, records), Save keeps its icon and word, and Import
-  and Export move into a "File" menu ("Datei"; its last row repeats the numbers as a sentence). Under 560px ("minimal") Save is an
+  and Export move into a "File" menu ("Datei"; its last row repeats the numbers as a sentence). Under 640px ("minimal") Save is an
   icon button, the File menu a "⋯" button, and only the record count stays. The unsaved dot and the 1,000-record warning
-  (icon, `warn`, "Warning:" for screen readers) stay in every form; numbers are never cut off, the name gives way first (not under 88px).
+  (icon, `warn`, "Warning:" for screen readers) stay in every form; numbers are never cut off, the name gives way first (not under 88px). The tier follows the bar's own width, which is not monotonic in the window width: in the header band (1100px and wider) the bar is narrower than in the stacked row just below 1100px, so windows of 1100 to about 1160 and 1280 to about 1340 show the minimal form.
 - **Inspector drawer** (under 1100px): the inspector is a 36px rail whose button says "Inspector (Ctrl+Alt+B)" with
   `aria-expanded` and `aria-controls`, and whose vertical title names the selected card. A click on a card (without
   Ctrl, Cmd or Shift), Enter on a card, the rail button, Ctrl+Alt+B or F6 open the content as a drawer over the right edge of
@@ -276,7 +279,7 @@ gaps cost 64px of canvas width. The narrowest free canvas in each step is: 548px
 - **Explorer flyout** (under 900px): the same for the tables: rail "Tables (Ctrl+B)", the flyout opens beside the rail over the canvas,
   plan bar and dock, and keeps its search, filter and scroll position while closed. Adding a card from it keeps it open; dragging a table
   out of it makes it step aside (invisible, not hit) and it closes when the drag ends. Only one overlay is open at a time.
-- **Dock:** by default lower in a window that is not tall (the workspace under 680px: 200, under 600px: 132; a height the user
+- **Dock:** by default lower in a window that is not tall (the workspace, which starts under the header band, under 680px: 200, under 600px: 132; a height the user
   set stays). Tabs that do not fit go into a "⋯ n" menu (n is the number of hidden tabs; the label adds the Problems count when that tab
   is among them); the selected tab is always in the row. The arrows walk through all tabs, including the hidden ones.
   The row asks for the natural width of all tabs and shrinks like any flex item (shrink factor 1; the context name's 1000 makes it

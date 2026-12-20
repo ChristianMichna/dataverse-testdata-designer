@@ -62,12 +62,13 @@
         --rail-width: 36px;
         --dock-bar-height: 41px;
 
-        height: 100%;
-        display: grid;
+        /* The panels float this far in from the window edge and keep this gap to each other; the header band is the pills' row (16 + 44 + 16). */
+        --panel-gap: 16px;
+        --header-band: 76px;
 
-        /* The shell never scrolls: a minmax(0, …) column keeps wide content from stretching it, each area scrolls its own content. */
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: 56px minmax(0, 1fr);
+        /* The canvas fills the window; the header pills and the workspace's panels float over it (see DESIGN.md, Layout). */
+        position: relative;
+        height: 100%;
 
         /* Below this width the header would be cut off; only then the shell scrolls, never because of wide content. */
         min-width: 640px;
@@ -119,23 +120,53 @@
         color: var(--muted);
     }
 
+    /* The header is a row of floating pills over the canvas: the brand on the left, the environment, Settings and Start run on the right. */
     .topbar {
+        position: absolute;
+        inset: var(--panel-gap) var(--panel-gap) auto;
+        z-index: 30;
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 12px;
-        padding: 0 16px;
-        background: var(--surface);
-        border-bottom: 1px solid var(--line);
+        height: 44px;
         white-space: nowrap;
+        pointer-events: none;
+
+        & > * {
+            pointer-events: auto;
+        }
     }
 
     .brand {
         display: flex;
         align-items: center;
         gap: 10px;
+        height: 44px;
+        padding: 0 16px 0 6px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        background: var(--surface);
+        box-shadow: var(--shadow-card);
         font-family: var(--font-head);
-        font-weight: 600;
+        font-weight: 700;
         font-size: 15px;
+    }
+
+    /* Below 1280px the plan bar needs the room: only the mark stays; the name is still there for screen readers. */
+    @media (width < 1280px) {
+        .brand {
+            padding-right: 6px;
+        }
+
+        .brand-name {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
     }
 
     .logo {
@@ -149,10 +180,16 @@
     }
 
     .topbar-end {
-        margin-left: auto;
         display: flex;
         align-items: center;
         gap: 10px;
+        margin-left: auto;
+        height: 44px;
+        padding: 0 0 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        background: var(--surface);
+        box-shadow: var(--shadow-card);
     }
 
     .env {
@@ -182,35 +219,87 @@
      * and the inspector span all rows; everything of the middle column sits in column 3.
      */
     .workspace {
+        position: absolute;
+        inset: var(--header-band) 0 0;
         display: grid;
-        grid-template-rows: auto minmax(0, 1fr) 0 min(var(--dock-height, 300px), calc(100% - 200px));
 
-        /* A splitter sits in a zero-width column on each border; min() keeps the canvas visible when the window shrinks. */
+        /* Row 1 holds the plan bar only in a window too narrow for it to sit in the header band (--stack-row, set then). */
+        grid-template-rows: var(--stack-row, 0) minmax(0, 1fr) var(--panel-gap) min(var(--dock-height, 300px), calc(100% - 200px));
+
+        /*
+         * A splitter sits in the middle of each gap column between two panels; min() keeps the canvas visible when the window
+         * shrinks. The canvas is not in the grid: it runs under the whole workspace and the header band (see .stage), so the
+         * workspace itself lets the pointer through and only its panels catch it.
+         */
         grid-template-columns:
-            min(var(--explorer-width, 240px), calc(100% - 320px - var(--inspector-width, 316px))) 0 minmax(0, 1fr) 0
-            min(var(--inspector-width, 316px), calc(100% - 320px - var(--explorer-width, 240px)));
-        min-height: 0;
+            min(var(--explorer-width, 240px), calc(100% - 352px - var(--inspector-width, 316px))) var(--panel-gap) minmax(0, 1fr) var(--panel-gap)
+            min(var(--inspector-width, 316px), calc(100% - 352px - var(--explorer-width, 240px)));
+        padding: 0 var(--panel-gap) var(--panel-gap);
+        pointer-events: none;
+
+        & > * {
+            pointer-events: auto;
+        }
+
+        &[data-header="stacked"] {
+            --stack-row: 52px;
+        }
     }
 
     .splitter-left {
         grid-column: 2;
         grid-row: 1 / -1;
+        justify-self: center;
+        width: 0;
     }
 
     .splitter-right {
         grid-column: 4;
         grid-row: 1 / -1;
+        justify-self: center;
+        width: 0;
     }
 
     .splitter-dock {
         grid-column: 3;
         grid-row: 3;
+        align-self: center;
+        height: 0;
     }
 
+    /*
+     * The plan bar (and the AI banner under it) is a pill in the header band between the brand and the right group; their
+     * widths are measured into --brand-reserve and --end-reserve (useHeaderReserve). In a window too narrow for that
+     * (data-header="stacked") it is a row of its own above the canvas, in the middle column.
+     */
     .main-head {
+        position: absolute;
+        top: calc(var(--panel-gap) - var(--header-band));
+        right: calc(var(--panel-gap) + var(--end-reserve, 0px) + var(--panel-gap));
+        left: calc(var(--panel-gap) + var(--brand-reserve, 0px) + var(--panel-gap));
+        z-index: 30;
+        display: flex;
+        flex-direction: column-reverse;
+        justify-content: flex-end;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    /* The AI banner then hangs under the plan bar over the canvas, so the row keeps its height and the free rectangle its size. */
+    .workspace[data-header="stacked"] .agent-banner {
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 0;
+        left: 0;
+        z-index: 5;
+    }
+
+    .workspace[data-header="stacked"] .main-head {
+        position: relative;
+        inset: auto;
+        z-index: 1;
         grid-column: 3;
         grid-row: 1;
-        min-width: 0;
     }
 
     .explorer {
@@ -218,9 +307,14 @@
         flex-direction: column;
         grid-column: 1;
         grid-row: 1 / -1;
+        z-index: 1;
+        position: relative;
         min-height: 0;
+        overflow: hidden;
         background: var(--surface);
-        border-right: 1px solid var(--line);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
 
         /* Collapsed, it stays mounted (the list keeps its place, the search its text) but is not drawn. */
         &[hidden] {
@@ -232,16 +326,19 @@
     .explorer-rail {
         grid-column: 1;
         grid-row: 1 / -1;
+        z-index: 1;
         display: flex;
         justify-content: center;
         padding-top: 10px;
         background: var(--surface);
-        border-right: 1px solid var(--line);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
     }
 
     /*
      * A narrow window: the explorer opens as a flyout beside its rail and over the canvas, plan bar and dock (the rail stays).
-     * Hard edge towards the canvas and the card's hard shadow, like the cards; the one place besides the cards and dialogs.
+     * A panel like the others, over the canvas, the plan bar and the dock.
      * While a table is dragged out of it, it steps aside (invisible, not hit) so the canvas under it takes the drop.
      */
     .explorer.flyout {
@@ -249,10 +346,8 @@
         grid-row: 1 / -1;
         justify-self: start;
         z-index: 20;
-        width: min(var(--explorer-flyout-width, 240px), calc(100% - var(--rail-width) - 80px));
-        margin-left: var(--rail-width);
-        border-right: 1px solid var(--line);
-        box-shadow: var(--shadow-card);
+        width: min(var(--explorer-flyout-width, 240px), calc(100% - var(--rail-width) - var(--panel-gap) - 80px));
+        margin-left: calc(var(--rail-width) + var(--panel-gap));
         animation: overlay-in-left 120ms ease-out;
 
         &.dragging {
@@ -470,10 +565,15 @@
         overflow-wrap: anywhere;
     }
 
+    /*
+     * The canvas fills the window under the header band and the panels. --inset-* is what the panels cover (set by the
+     * window, see freeInsets); the hint stands in the free rectangle that is left, and so do the tools and the legend (their
+     * margins are set inline by the canvas, because React Flow's own panel rule would win over a rule here).
+     */
     .stage {
-        grid-column: 3;
-        grid-row: 2;
-        position: relative;
+        position: absolute;
+        inset: calc(-1 * var(--header-band)) 0 0;
+        z-index: 0;
         min-height: 0;
         background-color: var(--bg);
 
@@ -533,6 +633,8 @@
     /* What the two kinds of link mean. A sample line and a word each, so it holds without colour; one row, in a corner the cards rarely reach. */
     .link-legend {
         margin: 8px;
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-card);
         padding: 4px 10px;
         border: 1px solid var(--line);
         background: var(--surface);
@@ -619,8 +721,8 @@
 
     .undo-notice {
         position: absolute;
-        bottom: 12px;
-        left: 50%;
+        bottom: calc(var(--inset-bottom, 0px) + 12px);
+        left: calc(var(--inset-left, 0px) + (100% - var(--inset-left, 0px) - var(--inset-right, 0px)) / 2);
         z-index: 5;
         display: flex;
         align-items: center;
@@ -641,8 +743,8 @@
 
     .stage-empty {
         position: absolute;
-        top: 50%;
-        left: 50%;
+        top: calc(var(--inset-top, 0px) + (100% - var(--inset-top, 0px) - var(--inset-bottom, 0px)) / 2);
+        left: calc(var(--inset-left, 0px) + (100% - var(--inset-left, 0px) - var(--inset-right, 0px)) / 2);
         z-index: 5;
         max-width: 34ch;
         padding: 14px 16px;
@@ -663,7 +765,9 @@
         font-size: 12px;
         color: var(--muted);
         background: var(--surface);
-        border-bottom: 1px solid var(--line);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
     }
 
     .agent-banner p {
@@ -693,8 +797,10 @@
         min-height: 44px;
         gap: 4px 8px;
         padding: 4px 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
         background: var(--surface);
-        border-bottom: 1px solid var(--line);
+        box-shadow: var(--shadow-card);
     }
 
     .planbar-name {
@@ -1294,9 +1400,13 @@
     .inspector-rail {
         grid-column: 5;
         grid-row: 1 / -1;
+        z-index: 1;
+        position: relative;
         min-height: 0;
         background: var(--surface);
-        border-left: 1px solid var(--line);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
     }
 
     .inspector {
@@ -1348,8 +1458,6 @@
         justify-self: end;
         z-index: 20;
         width: min(var(--drawer-width, 316px), 100%);
-        border-left: 1px solid var(--line);
-        box-shadow: var(--shadow-card);
         animation: overlay-in-right 120ms ease-out;
     }
 
@@ -1670,10 +1778,17 @@
         grid-template-columns: minmax(0, 1fr);
 
         /* The tab bar is the collapsed height without the top border (see --dock-bar-height). */
-        grid-template-rows: calc(var(--dock-bar-height) - 1px) minmax(0, 1fr);
+        grid-template-rows: calc(var(--dock-bar-height) - 2px) minmax(0, 1fr);
+        z-index: 1;
+
+        /* A containing block of its own, so hidden helper text inside it (position: absolute) is clipped here and cannot widen the window. */
+        position: relative;
         min-height: 0;
+        overflow: hidden;
         background: var(--surface);
-        border-top: 1px solid var(--line);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
     }
 
     .dock-bar {

@@ -15,6 +15,7 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): ElementSize 
     useLayoutEffect(() => {
         const el = ref.current;
         if (!el) return;
+        // The border box, like the first measurement: an element with padding (the workspace) is as wide as the window, not as its content.
         const update = (rect: { width: number; height: number }) => {
             const next = rect.width > 0 && rect.height > 0 ? { width: Math.round(rect.width), height: Math.round(rect.height) } : null;
             // The same size again keeps the same object, so nothing renders for a sub-pixel change.
@@ -25,8 +26,10 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): ElementSize 
         if (typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver((entries) => {
             const entry = entries.find((e) => e.target === el);
-            // Older engines report no content rect; the element's own rectangle then says the same.
-            update(entry?.contentRect ?? el.getBoundingClientRect());
+            const boxes: readonly ResizeObserverSize[] | undefined = entry?.borderBoxSize;
+            const box = boxes?.[0];
+            // Older engines report no border box (the tests' stand-in only a content rect); the element's own rectangle then says the same.
+            update(box ? { width: box.inlineSize, height: box.blockSize } : (entry?.contentRect ?? el.getBoundingClientRect()));
         });
         observer.observe(el);
         return () => observer.disconnect();
