@@ -69,7 +69,7 @@ describe("table explorer", () => {
 
     it("follows the host's dark mode", async () => {
         const { view } = await renderApp(createFakeDataverseClient(), "dark");
-        expect(view.container.querySelector("[data-theme]")?.getAttribute("data-theme")).toBe("werkbank-abend");
+        expect(view.container.querySelector("[data-theme]")?.getAttribute("data-theme")).toBe("studio-graphit");
     });
 
     it("shows a readable error and retries", async () => {

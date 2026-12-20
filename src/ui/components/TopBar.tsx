@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import type { EnvironmentInfo } from "../../core/ports";
+import markUrl from "../brand/mark.svg";
 import { useMessages } from "../i18n/useMessages";
 
+/** The mark is a fixed-colour image on an accent tile (DESIGN.md, "Logo"); the tile follows the theme. */
 function Logo() {
     return (
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 22 22" className="logo">
-            <rect x="1" y="12" width="9" height="9" className="logo-solid" />
-            <rect x="12" y="12" width="9" height="9" className="logo-outline" />
-            <rect x="6.5" y="1" width="9" height="9" className="logo-accent" />
-        </svg>
+        <span className="logo" aria-hidden="true">
+            <img src={markUrl} alt="" width={20} height={20} />
+        </span>
     );
 }
 

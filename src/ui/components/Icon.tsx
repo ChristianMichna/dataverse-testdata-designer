@@ -1,7 +1,4 @@
 const PATHS = {
-    table: "M3 4h14v12H3zM3 8h14M8 8v8",
-    activity: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 6v4l3 2",
-    custom: "M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM13.5 11v5M11 13.5h5",
     search: "M8.5 3a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM13 13l4 4",
     play: "M6 4l10 6-10 6z",
     plus: "M10 4v12M4 10h12",

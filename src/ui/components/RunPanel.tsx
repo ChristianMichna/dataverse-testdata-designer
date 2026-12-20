@@ -51,7 +51,7 @@ export function RunPanel({ run, labels, onOpenCleanup, onSelect, environment }: 
         <>
             <div className="dock-filters">
                 <span className="preview-run">{messages.preview.runId(state.runId ?? "")}</span>
-                <span className={succeeded ? "run-phase done" : "run-phase"}>
+                <span className={`run-phase${succeeded ? " done" : state.status === "finished" ? " failed" : ""}`}>
                     {state.status === "finished" && <Icon name={succeeded ? "check" : "alert"} size={14} />}
                     {phase}
                 </span>

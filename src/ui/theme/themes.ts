@@ -5,13 +5,13 @@ export interface ThemeInfo {
 
 /** Registered themes. Adding one: a CSS file in ./themes plus an entry here. */
 export const THEMES: readonly ThemeInfo[] = [
-    { id: "werkbank", mode: "light" },
-    { id: "werkbank-abend", mode: "dark" },
+    { id: "studio", mode: "light" },
+    { id: "studio-graphit", mode: "dark" },
 ];
 
 /** The first registered theme of the host's light or dark mode. The user's own choice goes through `themeFor`. */
 export function resolveTheme(hostMode: "light" | "dark"): string {
-    return THEMES.find((t) => t.mode === hostMode)?.id ?? "werkbank";
+    return THEMES.find((t) => t.mode === hostMode)?.id ?? "studio";
 }
 
 /** What the user chose: light, dark, or "auto" to follow the host (PPTB). */

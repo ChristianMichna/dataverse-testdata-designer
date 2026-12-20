@@ -44,7 +44,7 @@ describe.each(THEMES.map((t) => [t.id]))("theme %s", (id) => {
 
 describe("theme choice", () => {
     it("follows the host's light or dark mode", () => {
-        expect(resolveTheme("light")).toBe("werkbank");
-        expect(resolveTheme("dark")).toBe("werkbank-abend");
+        expect(resolveTheme("light")).toBe("studio");
+        expect(resolveTheme("dark")).toBe("studio-graphit");
     });
 });

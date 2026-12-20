@@ -274,7 +274,7 @@ function Flow({ store, displayName, onCardOpen, onEmptyClick, coveredRight = 0, 
             minZoom={0.3}
             maxZoom={1.5}
         >
-            <Background variant={BackgroundVariant.Lines} gap={24} />
+            <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
             {scenario.nodes.length === 0 && <p className="stage-empty">{m.empty}</p>}
             <Panel position="bottom-left" className="stage-tools nokey">
                 <button
