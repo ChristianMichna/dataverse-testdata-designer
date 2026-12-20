@@ -410,10 +410,17 @@ describe("keyboard focus when the layout changes with the window", () => {
 });
 
 describe("the plan bar", () => {
-    it("shows the numbers as a sentence and Import and Export as buttons while it has room", async () => {
-        await setup({ width: 1400, planBar: 1100 });
+    it("shows the numbers as a sentence, Import as a button and one Export menu for the collection file and the diagram while it has room", async () => {
+        const { user } = await setup({ width: 1400, planBar: 1100 });
         expect(screen.getByRole("button", { name: "Importieren" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Exportieren" })).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        expect(
+            within(screen.getByRole("menu", { name: "Exportieren" }))
+                .getAllByRole("menuitem")
+                .map((i) => i.textContent),
+        ).toEqual(["Als Sammlungsdatei speichern", "Als Bild speichern (SVG)", "Als Mermaid-Text speichern", "Als Beschreibung speichern (Text)"]);
+        await user.keyboard("{Escape}");
+        expect(screen.queryByRole("button", { name: "Diagramm" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Datei" })).toBeNull();
         expect(document.querySelector(".planbar-size")?.textContent).toBe("0 Karten · 0 Verweise · 0 Datensätze");
     });
@@ -444,7 +451,7 @@ describe("the plan bar", () => {
         ).toEqual([
             "Importieren",
             "Aus Datensatz",
-            "Exportieren",
+            "Als Sammlungsdatei speichern",
             "Als Bild speichern (SVG)",
             "Als Mermaid-Text speichern",
             "Als Beschreibung speichern (Text)",

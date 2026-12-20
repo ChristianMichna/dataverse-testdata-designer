@@ -67,6 +67,7 @@ describe("canvas", () => {
         await user.type(count, "12");
         await user.tab();
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         expect(JSON.parse(saved[0]?.content ?? "")).toMatchObject({ scenarios: [{ nodes: [{ count: 12 }] }] });
     });
 
@@ -179,6 +180,7 @@ describe("canvas", () => {
         const { user, add, saved, card } = await setup(golden);
         await add("Kontakt");
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         expect(saved[0]?.name).toBe("Neue Sammlung.tdg.json");
 
         await user.click(screen.getByRole("button", { name: "Importieren" }));

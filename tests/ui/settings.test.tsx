@@ -18,25 +18,30 @@ import { memoryPreferences } from "../support/memoryPreferences";
 function setup(options: { locale?: Locale; hostMode?: "light" | "dark"; appearance?: Appearance; saved?: Record<string, unknown> } = {}) {
     const user = userEvent.setup();
     const prefs = memoryPreferences(options.saved);
-    const view = render(
+    const files = memoryFiles().files;
+    const clipboard = memoryClipboard().clipboard;
+    const app = (hostMode: "light" | "dark") => (
         <App
             invocation={createNoInvocation()}
             client={createFakeDataverseClient()}
             writer={createFakeDataverseWriter()}
-            hostMode={options.hostMode ?? "light"}
+            hostMode={hostMode}
             locale={options.locale ?? "en"}
             appearance={options.appearance ?? "auto"}
-            files={memoryFiles().files}
-            clipboard={memoryClipboard().clipboard}
+            files={files}
+            clipboard={clipboard}
             preferences={prefs.preferences}
-        />,
+        />
     );
+    const view = render(app(options.hostMode ?? "light"));
+    /** The host (PPTB) switches its own mode while the tool runs. */
+    const setHost = (hostMode: "light" | "dark") => view.rerender(app(hostMode));
     const theme = () => view.container.querySelector("[data-theme]")?.getAttribute("data-theme");
     const openSettings = async () => {
         await user.click(screen.getByRole("button", { name: "Settings" }));
         return screen.getByRole("dialog", { name: "Settings" });
     };
-    return { user, saved: prefs.saved, theme, openSettings };
+    return { user, saved: prefs.saved, theme, openSettings, setHost };
 }
 
 describe("settings", () => {
@@ -93,6 +98,15 @@ describe("settings", () => {
         await user.click(dark);
         expect(theme()).toBe("studio-graphit");
         expect(saved.get("appearance")).toBe("dark");
+    });
+
+    it("follows the host's mode on the switch while the user has not chosen, and saves nothing", async () => {
+        const { theme, saved, openSettings, setHost } = setup({ hostMode: "light" });
+        setHost("dark");
+        expect(theme()).toBe("studio-graphit");
+        const dialog = await openSettings();
+        expect(within(dialog).getByRole("switch", { name: "Dark mode" })).toHaveProperty("checked", true);
+        expect(saved.has("appearance")).toBe(false);
     });
 
     it("starts with the appearance the user chose, whatever the host says", () => {

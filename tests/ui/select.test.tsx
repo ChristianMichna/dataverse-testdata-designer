@@ -33,6 +33,7 @@ async function setup(hostMode: "light" | "dark" = "light") {
     const status = await within(inspector).findByRole("combobox", { name: "Status" });
     const savedStatus = async () => {
         await user.click(screen.getByRole("button", { name: "Exportieren" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Als Sammlungsdatei speichern" }));
         return (JSON.parse(saved.at(-1)?.content ?? "") as Collection).scenarios[0]?.nodes[0]?.status;
     };
     return { user, status, savedStatus };

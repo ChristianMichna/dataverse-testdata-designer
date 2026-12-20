@@ -64,6 +64,7 @@ describe("English", () => {
     it("names a new collection in English", async () => {
         const { user, saved } = await setup("en");
         await user.click(screen.getByRole("button", { name: "Export" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Save as collection file" }));
         expect(saved.saved[0]?.name).toBe("New collection.tdg.json");
     });
 });

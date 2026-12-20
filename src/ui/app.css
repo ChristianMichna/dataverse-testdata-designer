@@ -1232,7 +1232,7 @@
         overflow-wrap: anywhere;
     }
 
-    /* A lookup name is followed by the mark of a required lookup, which stays visible when a long name is cut. */
+    /* A lookup name is followed by the mark of a required lookup, which stays visible when the inspector cuts a long name. */
     .field-name:has(> .name-text),
     .inspector-name:has(> .name-text) {
         display: flex;

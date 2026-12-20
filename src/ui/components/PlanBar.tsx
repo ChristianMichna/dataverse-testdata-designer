@@ -88,8 +88,13 @@ export function PlanBar({
         label: m.planBar.diagram[kind],
         onSelect: () => saveDiagram(kind),
     }));
-    /** In the File menu the diagram entries and the code entries follow the others, each group after a line. */
-    const groupInFileMenu = (items: MenuItem[]) => items.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
+    /** The first entry of a group gets a line above it. */
+    const withLineAbove = (items: MenuItem[]) => items.map((item, index) => (index === 0 ? { ...item, separated: true } : item));
+    /** The export menu: the collection file first, the diagram after a line. */
+    const exportItems: MenuItem[] = [
+        { id: "export", label: m.planBar.exportCollection, onSelect: () => void actions.exportCollection() },
+        ...withLineAbove(diagramItems),
+    ];
 
     // An import replaces the plan on the canvas, so it asks first when that plan has unsaved changes.
     const startImport = () => {
@@ -191,11 +196,8 @@ export function PlanBar({
                         <button type="button" className="btn" onClick={() => showDerive.current?.()}>
                             {m.derive.open}
                         </button>
-                        <button type="button" className="btn" onClick={() => void actions.exportCollection()}>
+                        <MenuButton label={m.planBar.export} className="btn planbar-file" align="end" items={exportItems}>
                             {m.planBar.export}
-                        </button>
-                        <MenuButton label={m.planBar.diagram.menu} className="btn planbar-file" align="end" items={diagramItems}>
-                            {m.planBar.diagram.menu}
                             <span className="menu-chevron">
                                 <Icon name="chevron" size={12} />
                             </span>
@@ -216,9 +218,8 @@ export function PlanBar({
                         items={[
                             { id: "import", label: m.planBar.import, onSelect: startImport },
                             { id: "derive", label: m.derive.open, onSelect: () => showDerive.current?.() },
-                            { id: "export", label: m.planBar.export, onSelect: () => void actions.exportCollection() },
-                            ...groupInFileMenu(diagramItems),
-                            ...groupInFileMenu(codeItems),
+                            ...exportItems,
+                            ...withLineAbove(codeItems),
                             { id: "size", label: sizeText, note: true, separated: true },
                         ]}
                     >
