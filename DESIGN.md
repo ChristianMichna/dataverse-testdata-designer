@@ -334,20 +334,18 @@ pill label ("each ×2", "spread") at the middle.
 
 ## Logo
 
-"Eins wird viele" (logo 01 of the 2026-12-20 round 3, chosen by the owner after he found the earlier "Verweis" mark with an
-indigo tile weak at 20px and the blue tile unattractive): an orange parent card with three violet child cards behind a
-bus line. It says what a run does, one plan card becomes many records linked by lookups. The repository files `src/ui/brand/mark.svg` and `public/icons/tdg.svg` are the source of truth (the proposal
-drawings were in `design/redesign/logos3/01.svg` of the project library); the geometry below is enough to redraw it.
+"Kettenreaktion" (logo 02 of the 2026-12-20 round 3, chosen by the owner; it replaced "Eins wird viele" a day after that was
+built): three cards as a staircase, orange, coral and violet, each hanging on the one before by a lookup line. It says what the
+tool builds, a chain of linked records. The repository files `src/ui/brand/mark.svg` and `public/icons/tdg.svg` are the source of
+truth; the geometry below is enough to redraw it.
 
-- **Geometry** (64 × 64 viewBox, corner radius 5; inside every card a white title bar `11.5 × 3.4` at 4px from the left and 4.5px from the top, and a row `15 × 3` in 55% white that starts 6.5px below the top of the bar): the parent card
-  `x=3 y=19 w=23 h=26` in orange `#ff9f1c`; three child cards `x=38 w=23 h=15` at `y=5`, `25` and `45` in violet `#7c6cff`;
-  the bus line `M26 32H33 M33 12.5V52.5 M33 12.5H38 M33 32.5H38 M33 52.5H38` in `#7b80a3`, 3.5px line, round caps and joins.
+- **Geometry** (64 × 64 viewBox, three cards `w=22 h=15`, corner radius 5; inside every card a white title bar `11 × 3.4` at 4px from the left and 4.5px from the top, and a row `14 × 3` in 55% white that starts 6.5px below the top of the bar): orange `#ff9f1c` at `x=3 y=4`, coral `#ff5d73` at `x=21 y=25`, violet `#7c6cff` at `x=39 y=46`; the lookup lines `M14 19V32.5H21 M32 40V53.5H39` in `#7b80a3`, 3.5px line, round caps and joins.
 - **The mark has no tile.** It stands free in the header at 32px (the brand pill is its ground), so the indigo accent stays
   for action and selection. It is a fixed-colour image file, not a themed element: colour rules (`var(--…)` only, raw
   values only in theme files) cover CSS; the logo is an SVG file, like any image, and keeps its own colours, the same in
   both themes. Contrast against `surface` (white in Studio, `#1c1c20` in Graphit): the line grey `#7b80a3` is 3.9:1 and 4.4:1, the violet
-  `#7c6cff` 3.9:1 and 4.4:1. The orange `#ff9f1c` is 2.1:1 on white, under the 3:1 of a graphic, so it is only used as a large
-  filled card with white bars on it (8.3:1 on Graphit).
+  `#7c6cff` 3.9:1 and 4.4:1, the coral `#ff5d73` 3.0:1 and 5.7:1. The orange `#ff9f1c` is 2.1:1 on white, under the 3:1 of a graphic,
+  so it is only used as a filled card with white bars on it (8.3:1 on Graphit).
 - **App icon** (`public/icons/tdg.svg`, shown by PPTB in its tool list): the same mark at 78% on a white rounded square (16 of 64) with a thin `#d3d6e6` edge, so it reads on a light or a dark tool list. It is a fixed file too.
 - **Clear space** around the mark is a quarter of its width; the minimum size is 16px.
 - The wordmark is "Testdata Designer" in Plus Jakarta Sans 700, never set in the mark's colours.
