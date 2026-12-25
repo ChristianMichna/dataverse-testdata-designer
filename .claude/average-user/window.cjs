@@ -8,8 +8,6 @@ const PORT = 5210;
 const SHOTS = "/tmp/average-user";
 
 async function main(url) {
-    rmSync(SHOTS, { recursive: true, force: true });
-    mkdirSync(SHOTS);
     const browser = await chromium.launch();
     // Playwright closes the browser on a kill signal but keeps this process, and with it the port.
     browser.on("disconnected", () => process.exit());
@@ -47,7 +45,12 @@ async function main(url) {
         } catch (error) {
             response.end(`${error.message}\n`);
         }
-    }).listen(PORT, "127.0.0.1", () => console.log(`Open for the average user: ${url}`));
+    }).listen(PORT, "127.0.0.1", () => {
+        // Only now: a window that is still open fails the start above and must keep its screenshots.
+        rmSync(SHOTS, { recursive: true, force: true });
+        mkdirSync(SHOTS);
+        console.log(`Open for the average user: ${url}`);
+    });
 }
 
 main(process.argv[2]);
