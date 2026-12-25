@@ -47,6 +47,10 @@ Product truth is in `PRODUCT.md`, the visual system in `DESIGN.md`. Read them be
 - **Browser checks never take over Christian's screen.** UI behaviour: headless Playwright against `npm run dev`.
   Real PPTB: attach over CDP with `npm run pptb` (needs PPTB started once with the debug port, so ask Christian to
   close it first). Remote Control only for what neither covers (e.g. a first sign-in).
+- **Average user:** a PR that changes something the user sees, texts and errors included, is tried by a fresh
+  `average-user` agent before the `code-reviewer`. Start `npm run dev` and give it the URL and the goal of the PR in
+  everyday words, without naming a button or a way. A `BLOCKS` finding holds up the merge, unless it was there before
+  the PR: then tell the owner. At most three runs per PR. If the third still says `GETS LOST`, the owner decides.
 - **PR acceptance:** every PR is accepted by a fresh `code-reviewer` agent instance, never by hand. The reviewer
   only reports; the implementer fixes the findings and a new fresh reviewer checks again until it accepts.
 
