@@ -19,4 +19,4 @@ pre-push:
         - name: tests
           run: npm test
         - name: validate
-          run: npm run build && npm run validate:branch
+          run: npm run build && npm run validate
