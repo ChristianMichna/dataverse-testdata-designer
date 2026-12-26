@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const script = join(import.meta.dirname, "..", "..", "scripts", "marketplace.mjs");
-const KEY = "a-long-key-nobody-can-guess-4711";
+const KEY = "aLongKeyNobodyCanGuess0123456789";
 const temporaryFolders: string[] = [];
 
 interface Registry {
@@ -38,7 +38,15 @@ function commit(root: string, date: string): void {
 /** A tiny built tool in a git repository: what a build leaves behind, as far as the marketplace needs it. */
 function builtTool(version = "0.1.0"): string {
     const root = temporaryFolder();
-    const manifest = { name: "demo-tool", version, displayName: "Demo Tool", description: "A demo.", license: "MIT", contributors: [{ name: "Ada" }] };
+    const manifest = {
+        name: "demo-tool",
+        version,
+        displayName: "Demo Tool",
+        description: "A demo.",
+        license: "MIT",
+        contributors: [{ name: "Ada" }],
+        files: ["dist", "pptb.config.json"],
+    };
     writeFileSync(join(root, "package.json"), JSON.stringify(manifest));
     writeFileSync(join(root, "pptb.config.json"), "{}");
     writeFileSync(join(root, "LICENSE"), "MIT");
@@ -115,10 +123,14 @@ describe("Building the files of the private marketplace", () => {
 
     it.each([
         ["no key", ""],
-        ["a key that is easy to guess", "secret"],
-        ["a key that changes the folder", "../../a-long-key-nobody-can-guess"],
+        ["a key the ToolBox would write into its logs", KEY.slice(1)],
+        ["a key that changes the folder", `../../${KEY}`],
     ])("refuses %s, because everybody who knows the address can read the files", (_, key) => {
         expect(() => publish(builtTool(), key)).toThrow(/MARKETPLACE_KEY/);
+    });
+
+    it("refuses a version it cannot raise, because later commits would never be an update", () => {
+        expect(() => publish(builtTool("0.2.0-beta"))).toThrow(/0\.2\.0-beta/);
     });
 
     it("refuses a tool that was not built", () => {

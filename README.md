@@ -102,11 +102,13 @@ is open with it, so start it this way only for checks and restart it normally af
 
 The ToolBox desktop app can read a private marketplace, so a team installs the tool without the public marketplace. Everyone adds the source once:
 Settings, Marketplace, Add private source, with the address `https://<worker>.<account>.workers.dev/<key>/registry.json`. Then the tool shows up in the Tools
-Marketplace, and new versions appear as an update badge. The VS Code extension of the ToolBox only knows the public marketplace.
+Marketplace, and new versions appear as an update badge. Whoever has added the old source on `raw.githubusercontent.com` removes it.
+The VS Code extension of the ToolBox only knows the public marketplace.
 
 The files are on Cloudflare (Workers static assets, free plan). Cloudflare builds every push to `main` itself and puts the result online (`wrangler.jsonc`,
-`scripts/marketplace.mjs`), so there is nothing to release by hand. The last number of the version is the time of the commit, so each merge is an update.
-To go from 0.1 to 0.2, change `version` in `package.json`.
+`scripts/marketplace.mjs`), so there is nothing to release by hand. It does not wait for the checks on GitHub: merge only when they are green, because a merge
+reaches the team. The last number of the version is the time of the commit, so each merge is an update. To go from 0.1 to 0.2, change `version` in
+`package.json`.
 
 The ToolBox cannot sign in to a private marketplace. Whoever knows the address can read the files, so the key in it is a secret of the team and is not in this
 repository. With a new key (the variable `MARKETPLACE_KEY` at Cloudflare, then a new build) the old address stops working.
@@ -115,7 +117,7 @@ Set up once, in the [Cloudflare dashboard](https://dash.cloudflare.com):
 
 1. Workers & Pages, Create, import a repository, and pick this one. Cloudflare asks for access to GitHub; this repository is enough.
 2. Keep the name `dataverse-testdata-designer` and the deploy command `npx wrangler deploy`. The build command can stay empty.
-3. Add the build variable `MARKETPLACE_KEY` with at least 24 random letters and digits, as a secret.
+3. Add the build variable `MARKETPLACE_KEY` with at least 32 random letters and digits, as a secret.
 4. Deploy. Then switch off the builds for other branches in the settings of the worker.
 
 ## Development

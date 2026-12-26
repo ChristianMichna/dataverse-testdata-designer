@@ -4,8 +4,6 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const PACKED = ["pptb.config.json", "dist", "LICENSE"];
-
 /**
  * @typedef {object} Manifest
  * @property {string} name
@@ -15,6 +13,7 @@ const PACKED = ["pptb.config.json", "dist", "LICENSE"];
  * @property {string} license
  * @property {{ name: string }[]} contributors
  * @property {Record<string, unknown>} features
+ * @property {string[]} files
  */
 
 /** @returns {Manifest} */
@@ -28,14 +27,16 @@ function readManifest() {
  * @param {string} version
  */
 function versionOfCommit(version) {
+    if (!/\d$/.test(version)) throw new Error(`The version ${version} in package.json has to end in a number.`);
     const seconds = Number(execFileSync("git", ["log", "-1", "--format=%ct"], { encoding: "utf8" }));
     const time = new Date(seconds * 1000).toISOString().replace(/\D/g, "").slice(2, 14);
     return version.replace(/\d+$/, time);
 }
 
 const key = process.env.MARKETPLACE_KEY ?? "";
-// The ToolBox cannot sign in to a private marketplace, so the address is all that keeps others out.
-if (!/^[\w-]{24,}$/.test(key)) throw new Error("Set MARKETPLACE_KEY to at least 24 random letters and digits. It becomes a part of the address.");
+// The ToolBox cannot sign in to a private marketplace, so the address is all that keeps others out. It also logs the address, for some users to its makers,
+// and hides only words of 32 or more characters there.
+if (!/^[a-zA-Z0-9]{32,}$/.test(key)) throw new Error("Set MARKETPLACE_KEY to at least 32 random letters and digits. It becomes a part of the address.");
 if (!existsSync("dist/index.html")) throw new Error("dist/index.html is missing. Run `npm run build` first.");
 
 const source = readManifest();
@@ -47,7 +48,7 @@ mkdirSync(target, { recursive: true });
 
 const staging = mkdtempSync(join(tmpdir(), "marketplace-"));
 try {
-    for (const entry of PACKED) cpSync(entry, join(staging, entry), { recursive: true });
+    for (const entry of [...source.files, "LICENSE"]) cpSync(entry, join(staging, entry), { recursive: true });
     writeFileSync(join(staging, "package.json"), JSON.stringify(manifest, null, 4));
     execFileSync("tar", ["-czf", join(target, archive), "-C", staging, "."]);
 } finally {
