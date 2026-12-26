@@ -1,6 +1,7 @@
 node_modules
 dist
-release
+marketplace
+.wrangler
 coverage
 reports
 *.log

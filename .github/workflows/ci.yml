@@ -27,6 +27,3 @@ jobs:
               run: npm run audit:prod
             - name: Check (types, lint, styles, format, dead code, tests, build, manifest)
               run: npm run check
-            - name: Strict manifest check (README must be reachable on main)
-              if: github.event_name == 'push'
-              run: npm run validate

@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => ({
     build: {
         outDir: "dist",
         assetsDir: "assets",
+        // The licences of React, the fonts and the rest ask for their text in every copy. The headless bundle uses nothing beyond these.
+        license: { fileName: "third-party-licenses.md" },
         sourcemap: mode === "development",
         // PPTB loads one IIFE bundle without code splitting, so a single large chunk is expected.
         chunkSizeWarningLimit: 1500,
